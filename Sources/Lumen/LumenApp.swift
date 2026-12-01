@@ -14,7 +14,8 @@ struct LumenApp: App {
     init() { Pref.register() }
 
     var body: some Scene {
-        WindowGroup {
+        // A single window: opening a file from Finder while Lumen runs reuses it instead of making a second one.
+        Window("Lumen", id: "main") {
             RootView()
                 .environmentObject(app)
                 .environmentObject(app.library)
