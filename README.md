@@ -1,49 +1,103 @@
-# Lumen
+<p align="center">
+  <img src="assets/AppIcon.png" width="128" alt="Lumen icon">
+</p>
 
-A free, open source video player for macOS with a Liquid Glass interface. Plays almost any format (MKV, MP4, AVI, MOV, WebM, HEVC, AV1, ...) through [libmpv](https://mpv.io), and builds a poster library of your movies and series automatically from [TMDB](https://www.themoviedb.org).
+<h1 align="center">Lumen</h1>
 
-## Features
+<p align="center">
+  A beautiful, free video player for Mac.<br>
+  Plays everything. Organizes your movies and series with posters, automatically.
+</p>
 
-- Plays practically any video and audio format, with VideoToolbox hardware decoding and HDR tone mapping
-- Library of movies and series. Drop files or folders in; titles, posters, backdrops, plot, cast and episode info are filled in from TMDB
-- Works offline: metadata and images are saved on your Mac after the first lookup, and missing ones load when you reconnect
-- Continue Watching, automatic resume with a Start Over button, watched marks, auto-play of the next episode
-- Floating Liquid Glass controls that auto-hide, with chapters, subtitle and audio track menus, subtitle files, sync delay, speed 0.25x to 4x, volume to 200%, frame step and screenshots
-- A right-click player menu (skip, speed, tracks, aspect ratio, rotate, deinterlace, loop, A-B loop, always on top)
-- Preferences for playback, video, audio, subtitles (font, size, colors, outline), library and advanced mpv options
-- Keeps the display awake while playing, drag the window by the video, scroll to change volume or skip
-- "Fix Match" when TMDB picks the wrong title
+<p align="center">
+  <a href="https://github.com/shahriyardx/lumen/releases/latest"><b>Download</b></a>
+  &nbsp;·&nbsp; macOS 26 or later &nbsp;·&nbsp; Apple Silicon &nbsp;·&nbsp; GPL-3.0
+</p>
 
-Keys: `Space` pause, `←/→` skip (Shift for the long step), `↑/↓` volume, `F` fullscreen, `M` mute, `N` next episode, `[` `]` speed, `.` frame step, `S` screenshot, `Esc` back. All of them are listed in Settings → Shortcuts.
+---
+
+Lumen is a video player built for macOS with a modern Liquid Glass interface. It opens MKV, MP4, AVI, MOV, WebM, HEVC, AV1 and almost anything else, with no codec packs and no cluttered menus.
+
+## Highlights
+
+**Plays anything**
+- Almost every video and audio format, with hardware decoding and HDR support
+- External and embedded subtitles, multiple audio tracks, chapters
+- Speed from 0.25x to 4x, volume up to 200%, frame stepping, screenshots
+
+**A library that builds itself**
+- Drop in files or whole folders. Lumen finds the title, poster, backdrop, plot, cast and episode names for you
+- Movies and series are sorted and grouped by season
+- Works offline. Everything is saved on your Mac after the first lookup
+- Wrong match? "Fix Match" lets you pick the right title
+
+**Picks up where you left off**
+- Continue Watching row on the home screen
+- Resumes automatically, with a Start Over button if you want to restart
+- Watched marks and automatic next episode
+
+**Designed to stay out of the way**
+- Floating glass controls that hide while you watch
+- Subtitles move up so the controls never cover them
+- A real right-click menu, and keyboard and scroll-wheel controls
+- Keeps your display awake while playing
+- Detailed settings for playback, video, audio, subtitles, library and more
 
 ## Install
 
-Build from source (macOS 26 or later, Xcode 26 or later):
+1. Download `Lumen-x.y.z-macos-arm64.zip` from the [latest release](https://github.com/shahriyardx/lumen/releases/latest).
+2. Unzip it and drag **Lumen** into your Applications folder.
+3. The first time, right-click Lumen and choose **Open**. macOS asks because the app is not yet notarized by Apple.
+
+If macOS still refuses, run this once in Terminal:
 
 ```sh
-brew install mpv dylibbundler
-git clone <this repo> && cd lumen
-./scripts/bundle.sh          # produces build/Lumen.app with libmpv bundled inside
-open build/Lumen.app
+xattr -dr com.apple.quarantine /Applications/Lumen.app
 ```
 
-The app is ad-hoc signed. On first launch, right-click it and choose Open. macOS asks again for access to folders such as Downloads after each rebuild; signing with your own developer certificate stops that.
+Intel Macs are not supported yet.
 
-Run `build/Lumen.app/Contents/MacOS/Lumen --mute movie.mkv` to open a file from the command line, silently.
+## Get posters and details (free)
 
-## TMDB key
+The player works without any setup. For posters, plot summaries and cast, add a free TMDB key:
 
-Posters and details need a free TMDB API key: create an account at themoviedb.org, open Settings → API, then paste the key into Lumen → Settings (⌘,). Your key stays on your Mac. Without a key the player and library still work, with generated placeholder posters.
+1. Create a free account at [themoviedb.org](https://www.themoviedb.org).
+2. Open **Settings → API** on their site and copy your API key.
+3. In Lumen, open **Settings** (`⌘,`), go to **Library**, and paste it in.
+
+Your key stays on your Mac.
+
+## Keyboard shortcuts
+
+| Key | Action |
+| --- | --- |
+| `Space` | Play / pause |
+| `←` `→` | Skip back / forward (hold `Shift` for a longer skip) |
+| `↑` `↓` | Volume |
+| `F` | Fullscreen |
+| `M` | Mute |
+| `N` | Next episode |
+| `[` `]` | Slower / faster |
+| `.` | Step one frame |
+| `S` | Screenshot (saved to Pictures/Lumen) |
+| `Esc` | Back to library |
+
+The full list is in **Settings → Shortcuts**.
+
+## Questions
+
+**Where is my data stored?** Library and posters are in `~/Library/Application Support/Lumen`. Screenshots go to `~/Pictures/Lumen`. Nothing is uploaded anywhere except title lookups to TMDB.
+
+**Does it change or move my files?** No. Lumen only reads your videos.
+
+**How do I reset everything?** Settings → Library has Clear images and Clear watch history, and Settings → Advanced has Reset All.
+
+**Found a bug or want a feature?** [Open an issue](https://github.com/shahriyardx/lumen/issues).
+
+Want to help build Lumen? See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Credits and license
+
+Lumen is free software under the [GPL-3.0](LICENSE). Playback is powered by [mpv](https://mpv.io) and FFmpeg.
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
-
-## Development
-
-```sh
-swift build
-swift test      # filename parser, library and progress tests
-```
-
-## License
-
-GPL-3.0-or-later. Lumen bundles libmpv and FFmpeg builds that are GPL-licensed.
