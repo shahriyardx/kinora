@@ -81,7 +81,10 @@ Window {
         id: drop
         anchors.fill: parent
         onDropped: d => {
-            if (d.hasUrls) win.openUrls(d.urls)
+            // Subtitle files dropped on a playing video are added to it; other drops open as usual.
+            const subs = d.hasUrls && d.urls.every(u => /\.(srt|ass|ssa|vtt|sub)$/i.test(u.toString()))
+            if (subs) { if (Player.active) d.urls.forEach(u => Player.addSubtitle(u.toString())) }
+            else if (d.hasUrls) win.openUrls(d.urls)
             else if (d.hasText) Library.open([d.text.trim()])
         }
     }
@@ -132,6 +135,15 @@ Window {
         }
     }
     Ask { id: ask }
+
+    Connections {
+        target: Library
+        function onRaiseWindow() {
+            if (win.visibility === Window.Minimized || win.visibility === Window.Hidden) win.showNormal()
+            win.raise()
+            win.requestActivate()
+        }
+    }
 
     Connections {
         target: Player

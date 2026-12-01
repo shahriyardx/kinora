@@ -1,5 +1,5 @@
 //! The mpv player exposed to QML (port of MPVPlayer.swift plus the queue and stop logic of AppModel.swift).
-use super::settings::{plugin_paths, settings, update};
+use super::settings::{plugin_paths, settings, update, update_quiet};
 use super::thumbs::Thumbnailer;
 use crate::platform::keep_awake::KeepAwake;
 use crate::platform::media_keys::{MediaControlEvent, MediaKeys, MediaPosition, NowPlaying, SeekDirection};
@@ -145,6 +145,9 @@ pub struct Entry {
     pub start: f64,
     #[serde(default)]
     pub live: bool,
+    /// A library item: its resume position is tracked while it plays.
+    #[serde(default)]
+    pub library: bool,
 }
 
 #[derive(Default)]
@@ -190,6 +193,8 @@ pub struct PlayerRust {
     awake: Option<KeepAwake>,
     /// (active, paused) when keep-awake was last decided.
     awake_for: (bool, bool),
+    /// Bumped on every volume change; the save runs once it has been quiet for 500 ms.
+    volume_changes: u64,
 }
 
 enum Ev {
@@ -236,7 +241,7 @@ fn entry_for(target: String) -> Entry {
             .file_stem()
             .map_or(target.clone(), |s| s.to_string_lossy().into_owned()),
     };
-    Entry { name, target, start: 0.0, live: false }
+    Entry { name, target, start: 0.0, live: false, library: false }
 }
 
 impl cxx_qt::Initialize for qobject::Player {
@@ -457,7 +462,7 @@ impl qobject::Player {
                         let mut r = self.as_mut().rust_mut();
                         r.last_saved = t;
                         let i = r.queue_index as usize;
-                        if let Some(e) = r.entries.get_mut(i) {
+                        if let Some(e) = r.entries.get_mut(i).filter(|e| e.library) {
                             e.start = if t > 30.0 && d > 0.0 && t / d < 0.92 { t } else { 0.0 };
                         }
                     }
@@ -469,11 +474,22 @@ impl qobject::Player {
             ("pause", Val::Flag(b)) => self.set_paused(b),
             ("mute", Val::Flag(b)) => self.set_muted(b),
             ("volume", Val::Double(v)) => {
-                let s = settings();
-                if s.remember_volume && (s.last_volume - v).abs() > 0.01 {
-                    update(|s| s.last_volume = v);
-                }
-                self.set_volume(v)
+                self.as_mut().set_volume(v);
+                // Dragging the slider sends many changes: save once it settles (and on stop).
+                let n = {
+                    let mut r = self.as_mut().rust_mut();
+                    r.volume_changes += 1;
+                    r.volume_changes
+                };
+                let thread = self.qt_thread();
+                crate::RT.spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                    let _ = thread.queue(move |p| {
+                        if p.rust().volume_changes == n {
+                            p.save_volume();
+                        }
+                    });
+                });
             }
             ("speed", Val::Double(v)) => self.set_speed(v),
             ("chapter", Val::Int(c)) => self.set_chapter(c as i32),
@@ -484,6 +500,7 @@ impl qobject::Player {
                 // Save "finished" before auto-advance changes the current entry.
                 let (target, d) = (self.target().clone(), *self.duration());
                 self.as_mut().progress(&target, d, d);
+                self.as_mut().forget_if_finished(true);
                 self.advance();
             }
             _ => {}
@@ -576,7 +593,27 @@ impl qobject::Player {
         self.play_entries(entries, i, start);
     }
 
-    pub fn jump(self: Pin<&mut Self>, index: i32) {
+    /// Leaving the current entry: if it ended (or got past 92 %), Previous/Up Next starts it from the beginning.
+    fn forget_if_finished(mut self: Pin<&mut Self>, ended: bool) {
+        let (p, d) = (*self.position(), *self.duration());
+        if ended || (d > 0.0 && p / d >= 0.92) {
+            let mut r = self.as_mut().rust_mut();
+            let i = r.queue_index as usize;
+            if let Some(e) = r.entries.get_mut(i) {
+                e.start = 0.0;
+            }
+        }
+    }
+
+    fn save_volume(&self) {
+        let (v, s) = (*self.volume(), settings());
+        if s.remember_volume && (s.last_volume - v).abs() > 0.01 {
+            update_quiet(|s| s.last_volume = v);
+        }
+    }
+
+    pub fn jump(mut self: Pin<&mut Self>, index: i32) {
+        self.as_mut().forget_if_finished(false);
         let entries = self.rust().entries.clone();
         if let Some(e) = usize::try_from(index).ok().and_then(|i| entries.get(i)) {
             let start = e.start;
@@ -605,6 +642,7 @@ impl qobject::Player {
     }
 
     pub fn stop(mut self: Pin<&mut Self>) {
+        self.save_volume();
         if self.rust().file_ready && *self.duration() > 0.0 {
             let (target, p, d) = (self.target().clone(), *self.position(), *self.duration());
             self.as_mut().progress(&target, p, d);
@@ -685,7 +723,9 @@ impl qobject::Player {
             .unwrap_or_default()
             .join("Kinora");
         let _ = std::fs::create_dir_all(&dir);
-        let safe = name.to_string().replace(['/', ':', '\\'], "-");
+        // Every character Windows forbids is replaced; long titles are cut so the path stays valid.
+        let safe: String = kinora_core::util::safe_file_name(&name.to_string(), "Kinora").chars().take(120).collect();
+        let safe = safe.trim_end();
         let time = format_time(*self.position()).replace(':', ".");
         let file = dir.join(format!("{safe} {time} {stamp}.{}", settings().screenshot_format));
         let path = file.to_string_lossy().into_owned();

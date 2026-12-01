@@ -126,9 +126,7 @@ pub async fn fetch(source: &str) -> Result<String> {
     if source.starts_with("http")
         && let Ok(u) = reqwest::Url::parse(source)
     {
-        let resp = reqwest::Client::builder()
-            .user_agent(crate::user_agent())
-            .build()?
+        let resp = crate::http_client()
             .get(u)
             .send()
             .await?;
@@ -155,9 +153,16 @@ pub struct Streams {
 }
 
 impl Streams {
+    /// Loads saved playlists, dropping channels a web playlist may not name (see `allowed_channel`):
+    /// files saved before that check existed may still hold them.
     pub fn load(file: PathBuf) -> Self {
+        let mut playlists: Vec<Playlist> = crate::load_json(&file);
+        for p in &mut playlists {
+            let remote = is_remote(&p.source);
+            p.channels.retain(|c| allowed_channel(&c.url, remote));
+        }
         Streams {
-            playlists: crate::load_json(&file),
+            playlists,
             file,
         }
     }
@@ -175,7 +180,7 @@ impl Streams {
         if !is_channel_list(text) {
             return Err(msg("That is not an M3U channel list."));
         }
-        let remote = source.to_ascii_lowercase().starts_with("http");
+        let remote = is_remote(source);
         let mut channels = parse(text);
         channels.retain(|c| allowed_channel(&c.url, remote));
         if channels.is_empty() {
@@ -220,6 +225,11 @@ impl Streams {
     fn save(&self) {
         crate::log_err(crate::save_json(&self.file, &self.playlists));
     }
+}
+
+/// A playlist from the web (http/https), as opposed to one from the user's disk.
+pub fn is_remote(source: &str) -> bool {
+    source.to_ascii_lowercase().starts_with("http")
 }
 
 /// The last path component without its extension ("http://x/tv.m3u?u=1" → "tv").
@@ -328,5 +338,23 @@ mod tests {
         assert!(allowed_channel("/home/me/video.mkv", false));
         assert!(allowed_channel("file:///home/me/video.mkv", false));
         assert!(!allowed_channel("edl://x", false));
+    }
+
+    #[test]
+    fn load_drops_channels_saved_before_the_check() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("streams.json");
+        let mk = |source: &str| Playlist {
+            id: Uuid::new_v4(),
+            name: "P".into(),
+            source: source.into(),
+            channels: parse("#EXTM3U\n#EXTINF:-1,A\nhttp://a/1\n#EXTINF:-1,B\nedl://x\n#EXTINF:-1,C\n/home/me/c.mkv\n"),
+            updated: Utc::now(),
+        };
+        crate::save_json(&file, &[mk("https://x/tv.m3u"), mk("/home/me/tv.m3u")]).unwrap();
+        let names = |p: &Playlist| p.channels.iter().map(|c| c.name.clone()).collect::<Vec<_>>();
+        let s = Streams::load(file);
+        assert_eq!(names(&s.playlists()[0]), ["A"]);
+        assert_eq!(names(&s.playlists()[1]), ["A", "C"]);
     }
 }

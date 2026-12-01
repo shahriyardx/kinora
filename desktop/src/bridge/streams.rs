@@ -123,7 +123,10 @@ impl qobject::Streams {
         self.as_mut().set_busy(true);
         let thread = self.qt_thread();
         crate::RT.spawn(async move {
-            let r = m3u::fetch(&source).await;
+            // Run in its own task so even a panic ends in an error (and clears `busy`).
+            let s = source.clone();
+            let r = crate::RT.spawn(async move { m3u::fetch(&s).await }).await;
+            let r = r.unwrap_or_else(|e| Err(kinora_core::Error::Message(e.to_string())));
             let _ = thread.queue(move |mut s| {
                 s.as_mut().set_busy(false);
                 let r = match r {
@@ -180,11 +183,13 @@ impl qobject::Streams {
     pub fn play(&self, id: &QString, channel: &QString) {
         let Some(p) = self.rust().store.playlist(Self::id(id)) else { return };
         let channel = Self::id(channel);
-        let index = p.channels.iter().position(|c| c.id == channel).unwrap_or(0);
-        let entries: Vec<Entry> = p
-            .channels
+        // Checked again here (also done on add and load): a web playlist must not open local files.
+        let remote = m3u::is_remote(&p.source);
+        let channels: Vec<_> = p.channels.iter().filter(|c| m3u::allowed_channel(&c.url, remote)).collect();
+        let Some(index) = channels.iter().position(|c| c.id == channel) else { return };
+        let entries: Vec<Entry> = channels
             .iter()
-            .map(|c| Entry { name: c.name.clone(), target: c.url.clone(), start: 0.0, live: c.live })
+            .map(|c| Entry { name: c.name.clone(), target: c.url.clone(), start: 0.0, live: c.live, library: false })
             .collect();
         if let Some(t) = player::THREAD.get() {
             let _ = t.queue(move |p| p.play_entries(entries, index, 0.0));

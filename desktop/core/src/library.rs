@@ -239,6 +239,32 @@ impl Library {
         crate::log_err(self.save());
     }
 
+    /// `apply_enriched` for a lookup that ran in the background: only while the title is still `Pending`, so a
+    /// Fix Match (or anything else that settled it) made during the lookup wins. Returns whether it applied.
+    pub fn apply_if_pending(&mut self, e: &Title) -> bool {
+        let pending = self
+            .title(e.id)
+            .is_some_and(|t| t.status == MatchStatus::Pending);
+        if pending {
+            self.apply_enriched(e);
+        }
+        pending
+    }
+
+    /// "Clear Downloaded Images": forgets the image files and queues matched titles for another lookup, so
+    /// their artwork downloads again. Start an enrichment run afterwards.
+    pub fn forget_images(&mut self) {
+        for t in &mut self.titles {
+            t.poster_file = None;
+            t.backdrop_file = None;
+            t.items.iter_mut().for_each(|i| i.still_file = None);
+            if t.status == MatchStatus::Matched {
+                t.status = MatchStatus::Pending;
+            }
+        }
+        crate::log_err(self.save());
+    }
+
     /// Looks up every pending title, saving after each. Stops at the first error (offline, bad key) and returns it.
     /// Does nothing without a key.
     pub async fn enrich_pending(&mut self, tmdb: &Tmdb) -> Result<()> {
@@ -256,6 +282,10 @@ impl Library {
 /// Finds a title on TMDB: search with the year, then without; prefer an exact normalized name (and year) match
 /// over TMDB's popularity-ranked first hit. Returns the title updated with status `Matched` or `NotFound`.
 pub async fn enrich_title(tmdb: &Tmdb, t: &Title) -> Result<Title> {
+    // Matched before (Refresh All, Clear Downloaded Images): keep that entry, including a Fix Match choice.
+    if let Some(id) = t.tmdb_id {
+        return rematch(tmdb, t, id).await;
+    }
     let mut hits = tmdb.search(&t.name, t.kind, t.year).await?;
     if hits.is_empty() && t.year.is_some() {
         hits = tmdb.search(&t.name, t.kind, None).await?;
@@ -488,6 +518,25 @@ mod tests {
             (MatchStatus::Matched, "Cops and robbers", 700.0)
         );
         assert!(lib.next_pending().is_none());
+
+        // A lookup started while pending loses against a Fix Match that landed first.
+        lib.refresh_all();
+        let mut stale = lib.next_pending().unwrap();
+        stale.overview = "stale".into();
+        let mut fixed = stale.clone();
+        fixed.status = MatchStatus::Matched;
+        fixed.overview = "fixed".into();
+        lib.apply_enriched(&fixed); // rematch always applies
+        assert!(!lib.apply_if_pending(&stale));
+        assert_eq!(lib.titles()[0].overview, "fixed");
+
+        // Clearing images queues matched titles again and drops the deleted files.
+        lib.titles[0].poster_file = Some("w500_x.jpg".into());
+        lib.forget_images();
+        let t = &lib.titles()[0];
+        assert_eq!((t.status, t.poster_file.as_deref()), (MatchStatus::Pending, None));
+        assert!(lib.apply_if_pending(&fixed));
+
         lib.refresh_all();
         assert!(lib.next_pending().is_some());
         lib.remove(id);

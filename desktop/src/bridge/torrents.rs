@@ -122,7 +122,7 @@ impl qobject::Torrents {
         }
         if let Some(files) = self.as_mut().rust_mut().state.handle(&e) {
             let entries: Vec<Entry> =
-                files.into_iter().map(|f| Entry { name: f.name, target: f.target, start: 0.0, live: false }).collect();
+                files.into_iter().map(|f| Entry { name: f.name, target: f.target, start: 0.0, live: false, library: false }).collect();
             if let Some(t) = player::THREAD.get() {
                 let _ = t.queue(move |p| p.play_entries(entries, 0, 0.0));
             }

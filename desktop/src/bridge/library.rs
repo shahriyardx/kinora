@@ -49,6 +49,11 @@ pub mod qobject {
         #[qproperty(QString, match_error, cxx_name = "matchError")]
         type Library = super::LibraryRust;
 
+        /// Another launch handed over (or had nothing to open): bring the window to the front.
+        #[qsignal]
+        #[cxx_name = "raiseWindow"]
+        fn raise_window(self: Pin<&mut Library>);
+
         /// Opens files, folders and links from drops, dialogs, the command line and other launches.
         #[qinvokable]
         fn open(self: Pin<&mut Library>, targets: &QStringList);
@@ -239,7 +244,16 @@ fn tmdb() -> Option<Tmdb> {
 
 impl cxx_qt::Initialize for qobject::Library {
     fn initialize(mut self: Pin<&mut Self>) {
-        let _ = THREAD.set(self.qt_thread());
+        {
+            // Under the lock so a hand-off arriving right now is either buffered or queued, never lost.
+            let mut early = EARLY.lock().unwrap();
+            let _ = THREAD.set(self.qt_thread());
+            let targets = std::mem::take(&mut *early);
+            if !targets.is_empty() {
+                // Queued: runs once the QML has loaded and the player exists.
+                let _ = self.qt_thread().queue(move |l| l.open_targets(targets));
+            }
+        }
         self.as_mut().publish();
         self.as_mut().rewatch();
         self.as_mut().enrich();
@@ -261,10 +275,22 @@ impl cxx_qt::Initialize for qobject::Library {
 
 static THREAD: std::sync::OnceLock<cxx_qt::CxxQtThread<qobject::Library>> = std::sync::OnceLock::new();
 
-/// Opens targets from another thread (a second launch).
+/// Targets handed over before the Library existed; opened when it starts.
+static EARLY: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// Opens targets from another thread (a second launch) and raises the window; no targets only raises it.
 pub fn open_later(targets: Vec<String>) {
-    if let Some(t) = THREAD.get() {
-        let _ = t.queue(move |l| l.open_targets(targets));
+    let mut early = EARLY.lock().unwrap();
+    match THREAD.get() {
+        Some(t) => {
+            let _ = t.queue(move |mut l| {
+                l.as_mut().raise_window();
+                if !targets.is_empty() {
+                    l.open_targets(targets);
+                }
+            });
+        }
+        None => early.extend(targets),
     }
 }
 
@@ -305,8 +331,14 @@ impl qobject::Library {
                     self.play(&id, &QString::from(&path), false);
                 }
             }
-            // Not a video we know (no library entry): let mpv try.
-            None => with_player(move |p| p.open_targets(targets)),
+            // Not a video we know: files and folders are ignored like on the Mac (a dropped .srt or .pdf is not
+            // something to play); anything else (a device, a missing path) goes to mpv, which says why it fails.
+            None => {
+                let rest: Vec<String> = targets.into_iter().filter(|t| !Path::new(t).exists()).collect();
+                if !rest.is_empty() {
+                    with_player(move |p| p.open_targets(rest));
+                }
+            }
         }
     }
 
@@ -347,6 +379,7 @@ impl qobject::Library {
                 target: i.path.clone(),
                 start: if resume && i.in_progress() { i.position } else { 0.0 },
                 live: false,
+                library: true,
             })
             .collect();
         let index = t.items.iter().position(|i| i.path == item.path).unwrap_or(0);
@@ -383,11 +416,15 @@ impl qobject::Library {
         self.enrich();
     }
 
+    /// Deletes the images and looks matched titles up again so they download anew.
     pub fn clear_images(mut self: Pin<&mut Self>) {
         kinora_core::tmdb::clear_images(&paths::images_dir());
-        self.as_mut().rust_mut().colours.clear();
+        let mut r = self.as_mut().rust_mut();
+        r.store.forget_images();
+        r.colours.clear();
         self.as_mut().set_palettes(QString::from("{}"));
-        self.publish();
+        self.as_mut().publish();
+        self.enrich();
     }
 
     pub fn reset_progress(mut self: Pin<&mut Self>) {
@@ -403,12 +440,18 @@ impl qobject::Library {
         self.as_mut().set_enriching(true);
         let thread = self.qt_thread();
         crate::RT.spawn(async move {
-            let r = library::enrich_title(&tmdb, &t).await;
+            // Run in its own task so even a panic ends in an error (and clears `enriching`).
+            let r = crate::RT.spawn(async move { library::enrich_title(&tmdb, &t).await }).await;
+            let r = r.unwrap_or_else(|e| Err(kinora_core::Error::Message(e.to_string())));
             let _ = thread.queue(move |mut l| {
                 l.as_mut().set_enriching(false);
                 match r {
                     Ok(e) => {
-                        l.as_mut().apply(&e);
+                        // Skipped when a Fix Match (or anything else) settled the title during the lookup.
+                        if l.as_mut().rust_mut().store.apply_if_pending(&e) {
+                            l.as_mut().rust_mut().colours.remove(&e.id);
+                            l.as_mut().publish();
+                        }
                         l.as_mut().set_notice(QString::default());
                         l.enrich();
                     }

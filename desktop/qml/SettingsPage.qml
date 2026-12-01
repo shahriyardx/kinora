@@ -355,7 +355,7 @@ Flickable {
         Section {
             visible: page.tab === "Library"; title: "Maintenance"
             Line { label: ""; KButton { text: "Refresh All Metadata and Artwork"; onClicked: { Library.refreshAll(); page.confirm = "Refreshing in the background…" } } }
-            Line { label: ""; KButton { text: "Clear Downloaded Images"; onClicked: { Library.clearImages(); page.confirm = "Images cleared. Use Refresh to download them again." } } }
+            Line { label: ""; KButton { text: "Clear Downloaded Images"; onClicked: { Library.clearImages(); page.confirm = "Images cleared. They download again in the background." } } }
             Line { label: ""; KButton { text: "Clear Watch History"; onClicked: { Library.resetProgress(); page.confirm = "Watch history cleared." } } }
             Note { visible: page.confirm !== ""; text: page.confirm }
         }

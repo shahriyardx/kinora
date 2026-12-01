@@ -14,9 +14,7 @@ pub struct Release {
 }
 
 pub async fn latest() -> Result<Release> {
-    let resp = reqwest::Client::builder()
-        .user_agent(crate::user_agent())
-        .build()?
+    let resp = crate::http_client()
         .get("https://api.github.com/repos/shahriyardx/kinora/releases/latest")
         .header("Accept", "application/vnd.github+json")
         .send()

@@ -39,12 +39,8 @@ pub struct OpenSubtitles {
 
 impl OpenSubtitles {
     pub fn new(api_key: &str) -> Self {
-        let http = reqwest::Client::builder()
-            .user_agent(crate::user_agent())
-            .build()
-            .expect("http client");
         OpenSubtitles {
-            http,
+            http: crate::http_client(),
             api_key: api_key.to_string(),
         }
     }
@@ -124,7 +120,14 @@ impl OpenSubtitles {
                 Some(&login.token),
             )
             .await?;
-        let data = self.http.get(&link.link).send().await?.bytes().await?;
+        let resp = self.http.get(&link.link).send().await?;
+        if !resp.status().is_success() {
+            return Err(msg(format!(
+                "OpenSubtitles download failed (HTTP {}).",
+                resp.status().as_u16()
+            )));
+        }
+        let data = resp.bytes().await?;
         std::fs::create_dir_all(dir)?;
         let file = dir.join(subtitle_file_name(name));
         std::fs::write(&file, &data)?;

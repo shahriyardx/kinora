@@ -53,8 +53,15 @@ pub(crate) fn msg(s: impl Into<String>) -> Error {
     Error::Message(s.into())
 }
 
-pub(crate) fn user_agent() -> String {
-    format!("Kinora {VERSION}")
+/// The one HTTP client setup: Kinora's User-Agent plus connect (10 s) and total (30 s) timeouts,
+/// so a stalled server ends in an error (timeouts map to `Error::Offline`) instead of hanging.
+pub(crate) fn http_client() -> reqwest::Client {
+    reqwest::Client::builder()
+        .user_agent(format!("Kinora {VERSION}"))
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .expect("http client")
 }
 
 /// Writes JSON to a temp file next to `file`, then renames it over `file` (creating the folder).

@@ -100,12 +100,8 @@ fn kind_path(kind: Kind) -> &'static str {
 impl Tmdb {
     /// `language` is the `tmdbLanguage` setting ("en-US"); images go to `images_dir` (`paths::images_dir()`).
     pub fn new(key: &str, language: &str, images_dir: PathBuf) -> Self {
-        let http = reqwest::Client::builder()
-            .user_agent(crate::user_agent())
-            .build()
-            .expect("http client");
         Tmdb {
-            http,
+            http: crate::http_client(),
             key: key.trim().to_string(),
             language: language.to_string(),
             images_dir,

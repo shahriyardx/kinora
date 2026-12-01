@@ -17,15 +17,18 @@ pub fn settings() -> Settings {
 
 /// Changes the settings, saves them and tells QML.
 pub fn update(f: impl FnOnce(&mut Settings)) {
-    {
-        let mut s = SETTINGS.lock().unwrap();
-        f(&mut s);
-        if let Err(e) = s.save(&paths::settings_file()) {
-            eprintln!("kinora: could not save settings: {e}");
-        }
-    }
+    update_quiet(f);
     if let Some(t) = THREAD.get() {
         let _ = t.queue(|p| p.refresh());
+    }
+}
+
+/// `update` without telling QML (no `applyPrefs`), for values QML does not show such as the last volume.
+pub fn update_quiet(f: impl FnOnce(&mut Settings)) {
+    let mut s = SETTINGS.lock().unwrap();
+    f(&mut s);
+    if let Err(e) = s.save(&paths::settings_file()) {
+        eprintln!("kinora: could not save settings: {e}");
     }
 }
 

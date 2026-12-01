@@ -195,6 +195,13 @@ pub fn find_helper() -> Option<PathBuf> {
 pub struct Torrent {
     child: Child,
     stopping: Arc<AtomicBool>,
+    /// A .torrent fetched by `download_torrent_file`, deleted with the helper.
+    downloaded: Option<PathBuf>,
+}
+
+/// Where `download_torrent_file` puts .torrent files.
+fn downloads_dir() -> PathBuf {
+    crate::paths::cache_dir().join("downloads")
 }
 
 /// Starts the helper for a magnet link or .torrent file path. `on_event` runs on a reader thread; after an
@@ -204,12 +211,18 @@ pub fn start(source: &str, mut on_event: impl FnMut(Event) + Send + 'static) -> 
     let helper = find_helper().ok_or_else(|| msg("Torrent support is not installed."))?;
     let dir = cache_dir();
     std::fs::create_dir_all(&dir)?;
-    let mut child = Command::new(helper)
-        .arg(source)
+    let mut cmd = Command::new(helper);
+    cmd.arg(source)
         .arg(&dir)
         .stdin(Stdio::piped()) // kept open: the helper quits when it closes
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: no console window for the helper
+    }
+    let mut child = cmd
         .spawn()
         .map_err(|e| msg(format!("Could not start the torrent helper: {e}")))?;
     let stdout = child.stdout.take().expect("piped stdout");
@@ -232,7 +245,12 @@ pub fn start(source: &str, mut on_event: impl FnMut(Event) + Send + 'static) -> 
             ));
         }
     });
-    Ok(Torrent { child, stopping })
+    let downloaded = Some(PathBuf::from(source)).filter(|p| p.starts_with(downloads_dir()));
+    Ok(Torrent {
+        child,
+        stopping,
+        downloaded,
+    })
 }
 
 impl Torrent {
@@ -250,6 +268,9 @@ impl Drop for Torrent {
         self.stopping.store(true, Ordering::SeqCst);
         let _ = self.child.kill();
         let _ = self.child.wait();
+        if let Some(f) = &self.downloaded {
+            let _ = std::fs::remove_file(f);
+        }
     }
 }
 
@@ -263,9 +284,7 @@ pub async fn download_torrent_file(url: &str) -> Result<PathBuf> {
         .filter(|s| !s.is_empty())
         .unwrap_or("download.torrent");
     let name = crate::util::safe_file_name(name, "download.torrent");
-    let resp = reqwest::Client::builder()
-        .user_agent(crate::user_agent())
-        .build()?
+    let mut resp = crate::http_client()
         .get(u)
         .send()
         .await
@@ -273,10 +292,22 @@ pub async fn download_torrent_file(url: &str) -> Result<PathBuf> {
     if !resp.status().is_success() {
         return Err(fail());
     }
-    let data = resp.bytes().await.map_err(|_| fail())?;
+    // Real .torrent files are a few hundred KB; refuse anything huge instead of filling the disk.
+    const MAX: usize = 10 << 20;
+    let too_big = || msg("That .torrent file is too large (over 10 MB).");
+    if resp.content_length().is_some_and(|n| n > MAX as u64) {
+        return Err(too_big());
+    }
+    let mut data = Vec::new();
+    while let Some(chunk) = resp.chunk().await.map_err(|_| fail())? {
+        if data.len() + chunk.len() > MAX {
+            return Err(too_big());
+        }
+        data.extend_from_slice(&chunk);
+    }
     // Kinora's own cache folder, not the shared temp folder: in /tmp another user
     // could plant a symlink with this predictable name and redirect the write.
-    let dir = crate::paths::cache_dir().join("downloads");
+    let dir = downloads_dir();
     std::fs::create_dir_all(&dir)?;
     let file = dir.join(name);
     std::fs::write(&file, &data)?;
