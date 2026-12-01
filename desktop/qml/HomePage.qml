@@ -216,14 +216,18 @@ Flickable {
             textFormat: Text.PlainText
         }
         ListView {
-            width: parent.width
-            height: 234 + 60
+            // Extends 16 px left of the heading (x/leftMargin) and leaves room above, so the
+            // hover zoom of a card is not cut off by clip.
+            x: -16
+            width: parent.width + 16
+            height: 234 + 60 + 8
             orientation: ListView.Horizontal
             spacing: 18
             clip: true
             model: row.list
+            leftMargin: 16
             rightMargin: 24
-            topMargin: 6
+            topMargin: 14
             delegate: PosterCard {
                 required property var modelData
                 title: modelData

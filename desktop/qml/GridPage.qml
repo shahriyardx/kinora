@@ -11,11 +11,15 @@ Item {
 
     GridView {
         id: grid
-        anchors { fill: parent; leftMargin: 40; rightMargin: 16 }
+        // The view starts 16 px left of the content (leftMargin) so the hover zoom of the
+        // first column is not cut off by clip.
+        anchors { fill: parent; leftMargin: 24; rightMargin: 16 }
+        leftMargin: 16
         clip: true
         readonly property int gap: 22
-        readonly property int columns: Math.max(1, Math.floor((width - 24 + gap) / (160 + gap)))
-        readonly property int cardWidth: Math.min(200, Math.floor((width - 24 + gap) / columns - gap))
+        readonly property int avail: width - leftMargin - 24
+        readonly property int columns: Math.max(1, Math.floor((avail + gap) / (160 + gap)))
+        readonly property int cardWidth: Math.min(200, Math.floor((avail + gap) / columns - gap))
         cellWidth: cardWidth + gap
         cellHeight: Math.round(cardWidth * 1.5) + 52 + 26
         model: page.list
