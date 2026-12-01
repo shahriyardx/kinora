@@ -25,6 +25,22 @@ struct Pending {
     live: bool,
 }
 
+/// Whether mpv may open a channel's address. A playlist from the web may only name network
+/// streams: local paths and mpv's own protocols (`edl://`, `lavfi://`, `av://`, `fd://`,
+/// `file://`…) would let a server make Kinora open files on this computer. A playlist the
+/// user opened from their own disk may also point at local files.
+pub fn allowed_channel(url: &str, remote_playlist: bool) -> bool {
+    const NETWORK: &[&str] = &[
+        "http://", "https://", "rtmp://", "rtmps://", "rtsp://", "rtsps://", "rtp://", "udp://",
+        "mms://", "mmsh://", "srt://",
+    ];
+    let l = url.trim().to_ascii_lowercase();
+    if NETWORK.iter().any(|s| l.starts_with(s)) {
+        return true;
+    }
+    !remote_playlist && (l.starts_with("file://") || !l.contains("://"))
+}
+
 pub fn parse(text: &str) -> Vec<Channel> {
     let mut out = vec![];
     let mut pending: Option<Pending> = None;
@@ -159,7 +175,9 @@ impl Streams {
         if !is_channel_list(text) {
             return Err(msg("That is not an M3U channel list."));
         }
-        let channels = parse(text);
+        let remote = source.to_ascii_lowercase().starts_with("http");
+        let mut channels = parse(text);
+        channels.retain(|c| allowed_channel(&c.url, remote));
         if channels.is_empty() {
             return Err(msg("The playlist has no entries."));
         }
@@ -297,5 +315,18 @@ mod tests {
         );
         s.remove(id);
         assert!(s.playlists().is_empty());
+    }
+
+    #[test]
+    fn web_playlists_only_reach_network_streams() {
+        assert!(allowed_channel("https://x/live.m3u8", true));
+        assert!(allowed_channel("rtsp://cam/1", true));
+        assert!(!allowed_channel("file:///etc/passwd", true));
+        assert!(!allowed_channel("/home/me/secret.mkv", true));
+        assert!(!allowed_channel("edl://%10%/etc/passwd", true));
+        assert!(!allowed_channel("lavfi://sine", true));
+        assert!(allowed_channel("/home/me/video.mkv", false));
+        assert!(allowed_channel("file:///home/me/video.mkv", false));
+        assert!(!allowed_channel("edl://x", false));
     }
 }

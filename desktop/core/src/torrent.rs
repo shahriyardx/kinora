@@ -253,7 +253,7 @@ impl Drop for Torrent {
     }
 }
 
-/// Downloads a .torrent from an http(s) URL into the temp folder and returns the file path.
+/// Downloads a .torrent from an http(s) URL into the cache folder and returns the file path.
 pub async fn download_torrent_file(url: &str) -> Result<PathBuf> {
     let fail = || msg("Could not download that .torrent file.");
     let u = reqwest::Url::parse(url).map_err(|_| fail())?;
@@ -274,7 +274,11 @@ pub async fn download_torrent_file(url: &str) -> Result<PathBuf> {
         return Err(fail());
     }
     let data = resp.bytes().await.map_err(|_| fail())?;
-    let file = std::env::temp_dir().join(name);
+    // Kinora's own cache folder, not the shared temp folder: in /tmp another user
+    // could plant a symlink with this predictable name and redirect the write.
+    let dir = crate::paths::cache_dir().join("downloads");
+    std::fs::create_dir_all(&dir)?;
+    let file = dir.join(name);
     std::fs::write(&file, &data)?;
     Ok(file)
 }
