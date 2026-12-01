@@ -31,13 +31,27 @@ enum M3U {
 
     static let networkSchemes: Set<String> = ["http", "https", "rtmp", "rtmps", "rtsp", "rtsps", "rtp", "udp", "mms", "mmsh", "srt"]
 
-    /// A playlist downloaded from the web may only point at network streams, never at local files or other mpv protocols.
+    /// Web playlists may only point at network streams. Playlists from this disk may also list plain paths and
+    /// file:/// URLs, but never another computer (file://host, percent-encoded forms) or other mpv protocols (edl://, lavfi://).
     static func allowed(_ channels: [Channel], source: String) -> [Channel] {
-        guard source.lowercased().hasPrefix("http://") || source.lowercased().hasPrefix("https://") else { return channels }
-        return channels.filter { c in
-            guard let i = c.url.range(of: "://") else { return false }
-            return networkSchemes.contains(c.url[..<i.lowerBound].lowercased())
+        let remote = source.lowercased().hasPrefix("http://") || source.lowercased().hasPrefix("https://")
+        return channels.filter { remote ? networkEntry($0.url) : networkEntry($0.url) || localEntry($0.url) }
+    }
+
+    private static func networkEntry(_ url: String) -> Bool {
+        guard let i = url.range(of: "://") else { return false }
+        return networkSchemes.contains(url[..<i.lowerBound].lowercased())
+    }
+
+    private static func localEntry(_ entry: String) -> Bool {
+        let lower = entry.lowercased()
+        guard lower.hasPrefix("file:") else { return !entry.contains("://") }
+        guard !entry.contains("%") else { return false }
+        for prefix in ["file:///", "file://localhost/"] where lower.hasPrefix(prefix) {
+            let rest = entry.dropFirst(prefix.count)
+            return !rest.hasPrefix("/") && !rest.hasPrefix("\\")
         }
+        return false
     }
 
     static func parse(_ text: String) -> [Channel] {
