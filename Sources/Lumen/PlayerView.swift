@@ -4,6 +4,7 @@ import AppKit
 struct PlayerView: View {
     @EnvironmentObject var app: AppModel
     @EnvironmentObject var p: MPVPlayer
+    @EnvironmentObject var thumbs: Thumbnailer
     @State private var showControls = true
     @State private var hideTask: Task<Void, Never>?
     @State private var scrub: Double?
@@ -169,6 +170,7 @@ struct PlayerView: View {
                 HStack(spacing: 14) {
                     Text(formatTime(pos)).monospacedDigit().frame(minWidth: 44, alignment: .trailing)
                     ScrubBar(value: pos, range: 0...max(p.duration, 1), marks: p.chapters.dropFirst().map(\.time),
+                             preview: p.hasVideo ? thumbs.image : nil, onHover: { if let t = $0 { thumbs.request(t) } },
                              onChange: { scrub = $0 }, onCommit: { p.seek(to: $0); scrub = nil })
                     Text("-" + formatTime(p.duration - pos)).monospacedDigit().foregroundStyle(.secondary).frame(minWidth: 44, alignment: .leading)
                 }
@@ -397,26 +399,28 @@ struct PlayerView: View {
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
             guard !e.modifierFlags.contains(.command), NSApp.keyWindow?.firstResponder is NSText == false else { return e }
             poke()
-            switch (e.keyCode, e.charactersIgnoringModifiers ?? "") {
-            case (49, _): let wasPaused = p.paused; p.togglePause(); flash(wasPaused ? "play.fill" : "pause.fill", wasPaused ? "Playing" : "Paused")
-            case (123, _): let n = e.modifierFlags.contains(.shift) ? seekLongStep : seekStep; p.seek(by: -Double(n)); flash("gobackward.\(n)", "\(n) s")
-            case (124, _): let n = e.modifierFlags.contains(.shift) ? seekLongStep : seekStep; p.seek(by: Double(n)); flash("goforward.\(n)", "\(n) s")
-            case (126, _): let v = min(200, p.volume + Double(volumeStep)); p.setVolume(v); flash(volumeSymbol(v), "\(Int(v))%", progress: v / 200)
-            case (125, _): let v = max(0, p.volume - Double(volumeStep)); p.setVolume(v); flash(volumeSymbol(v), "\(Int(v))%", progress: v / 200)
-            case (53, _):
-                if NSApp.keyWindow?.styleMask.contains(.fullScreen) == true { toggleFullscreen() } else { app.stop() }
-            case (_, "f"): toggleFullscreen()
-            case (_, "m"): p.command(["cycle", "mute"]); let muted = p.string("mute") == "yes"; flash(muted ? "speaker.slash.fill" : "speaker.wave.2.fill", muted ? "Muted" : "Sound on")
-            case (_, "n"): app.playNext()
-            case (_, "p"): if app.queue.count > 1 { showQueue.toggle() }
-            case (_, "."): p.frameStep()
-            case (_, "["): let v = max(0.25, p.speed - 0.25); p.setSpeed(v); flash("gauge.with.dots.needle.67percent", String(format: "%g×", v))
-            case (_, "]"): let v = min(4, p.speed + 0.25); p.setSpeed(v); flash("gauge.with.dots.needle.67percent", String(format: "%g×", v))
-            case (_, "s"): if p.hasVideo { takeScreenshot() }
-            default:
+            guard let name = Keymap.name(for: e), let action = Keymap.action(for: name) else {
                 // Plugins (mpv scripts) register their own key bindings; pass the key on to them.
                 if !Plugins.enabledPaths().isEmpty, let k = e.charactersIgnoringModifiers, k.count == 1 { p.command(["keypress", e.modifierFlags.contains(.shift) ? k.uppercased() : k]) }
                 return e
+            }
+            let long = e.modifierFlags.contains(.shift)
+            switch action {
+            case .playPause: let wasPaused = p.paused; p.togglePause(); flash(wasPaused ? "play.fill" : "pause.fill", wasPaused ? "Playing" : "Paused")
+            case .seekBack: let n = long ? seekLongStep : seekStep; p.seek(by: -Double(n)); flash("gobackward.\(n)", "\(n) s")
+            case .seekForward: let n = long ? seekLongStep : seekStep; p.seek(by: Double(n)); flash("goforward.\(n)", "\(n) s")
+            case .volumeUp: let v = min(200, p.volume + Double(volumeStep)); p.setVolume(v); flash(volumeSymbol(v), "\(Int(v))%", progress: v / 200)
+            case .volumeDown: let v = max(0, p.volume - Double(volumeStep)); p.setVolume(v); flash(volumeSymbol(v), "\(Int(v))%", progress: v / 200)
+            case .back:
+                if NSApp.keyWindow?.styleMask.contains(.fullScreen) == true { toggleFullscreen() } else { app.stop() }
+            case .fullscreen: toggleFullscreen()
+            case .mute: p.command(["cycle", "mute"]); let muted = p.string("mute") == "yes"; flash(muted ? "speaker.slash.fill" : "speaker.wave.2.fill", muted ? "Muted" : "Sound on")
+            case .next: app.playNext()
+            case .queue: if app.queue.count > 1 { showQueue.toggle() }
+            case .frameStep: p.frameStep()
+            case .slower: let v = max(0.25, p.speed - 0.25); p.setSpeed(v); flash("gauge.with.dots.needle.67percent", String(format: "%g×", v))
+            case .faster: let v = min(4, p.speed + 0.25); p.setSpeed(v); flash("gauge.with.dots.needle.67percent", String(format: "%g×", v))
+            case .screenshot: if p.hasVideo { takeScreenshot() }
             }
             return nil
         }
@@ -461,14 +465,18 @@ struct IconButton: View {
 }
 
 /// Thin white scrubber. The whole 28pt-tall strip is draggable; the knob shows on hover.
+/// While hovering it shows the time under the pointer and, when given, a preview picture.
 struct ScrubBar: View {
     let value: Double
     let range: ClosedRange<Double>
     var marks: [Double] = []
+    var preview: NSImage?
+    var onHover: ((Double?) -> Void)?
     let onChange: (Double) -> Void
     let onCommit: ((Double) -> Void)?
     @State private var hover = false
     @State private var dragging = false
+    @State private var hoverX: CGFloat = 0
 
     var body: some View {
         GeometryReader { geo in
@@ -487,11 +495,29 @@ struct ScrubBar: View {
                     .offset(x: w * frac - 7.5).opacity(hover || dragging ? 1 : 0)
             }
             .frame(maxHeight: .infinity)
+            .overlay(alignment: .topLeading) {
+                if hover, onHover != nil {
+                    let t = at(hoverX, w)
+                    VStack(spacing: 4) {
+                        if let preview { Image(nsImage: preview).resizable().scaledToFit().frame(width: 160).clipShape(RoundedRectangle(cornerRadius: 8)) }
+                        Text(formatTime(t)).font(.caption.weight(.semibold)).monospacedDigit()
+                    }
+                    .padding(6).glassEffect(.regular, in: .rect(cornerRadius: 12))
+                    .fixedSize()
+                    .offset(x: min(max(hoverX - 86, -40), w - 130), y: preview == nil ? -44 : -128)
+                    .allowsHitTesting(false)
+                }
+            }
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { g in dragging = true; onChange(at(g.location.x, w)) }
+                .onChanged { g in dragging = true; hoverX = g.location.x; onChange(at(g.location.x, w)) }
                 .onEnded { g in onCommit?(at(g.location.x, w)); dragging = false })
-            .onHover { hover = $0 }
+            .onContinuousHover { phase in
+                switch phase {
+                case .active(let p): hover = true; hoverX = p.x; onHover?(at(p.x, w))
+                case .ended: hover = false; onHover?(nil)
+                }
+            }
             .animation(.easeOut(duration: 0.12), value: h)
         }
         .frame(height: 28)

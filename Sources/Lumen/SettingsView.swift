@@ -216,18 +216,43 @@ private struct LibraryTab: View {
 }
 
 private struct ShortcutsTab: View {
-    private let keys: [(String, String)] = [
-        ("Space", "Play / pause"), ("← →", "Skip back / forward"), ("Shift + ← →", "Long skip"), ("↑ ↓", "Volume up / down"),
-        ("Scroll up / down", "Volume"), ("Scroll left / right", "Skip"), ("F or double-click", "Fullscreen"), ("M", "Mute"),
-        ("[  ]", "Slower / faster"), (".", "Next frame"), ("N", "Next episode"), ("S", "Screenshot"), ("Esc", "Leave fullscreen / back to library"),
-        ("⌘O", "Add to library"), ("⌘L", "Back to library"), ("⌘← ⌘→", "Skip 10 seconds (menu)"), ("Right-click", "Player menu"),
-    ]
+    @State private var version = 0   // bumped to redraw after a change
+    @State private var recording: PlayerAction?
+    @State private var monitor: Any?
+
     var body: some View {
         Form {
-            Section("Keyboard and mouse") {
-                ForEach(keys, id: \.0) { row in LabeledContent(row.0) { Text(row.1).foregroundStyle(.secondary) } }
+            Section {
+                ForEach(PlayerAction.allCases) { a in
+                    LabeledContent(a.title) {
+                        Button(recording == a ? "Press a key…" : Keymap.display(Keymap.keyName(for: a))) { record(a) }
+                            .buttonStyle(.bordered).frame(minWidth: 110)
+                    }
+                }
+                Button("Reset to defaults") { Keymap.reset(); version += 1 }
+            } header: { Text("Click a key to change it") } footer: {
+                Text("Hold Shift with Skip for the long skip. Esc while recording cancels.").font(.caption)
             }
-        }.formStyle(.grouped)
+            Section("Mouse and menus (fixed)") {
+                LabeledContent("Double-click") { Text("Fullscreen").foregroundStyle(.secondary) }
+                LabeledContent("Scroll up / down") { Text("Volume").foregroundStyle(.secondary) }
+                LabeledContent("Scroll left / right") { Text("Skip").foregroundStyle(.secondary) }
+                LabeledContent("Right-click") { Text("Player menu").foregroundStyle(.secondary) }
+                LabeledContent("⌘O  ⌘U  ⌘L") { Text("Add files, open URL, back to library").foregroundStyle(.secondary) }
+                LabeledContent("⌥⌘M") { Text("Mini player").foregroundStyle(.secondary) }
+            }
+        }.formStyle(.grouped).id(version)
+    }
+
+    private func record(_ a: PlayerAction) {
+        if let m = monitor { NSEvent.removeMonitor(m); monitor = nil }
+        recording = a
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
+            if let m = monitor { NSEvent.removeMonitor(m); monitor = nil }
+            recording = nil
+            if e.keyCode != 53, let n = Keymap.name(for: e) { Keymap.set(n, for: a); version += 1 }
+            return nil
+        }
     }
 }
 

@@ -21,6 +21,7 @@ struct LumenApp: App {
                 .environmentObject(app.player)
                 .environmentObject(app.streams)
                 .environmentObject(app.wishlist)
+                .environmentObject(app.thumbs)
                 .frame(minWidth: app.mini ? 240 : 900, minHeight: app.mini ? 140 : 560)
                 .preferredColorScheme(scheme)
                 .onOpenURL { app.open([$0]) }

@@ -18,6 +18,7 @@ final class AppModel: ObservableObject {
     let player = MPVPlayer()
     let streams = StreamStore()
     let wishlist = Wishlist()
+    let thumbs = Thumbnailer()
     /// `titleID` is nil for streams and other things that are not in the library.
     @Published var nowPlaying: (titleID: UUID?, path: String)?
     @Published var queue: [QueueEntry] = []
@@ -60,6 +61,7 @@ final class AppModel: ObservableObject {
         let resume = item.inProgress && UserDefaults.standard.string(forKey: "resumeMode") != "restart"
         resumeOffer = resume ? item.position : nil
         player.load(target: item.path, start: resume ? item.position : 0)
+        thumbs.use(item.path)
     }
 
     static func label(_ t: Title, _ i: Item) -> String {
@@ -74,6 +76,7 @@ final class AppModel: ObservableObject {
         withAnimation(.spring(duration: 0.5, bounce: 0.1)) { nowPlaying = (nil, entries[index].target) }
         resumeOffer = nil
         player.load(target: entries[index].target)
+        thumbs.use(entries[index].live ? nil : entries[index].target)
     }
 
     /// Add dropped or opened files, then play the first one. Links and playlists are handled too.
@@ -176,6 +179,7 @@ final class AppModel: ObservableObject {
             library.updateProgress(path: np.path, position: player.position, duration: player.duration)
         }
         player.stop()
+        thumbs.use(nil)
         nowPlaying = nil
         queue = []; queueIndex = 0
         if mini { toggleMini() }

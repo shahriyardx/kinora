@@ -94,3 +94,18 @@ import SwiftUI
         #expect(w.items.isEmpty)
     }
 }
+
+@Suite(.serialized) struct KeymapTests {
+    @Test func rebindClearsConflictsAndResets() {
+        Keymap.reset()
+        #expect(Keymap.action(for: "space") == .playPause)
+        Keymap.set("k", for: .playPause)
+        #expect(Keymap.action(for: "k") == .playPause)
+        #expect(Keymap.action(for: "space") == nil)
+        Keymap.set("k", for: .mute)   // taking an already used key unbinds the other action
+        #expect(Keymap.action(for: "k") == .mute)
+        #expect(Keymap.keyName(for: .playPause) == nil)
+        Keymap.reset()
+        #expect(Keymap.keyName(for: .playPause) == "space")
+    }
+}
