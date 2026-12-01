@@ -127,6 +127,19 @@ import SwiftUI
         Keymap.reset()
         #expect(Keymap.keyName(for: .playPause) == "space")
     }
+
+    @Test func overviewShowsCurrentKeys() {
+        Keymap.reset()
+        defer { Keymap.reset() }
+        #expect(ShortcutList.player().count == PlayerAction.allCases.count)
+        #expect(ShortcutList.player().first == ShortcutRow(key: "Space", title: "Play / pause"))
+        Keymap.set("k", for: .playPause)
+        Keymap.set(nil, for: .mute)
+        let rows = ShortcutList.player()
+        #expect(rows.first == ShortcutRow(key: "K", title: "Play / pause"))
+        #expect(rows.contains(ShortcutRow(key: "None", title: "Mute")))
+        #expect(rows.contains(ShortcutRow(key: "←", title: "Skip back")))
+    }
 }
 
 @MainActor @Suite struct FolderSyncTests {
