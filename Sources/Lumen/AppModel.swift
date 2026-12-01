@@ -19,6 +19,7 @@ final class AppModel: ObservableObject {
     let streams = StreamStore()
     let wishlist = Wishlist()
     let thumbs = Thumbnailer()
+    let torrents = TorrentManager()
     /// `titleID` is nil for streams and other things that are not in the library.
     @Published var nowPlaying: (titleID: UUID?, path: String)?
     @Published var queue: [QueueEntry] = []
@@ -49,6 +50,11 @@ final class AppModel: ObservableObject {
             self.errorMessage = "Could not play “\(name)”: \(why)."
             self.stop()
         }.store(in: &bag)
+        torrents.onReady = { [weak self] entries in self?.playStream(entries, at: 0) }
+        torrents.onError = { [weak self] msg in self?.errorMessage = msg }
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.torrents.stop() }
+        }
         player.$ended.filter { $0 }.sink { [weak self] _ in self?.advance() }.store(in: &bag)
     }
 
@@ -87,6 +93,7 @@ final class AppModel: ObservableObject {
             playStream(audio.map { QueueEntry(name: $0.deletingPathExtension().lastPathComponent, target: $0.path) }, at: 0)
             return
         }
+        if let t = urls.first(where: { $0.pathExtension.lowercased() == "torrent" }) { torrents.start(t.path); return }
         let lists = urls.filter { ["m3u", "m3u8"].contains($0.pathExtension.lowercased()) }
         if let l = lists.first { importPlaylist(l.path); return }
         let files = library.add(urls)
@@ -120,6 +127,15 @@ final class AppModel: ObservableObject {
     func openLink(_ text: String) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
+        if t.lowercased().hasPrefix("magnet:") { torrents.start(t); return }
+        if t.lowercased().hasSuffix(".torrent"), let u = URL(string: t), u.scheme?.hasPrefix("http") == true {
+            Task {
+                guard let (data, _) = try? await URLSession.shared.data(from: u) else { errorMessage = "Could not download that .torrent file."; return }
+                let f = FileManager.default.temporaryDirectory.appendingPathComponent(u.lastPathComponent)
+                try? data.write(to: f); torrents.start(f.path)
+            }
+            return
+        }
         let ext = (URL(string: t)?.pathExtension ?? "").lowercased()
         if ["m3u", "m3u8"].contains(ext) {
             Task {
@@ -180,6 +196,7 @@ final class AppModel: ObservableObject {
         }
         player.stop()
         thumbs.use(nil)
+        torrents.stop()
         nowPlaying = nil
         queue = []; queueIndex = 0
         if mini { toggleMini() }

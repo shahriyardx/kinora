@@ -5,6 +5,7 @@ struct PlayerView: View {
     @EnvironmentObject var app: AppModel
     @EnvironmentObject var p: MPVPlayer
     @EnvironmentObject var thumbs: Thumbnailer
+    @EnvironmentObject var torrents: TorrentManager
     @State private var showControls = true
     @State private var hideTask: Task<Void, Never>?
     @State private var scrub: Double?
@@ -24,6 +25,7 @@ struct PlayerView: View {
     @State private var hudTask: Task<Void, Never>?
     @State private var showQueue = false
     @State private var showAdjust = false
+    @State private var searchSubs = false
 
     var body: some View {
         ZStack {
@@ -114,6 +116,7 @@ struct PlayerView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { _ in fullscreen = true; transitioning = false; poke() }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { _ in fullscreen = false; transitioning = false; poke() }
         .onChange(of: controlsVisible) { _, v in liftSubtitles(v) }
+        .sheet(isPresented: $searchSubs) { SubtitleSearchSheet() }
         .onAppear { poke(); installKeys(); fullscreen = window?.styleMask.contains(.fullScreen) == true }
         .onDisappear {
             [monitor, scrollMonitor, rightMonitor].compactMap { $0 }.forEach(NSEvent.removeMonitor)
@@ -135,6 +138,14 @@ struct PlayerView: View {
             }
             .padding(.horizontal, 20).frame(height: 44)
             .glassEffect(.regular, in: .capsule)
+            if let t = torrents.state, t.playing {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.down.circle.fill")
+                    Text("\(TorrentManager.speed(t.rate)) · \(t.peers) peers · \(Int(t.progress * 100))%").monospacedDigit()
+                }
+                .font(.subheadline).padding(.horizontal, 16).frame(height: 44)
+                .glassEffect(.regular, in: .capsule)
+            }
             Spacer(minLength: 12)
             HStack(spacing: 2) {
                 IconButton(symbol: "minus", size: 40) { afterLeavingFullscreen { $0.miniaturize(nil) } }.help("Minimize")
@@ -237,7 +248,7 @@ struct PlayerView: View {
         if withOff { Button((tracks.contains { $0.selected } ? "" : "✓ ") + "Off") { p.disableSubs() } }
         ForEach(tracks) { t in Button((t.selected ? "✓ " : "") + t.label) { p.select(t) } }
         Divider()
-        if type == "sub" { Button("Add Subtitle File…") { addSubtitle() } }
+        if type == "sub" { Button("Add Subtitle File…") { addSubtitle() }; Button("Search Online…") { searchSubs = true } }
         Menu("Delay") {
             ForEach([-1.0, -0.1, 0, 0.1, 1.0], id: \.self) { d in
                 Button(d == 0 ? "Reset" : String(format: "%+.1f s", d)) {
@@ -254,7 +265,7 @@ struct PlayerView: View {
         tracks.forEach { t in m.add(t.label, checked: t.selected) { p.select(t) } }
         if tracks.isEmpty && !withOff { m.addItem(NSMenuItem(title: "No tracks", action: nil, keyEquivalent: "")) }
         m.addItem(.separator())
-        if type == "sub" { m.add("Add Subtitle File…") { addSubtitle() } }
+        if type == "sub" { m.add("Add Subtitle File…") { addSubtitle() }; m.add("Search Online…") { searchSubs = true } }
         m.sub("Delay") { d in
             for v in [-1.0, -0.1, 0.1, 1.0] {
                 d.add(String(format: "%+.1f s", v)) {

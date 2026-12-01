@@ -149,10 +149,20 @@ private struct SubtitlesTab: View {
     @AppStorage("subBackground") private var subBackground = false
     @AppStorage("subBold") private var subBold = false
     @AppStorage("subOverrideASS") private var subOverrideASS = false
+    @AppStorage("osKey") private var osKey = ""
+    @AppStorage("osUser") private var osUser = ""
+    @State private var osPass = Keychain.get("opensubtitles-password") ?? ""
     private let fonts = NSFontManager.shared.availableFontFamilies
 
     var body: some View {
         Form {
+            Section {
+                TextField("API key", text: $osKey)
+                TextField("Username", text: $osUser)
+                SecureField("Password", text: $osPass).onChange(of: osPass) { _, v in Keychain.set(v, for: "opensubtitles-password") }
+            } header: { Text("OpenSubtitles (online search)") } footer: {
+                Text("Create a free account and API consumer at opensubtitles.com. The password is kept in your Keychain.").font(.caption)
+            }
             Section("Preview") {
                 ZStack {
                     LinearGradient(colors: [.indigo.opacity(0.7), .orange.opacity(0.6)], startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -259,10 +269,15 @@ private struct ShortcutsTab: View {
 private struct AdvancedTab: View {
     @AppStorage("cacheMB") private var cacheMB = 200
     @AppStorage("extraMPV") private var extra = ""
+    @AppStorage("keepTorrents") private var keepTorrents = false
     @State private var confirmReset = false
 
     var body: some View {
         Form {
+            Section("Torrents") {
+                Toggle("Keep downloaded torrent files", isOn: $keepTorrents)
+                Button("Clear torrent cache") { try? FileManager.default.removeItem(at: TorrentManager.cacheDir) }
+            }
             Section("Buffering") {
                 Stepper("Read-ahead buffer: \(cacheMB) MB", value: $cacheMB, in: 50...2000, step: 50)
             }

@@ -16,7 +16,7 @@ enum Pref {
         "slang": "", "subAuto": "fuzzy", "subFont": "", "subSize": 55.0, "subColor": "#FFFFFF", "subBorderColor": "#000000", "subBorderSize": 3.0,
         "subBackground": false, "subBold": false, "subOverrideASS": false,
         // Library / advanced
-        "tmdbLanguage": "en-US", "cacheMB": 200, "extraMPV": "",
+        "tmdbLanguage": "en-US", "keepTorrents": false, "cacheMB": 200, "extraMPV": "",
     ]
     static func register() {
         UserDefaults.standard.register(defaults: defaults)

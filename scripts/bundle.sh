@@ -3,11 +3,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 swift build -c release
+# Torrent streaming helper (Go). Without Go the app still builds, just without torrent support.
+mkdir -p build
+if command -v go >/dev/null; then (cd helpers/torrent && go build -o ../../build/lumen-torrent .); else echo "go not found: building without torrent support"; fi
 BIN=$(swift build -c release --show-bin-path)/Lumen
 APP=build/Lumen.app
 rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Lumen"
 cp assets/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+[ -f build/lumen-torrent ] && cp build/lumen-torrent "$APP/Contents/Resources/lumen-torrent"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -27,6 +31,15 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleTypeRole</key><string>Viewer</string>
     <key>LSHandlerRank</key><string>Alternate</string>
     <key>LSItemContentTypes</key><array><string>public.movie</string><string>public.audiovisual-content</string></array>
+  </dict><dict>
+    <key>CFBundleTypeName</key><string>BitTorrent file</string>
+    <key>CFBundleTypeExtensions</key><array><string>torrent</string></array>
+    <key>CFBundleTypeRole</key><string>Viewer</string>
+    <key>LSHandlerRank</key><string>Alternate</string>
+  </dict></array>
+  <key>CFBundleURLTypes</key><array><dict>
+    <key>CFBundleURLName</key><string>Magnet link</string>
+    <key>CFBundleURLSchemes</key><array><string>magnet</string></array>
   </dict></array>
 </dict></plist>
 PLIST

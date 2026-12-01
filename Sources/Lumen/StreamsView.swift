@@ -79,20 +79,42 @@ struct PlaylistView: View {
                 .buttonStyle(.plain)
             }
             .navigationTitle(p.name)
-            .toolbar {
+            .safeAreaInset(edge: .top, spacing: 0) {
                 if !p.groups.isEmpty {
-                    ToolbarItem {
-                        Picker("Group", selection: $group) {
-                            Text("All groups").tag(String?.none)
-                            ForEach(p.groups, id: \.self) { Text($0).tag(String?.some($0)) }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        GlassEffectContainer(spacing: 8) {
+                            HStack(spacing: 8) {
+                                chip("All", count: p.channels.count, selected: group == nil) { group = nil }
+                                ForEach(p.groups, id: \.self) { g in
+                                    chip(g, count: p.channels.filter { $0.group == g }.count, selected: group == g) { group = g }
+                                }
+                            }
+                            .padding(.horizontal, 20).padding(.vertical, 10)
                         }
                     }
                 }
-                ToolbarItem { Button("Refresh", systemImage: "arrow.clockwise") { Task { await streams.refresh(id) } }.disabled(streams.busy) }
+            }
+            .toolbar {
+                ToolbarItem { Button("Refresh", systemImage: "arrow.clockwise") { Task { await streams.refresh(id) } }.disabled(streams.busy).help("Download the playlist again") }
             }
             .overlay { if shown.isEmpty { ContentUnavailableView("No channels", systemImage: "tv.slash") } }
         } else { ContentUnavailableView("Removed", systemImage: "trash") }
     }
+}
+
+/// Group filter pill. The selected one is filled; the others are quiet glass.
+private func chip(_ title: String, count: Int, selected: Bool, action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+        HStack(spacing: 6) {
+            Text(title).lineLimit(1)
+            Text("\(count)").font(.caption2.weight(.semibold)).opacity(0.65)
+        }
+        .font(.callout.weight(selected ? .semibold : .regular))
+        .padding(.horizontal, 14).frame(height: 32).contentShape(Capsule())
+    }
+    .buttonStyle(PressStyle())
+    .glassEffect(selected ? .regular.tint(.accentColor).interactive() : .regular.interactive(), in: .capsule)
+    .animation(.spring(duration: 0.3, bounce: 0.25), value: selected)
 }
 
 struct ChannelLogo: View {
@@ -150,8 +172,8 @@ struct OpenURLSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Open URL").font(.headline)
-            TextField("Paste a video link", text: $link).onSubmit(go)
-            Text("Direct links, HLS streams, M3U playlists, and sites like YouTube (needs yt-dlp installed).")
+            TextField("Paste a video or magnet link", text: $link).onSubmit(go)
+            Text("Direct links, HLS streams, M3U playlists, magnet links, .torrent files, and sites like YouTube (needs yt-dlp installed).")
                 .font(.caption).foregroundStyle(.secondary)
             HStack {
                 Spacer()
@@ -160,7 +182,7 @@ struct OpenURLSheet: View {
             }
         }
         .padding(20).frame(width: 480)
-        .onAppear { if let s = NSPasteboard.general.string(forType: .string), s.hasPrefix("http") { link = s } }
+        .onAppear { if let s = NSPasteboard.general.string(forType: .string), (s.hasPrefix("http") || s.hasPrefix("magnet:")) { link = s } }
     }
 
     private func go() { app.openLink(link); dismiss() }

@@ -22,12 +22,13 @@ struct LumenApp: App {
                 .environmentObject(app.streams)
                 .environmentObject(app.wishlist)
                 .environmentObject(app.thumbs)
+                .environmentObject(app.torrents)
                 .frame(minWidth: app.mini ? 240 : 900, minHeight: app.mini ? 140 : 560)
                 .preferredColorScheme(scheme)
-                .onOpenURL { app.open([$0]) }
+                .onOpenURL { $0.scheme == "magnet" ? app.openLink($0.absoluteString) : app.open([$0]) }
                 .onAppear {
                     if UserDefaults.standard.bool(forKey: "autoCheckUpdates") { Task { await Updater.check(silent: true) } }
-                    let files = CommandLine.arguments.dropFirst().filter { !$0.hasPrefix("-") }.map { $0.contains("://") ? URL(string: $0)! : URL(fileURLWithPath: $0) }
+                    let files = CommandLine.arguments.dropFirst().filter { !$0.hasPrefix("-") }.map { ($0.contains("://") || $0.hasPrefix("magnet:")) ? URL(string: $0)! : URL(fileURLWithPath: $0) }
                     if !files.isEmpty { app.open(files) }
                 }
         }

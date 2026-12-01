@@ -45,7 +45,19 @@ struct LibraryView: View {
             NavigationStack(path: $path) {
                 content
                     .navigationTitle(section?.rawValue ?? "")
-                    .toolbarVisibility(app.nowPlaying == nil ? .automatic : .hidden, for: .windowToolbar)
+                    .overlay(alignment: .bottom) {
+            if let t = app.torrents.state, !t.playing {
+                HStack(spacing: 12) {
+                    ProgressView().controlSize(.small)
+                    Text(t.name.isEmpty ? t.status : "\(t.name) · \(t.status)").lineLimit(1)
+                    Button("Cancel") { app.torrents.stop() }.buttonStyle(.glass)
+                }
+                .padding(.horizontal, 18).padding(.vertical, 12).glassEffect(.regular, in: .capsule).padding(.bottom, 24)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(duration: 0.4, bounce: 0.15), value: app.torrents.state != nil)
+        .toolbarVisibility(app.nowPlaying == nil ? .automatic : .hidden, for: .windowToolbar)
                     .navigationDestination(for: UUID.self) { TitleDetail(id: $0) }
                     .navigationDestination(for: PlaylistRef.self) { PlaylistView(id: $0.id, search: search) }
                     .toolbar {
