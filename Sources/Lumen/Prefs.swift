@@ -11,7 +11,7 @@ enum Pref {
         // Video
         "hwdec": "videotoolbox", "scaleQuality": "standard", "toneMapping": "auto", "deinterlace": false, "interpolation": false, "screenshotFormat": "png",
         // Audio
-        "defaultVolume": 100.0, "rememberVolume": true, "lastVolume": 100.0, "volumeStep": 5, "normalizeAudio": false, "audioChannels": "auto-safe", "alang": "",
+        "defaultVolume": 100.0, "rememberVolume": true, "lastVolume": 100.0, "volumeStep": 5, "normalizeAudio": false, "eqPreset": "flat", "audioChannels": "auto-safe", "alang": "",
         // Subtitles
         "slang": "", "subAuto": "fuzzy", "subFont": "", "subSize": 55.0, "subColor": "#FFFFFF", "subBorderColor": "#000000", "subBorderSize": 3.0,
         "subBackground": false, "subBold": false, "subOverrideASS": false,

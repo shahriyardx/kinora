@@ -22,6 +22,7 @@ struct PlayerView: View {
     @State private var overBottom = false
     @State private var hudTask: Task<Void, Never>?
     @State private var showQueue = false
+    @State private var showAdjust = false
 
     var body: some View {
         ZStack {
@@ -190,6 +191,8 @@ struct PlayerView: View {
                     trackMenu("waveform", "Audio", "audio", withOff: false)
                     if !p.chapters.isEmpty { chapterMenu }
                     if app.queue.count > 1 { IconButton(symbol: "list.triangle", size: 40) { showQueue.toggle() }.help("Up next (P)") }
+                    IconButton(symbol: "slider.horizontal.3", size: 40) { showAdjust.toggle() }.help("Picture and sound")
+                        .popover(isPresented: $showAdjust, arrowEdge: .top) { AdjustPanel() }
                     if p.hasVideo { IconButton(symbol: "camera", size: 40) { takeScreenshot() }.help("Screenshot (S)") }
                 }
                 HStack(spacing: 10) {
@@ -410,7 +413,10 @@ struct PlayerView: View {
             case (_, "["): let v = max(0.25, p.speed - 0.25); p.setSpeed(v); flash("gauge.with.dots.needle.67percent", String(format: "%g×", v))
             case (_, "]"): let v = min(4, p.speed + 0.25); p.setSpeed(v); flash("gauge.with.dots.needle.67percent", String(format: "%g×", v))
             case (_, "s"): if p.hasVideo { takeScreenshot() }
-            default: return e
+            default:
+                // Plugins (mpv scripts) register their own key bindings; pass the key on to them.
+                if !Plugins.enabledPaths().isEmpty, let k = e.charactersIgnoringModifiers, k.count == 1 { p.command(["keypress", e.modifierFlags.contains(.shift) ? k.uppercased() : k]) }
+                return e
             }
             return nil
         }
@@ -580,3 +586,43 @@ struct MusicBackdrop: View {
 
 
 private extension String { var nonEmptyValue: String? { isEmpty ? nil : self } }
+
+
+/// Picture (brightness, contrast, ...) and sound (equalizer, loudness) adjustments.
+struct AdjustPanel: View {
+    @EnvironmentObject var p: MPVPlayer
+    @AppStorage("eqPreset") private var eq = "flat"
+    @AppStorage("normalizeAudio") private var normalize = false
+    @State private var values: [String: Double] = [:]
+
+    private let props: [(key: String, label: String, symbol: String)] = [
+        ("brightness", "Brightness", "sun.max"), ("contrast", "Contrast", "circle.lefthalf.filled"),
+        ("saturation", "Saturation", "drop"), ("gamma", "Gamma", "light.max"), ("hue", "Hue", "paintpalette"),
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if p.hasVideo {
+                Text("Picture").font(.headline)
+                ForEach(props, id: \.key) { item in
+                    HStack(spacing: 10) {
+                        Image(systemName: item.symbol).frame(width: 20)
+                        Text(item.label).frame(width: 78, alignment: .leading)
+                        Slider(value: Binding(get: { values[item.key] ?? 0 }, set: { values[item.key] = $0; p.setString(item.key, String(Int($0))) }), in: -100...100)
+                        Text("\(Int(values[item.key] ?? 0))").monospacedDigit().frame(width: 34, alignment: .trailing)
+                    }
+                }
+                Button("Reset Picture") { for i in props { values[i.key] = 0; p.setString(i.key, "0") } }.buttonStyle(.glass)
+                Divider()
+            }
+            Text("Sound").font(.headline)
+            Picker("Equalizer", selection: $eq) {
+                Text("Flat").tag("flat"); Text("Bass boost").tag("bass"); Text("Treble boost").tag("treble")
+                Text("Vocal").tag("vocal"); Text("Loudness").tag("loudness")
+            }
+            Toggle("Even out loudness", isOn: $normalize)
+        }
+        .padding(18).frame(width: 340)
+        .onAppear { for i in props { values[i.key] = Double(p.string(i.key)) ?? 0 } }
+    }
+}

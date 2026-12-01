@@ -11,9 +11,10 @@ struct SettingsView: View {
             SubtitlesTab().tabItem { Label("Subtitles", systemImage: "captions.bubble") }
             LibraryTab().tabItem { Label("Library", systemImage: "books.vertical") }
             ShortcutsTab().tabItem { Label("Shortcuts", systemImage: "keyboard") }
+            PluginsTab().tabItem { Label("Plugins", systemImage: "puzzlepiece.extension") }
             AdvancedTab().tabItem { Label("Advanced", systemImage: "slider.horizontal.3") }
         }
-        .frame(width: 600, height: 540)
+        .frame(width: 640, height: 540)
     }
 }
 
@@ -253,6 +254,37 @@ private struct AdvancedTab: View {
                     .confirmationDialog("Reset every setting to its default?", isPresented: $confirmReset) {
                         Button("Reset All Settings", role: .destructive) { Pref.resetAll() }
                     }
+            }
+        }.formStyle(.grouped)
+    }
+}
+
+
+private struct PluginsTab: View {
+    @State private var plugins = Plugins.discover()
+    @State private var disabled = Plugins.disabled
+    @State private var changed = false
+
+    var body: some View {
+        Form {
+            Section {
+                if plugins.isEmpty {
+                    Text("No plugins installed. Put mpv scripts (.lua or .js) in the Plugins folder.").foregroundStyle(.secondary)
+                }
+                ForEach(plugins) { p in
+                    Toggle(p.name, isOn: Binding(get: { !disabled.contains(p.name) }, set: { on in
+                        if on { disabled.remove(p.name) } else { disabled.insert(p.name) }
+                        Plugins.disabled = disabled; changed = true
+                    }))
+                }
+            } header: { Text("Installed") } footer: {
+                if changed { Text("Restart Lumen for changes to take effect.").foregroundStyle(.orange) }
+            }
+            Section {
+                Button("Open Plugins Folder") { NSWorkspace.shared.open(Plugins.dir) }
+                Button("Rescan") { plugins = Plugins.discover() }
+                Text("Plugins are mpv scripts. They run with full access to the player, so only install ones you trust.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }.formStyle(.grouped)
     }

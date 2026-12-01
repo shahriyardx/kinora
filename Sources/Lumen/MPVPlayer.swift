@@ -42,11 +42,13 @@ final class MPVPlayer: ObservableObject {
     init() {
         handle = mpv_create()
         for (k, v) in [("vo", "libmpv"), ("hwdec", "videotoolbox"), ("keep-open", "yes"),
-                       ("input-default-bindings", "no"), ("input-vo-keyboard", "no"), ("osc", "no"),
+                       ("input-default-bindings", "yes"), ("input-builtin-bindings", "no"), ("input-vo-keyboard", "no"), ("osc", "no"),
                        ("sub-auto", "fuzzy"), ("volume-max", "200"), ("hr-seek", "default"), ("cache", "yes"), ("demuxer-max-bytes", "200MiB"), ("demuxer-max-back-bytes", "100MiB"), ("demuxer-readahead-secs", "30"),
                        ("target-colorspace-hint", "yes")] {
             mpv_set_option_string(handle, k, v)
         }
+        let scripts = Plugins.enabledPaths()
+        if !scripts.isEmpty { mpv_set_option_string(handle, "scripts", scripts.joined(separator: ":")) }
         mpv_initialize(handle)
         applyPrefs()
         if CommandLine.arguments.contains("--mute") { setFlag("mute", true) }   // for automated testing: video plays silently
@@ -113,6 +115,14 @@ final class MPVPlayer: ObservableObject {
     }
     func stop() { command(["stop"]) }
 
+    /// Equalizer presets as ffmpeg `equalizer` filter chains (frequency, width, gain in dB).
+    static let eqPresets: [String: String] = [
+        "bass": "equalizer=f=60:t=q:w=1:g=6,equalizer=f=170:t=q:w=1:g=4",
+        "treble": "equalizer=f=4000:t=q:w=1:g=4,equalizer=f=10000:t=q:w=1:g=6",
+        "vocal": "equalizer=f=100:t=q:w=1:g=-3,equalizer=f=1000:t=q:w=1:g=4,equalizer=f=3000:t=q:w=1:g=3",
+        "loudness": "equalizer=f=60:t=q:w=1:g=5,equalizer=f=170:t=q:w=1:g=3,equalizer=f=4000:t=q:w=1:g=3,equalizer=f=10000:t=q:w=1:g=5",
+    ]
+
     private var applyTask: Task<Void, Never>?
     private func scheduleApply() {
         applyTask?.cancel()
@@ -134,7 +144,10 @@ final class MPVPlayer: ObservableObject {
         let interp = d.bool(forKey: "interpolation")
         setFlag("interpolation", interp); setString("video-sync", interp ? "display-resample" : "audio")
         setString("audio-channels", str("audioChannels"))
-        setString("af", d.bool(forKey: "normalizeAudio") ? "dynaudnorm" : "")
+        var chain: [String] = []
+        if d.bool(forKey: "normalizeAudio") { chain.append("dynaudnorm") }
+        if let eq = Self.eqPresets[str("eqPreset")] { chain.append("lavfi=[\(eq)]") }
+        setString("af", chain.joined(separator: ","))
         setString("alang", str("alang")); setString("slang", str("slang"))
         setString("sub-auto", str("subAuto"))
         setString("sub-font", str("subFont").isEmpty ? "sans-serif" : str("subFont"))
