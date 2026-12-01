@@ -96,8 +96,9 @@ Rectangle {
             id: tools
             visible: !ui.settings
             width: parent.width; height: 84
-            DragHandler { target: null; onActiveChanged: if (active) Window.window.startSystemMove() }
-            TapHandler { onDoubleTapped: Window.window.visibility === Window.Maximized ? Window.window.showNormal() : Window.window.showMaximized() }
+            // Handlers are not Items: the attached Window must come from their parent.
+            DragHandler { target: null; onActiveChanged: if (active) parent.Window.window.startSystemMove() }
+            TapHandler { onDoubleTapped: { const w = parent.Window.window; w.visibility === Window.Maximized ? w.showNormal() : w.showMaximized() } }
 
             IconButton {
                 id: back

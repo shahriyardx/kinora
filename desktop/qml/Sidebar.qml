@@ -17,7 +17,8 @@ Rectangle {
     color: Theme.side
     Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Qt.rgba(1, 1, 1, 0.06) }
 
-    DragHandler { target: null; onActiveChanged: if (active) Window.window.startSystemMove() }
+    // Handlers are not Items: the attached Window must come from their parent.
+    DragHandler { target: null; onActiveChanged: if (active) parent.Window.window.startSystemMove() }
 
     component Nav: Rectangle {
         id: nav
