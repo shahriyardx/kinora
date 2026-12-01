@@ -22,8 +22,10 @@ Lumen is a video player built for macOS with a modern Liquid Glass interface. It
 
 **Plays anything**
 - Almost every video and audio format, with hardware decoding and HDR support
-- External and embedded subtitles, multiple audio tracks, chapters
+- External, embedded and online-searched subtitles, multiple audio tracks, chapters
 - Speed from 0.25x to 4x, volume up to 200%, frame stepping, screenshots
+- Picture and sound adjustments: brightness, contrast, saturation, equalizer presets, loudness leveling
+- Hover the timeline for a preview picture. Mini player floats in a corner. Music files get their own view
 
 **A library that builds itself**
 - Drop in files or whole folders. Lumen finds the title, poster, backdrop, plot, cast and episode names for you
@@ -31,16 +33,27 @@ Lumen is a video player built for macOS with a modern Liquid Glass interface. It
 - Works offline. Everything is saved on your Mac after the first lookup
 - Wrong match? "Fix Match" lets you pick the right title
 
+**Discover and wishlist**
+- Browse trending movies and series, or search TMDB
+- Save what you want to watch later. The wishlist works offline and shows what you already own
+
+**Streams, links and torrents**
+- **Open URL** (`⌘U`): direct links, HLS, and YouTube and many other sites (needs [yt-dlp](https://github.com/yt-dlp/yt-dlp): `brew install yt-dlp`)
+- **M3U playlists** for live TV and channel lists, with groups, logos and search
+- **Magnet links and .torrent files** start playing while they download
+- An **Up Next** queue for episodes, playlists and torrent files
+
 **Picks up where you left off**
 - Continue Watching row on the home screen
 - Resumes automatically, with a Start Over button if you want to restart
 - Watched marks and automatic next episode
 
-**Designed to stay out of the way**
-- Floating glass controls that hide while you watch
-- Subtitles move up so the controls never cover them
-- A real right-click menu, and keyboard and scroll-wheel controls
+**Made for the Mac**
+- Floating glass controls that hide while you watch, subtitles that move out of the way
+- Media keys and the Control Center Now Playing widget
+- A real right-click menu, keyboard and scroll-wheel controls, and keys you can rebind
 - Keeps your display awake while playing
+- Plugins: add features with mpv scripts (see [PLUGINS.md](PLUGINS.md))
 - Detailed settings for playback, video, audio, subtitles, library and more
 
 ## Install
@@ -67,6 +80,15 @@ The player works without any setup. For posters, plot summaries and cast, add a 
 
 Your key stays on your Mac.
 
+## Torrents and legal use
+
+Lumen is a player. It does not provide, host or search for any content. Only stream and download material you have the right to use.
+Downloaded torrent data is stored in a cache folder and deleted when you stop playing, unless you turn on **Settings → Advanced → Keep downloaded torrent files**.
+
+## Online subtitles (optional)
+
+Search for subtitles from the player's subtitle menu. This uses [OpenSubtitles](https://www.opensubtitles.com): create a free account and an API key, then enter them in **Settings → Subtitles**.
+
 ## Keyboard shortcuts
 
 | Key | Action |
@@ -80,9 +102,10 @@ Your key stays on your Mac.
 | `[` `]` | Slower / faster |
 | `.` | Step one frame |
 | `S` | Screenshot (saved to Pictures/Lumen) |
+| `P` | Show Up Next |
 | `Esc` | Back to library |
 
-The full list is in **Settings → Shortcuts**.
+You can change every key in **Settings → Shortcuts**.
 
 ## Questions
 

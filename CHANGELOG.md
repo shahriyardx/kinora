@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+- Open URL (`⌘U`), YouTube and other sites via yt-dlp, M3U playlists with groups and logos
+- Magnet links and .torrent files that play while downloading (bundled Go helper)
+- Discover (trending and TMDB search) and a Wishlist
+- Up Next queue, previous / next, live stream display
+- Plugins (mpv scripts), rebindable keys, picture and sound adjustments
+- Timeline preview pictures, mini player, music mode, media keys and Now Playing
+- Online subtitle search (OpenSubtitles), update check
+- Playback errors now show an alert instead of silently returning to the library
+
 ## 0.0.1 - 2026-12-01
 First preview release.
 - libmpv playback with a Liquid Glass player UI

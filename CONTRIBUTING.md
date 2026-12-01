@@ -11,10 +11,10 @@ Open an [issue](https://github.com/shahriyardx/lumen/issues) with:
 
 ## Building from source
 
-Requirements: macOS 26+, Xcode 26+ (Swift 6.2), [Homebrew](https://brew.sh).
+Requirements: macOS 26+, Xcode 26+ (Swift 6.2), [Homebrew](https://brew.sh), and [Go](https://go.dev) for torrent support (without Go the app still builds, minus torrents).
 
 ```sh
-brew install mpv dylibbundler
+brew install mpv dylibbundler go yt-dlp
 git clone https://github.com/shahriyardx/lumen.git
 cd lumen
 swift build                 # debug build
@@ -42,6 +42,12 @@ build/Lumen.app/Contents/MacOS/Lumen --mute movie.mkv
 | `Sources/Lumen/Library.swift`, `Models.swift` | Library storage, progress, metadata matching |
 | `Sources/Lumen/FilenameParser.swift` | Title, year, season and episode from file names |
 | `Sources/Lumen/TMDB.swift` | TMDB client and offline image store |
+| `Sources/Lumen/Streams.swift`, `StreamsView.swift` | M3U parser, saved playlists, Streams and Open URL UI |
+| `Sources/Lumen/Torrents.swift`, `helpers/torrent/` | Torrent manager and the Go helper that serves files over local HTTP |
+| `Sources/Lumen/Wishlist.swift`, `DiscoverView.swift` | TMDB browse and the wishlist |
+| `Sources/Lumen/Thumbnailer.swift` | Timeline preview pictures from a second headless mpv |
+| `Sources/Lumen/Plugins.swift`, `Keymap.swift` | mpv script plugins, rebindable keys |
+| `Sources/Lumen/MediaSession.swift`, `Updater.swift` | Media keys and Now Playing, update check |
 | `Sources/Lumen/SettingsView.swift`, `Prefs.swift` | Settings UI and defaults |
 | `Tests/LumenTests` | Parser and library tests |
 | `scripts/` | App bundle and icon scripts |
