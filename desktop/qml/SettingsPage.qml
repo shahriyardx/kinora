@@ -101,19 +101,29 @@ Flickable {
             from: sl.from; to: sl.to; stepSize: sl.step
             value: Config.s[sl.key]
             onMoved: Config.set(sl.key, value)
+            hoverEnabled: true
             background: Rectangle {
                 x: slider.leftPadding; y: slider.topPadding + slider.availableHeight / 2 - 2
-                width: slider.availableWidth; height: 4; radius: 2; color: Qt.rgba(1, 1, 1, 0.18)
+                width: slider.availableWidth; height: 4; radius: 2; color: Qt.rgba(1, 1, 1, 0.12)
                 Rectangle { width: slider.visualPosition * parent.width; height: 4; radius: 2; color: Theme.accent }
             }
-            handle: Rectangle {
-                x: slider.leftPadding + slider.visualPosition * (slider.availableWidth - width)
-                y: slider.topPadding + slider.availableHeight / 2 - 8
-                width: 16; height: 16; radius: 8; color: "white"
+            // White knob with a soft shadow; grows a little under the pointer and while dragged.
+            handle: Item {
+                property real d: slider.pressed ? 18 : slider.hovered ? 17 : 15
+                x: slider.leftPadding + slider.visualPosition * (slider.availableWidth - 18) + (18 - d) / 2
+                y: slider.topPadding + slider.availableHeight / 2 - d / 2
+                width: d; height: d
+                Behavior on d { NumberAnimation { duration: 110 } }
+                Rectangle { anchors.centerIn: parent; width: parent.width + 6; height: width; radius: width / 2; color: Qt.rgba(0, 0, 0, 0.25) }
+                Rectangle {
+                    anchors.fill: parent; radius: width / 2; color: "white"
+                    border.width: slider.visualFocus ? 2 : 0; border.color: Theme.accent
+                }
             }
         }
         KText { visible: sl.suffix !== "-"; width: 44; horizontalAlignment: Text.AlignRight; anchors.verticalCenter: parent.verticalCenter
-                text: Math.round(Config.s[sl.key]) + (sl.suffix === "-" ? "" : sl.suffix); color: Theme.muted }
+                text: Math.round(Config.s[sl.key]) + (sl.suffix === "-" ? "" : sl.suffix); color: Theme.soft
+                font.features: ({ "tnum": 1 }) }
     }
     component Field: TextField {
         id: f
@@ -238,7 +248,7 @@ Flickable {
         Section {
             visible: page.tab === "Audio"; title: "Volume"
             Toggle { label: "Remember the last volume"; key: "rememberVolume" }
-            Slide { label: "Starting volume"; key: "defaultVolume"; to: 100; step: 5; suffix: "%"; enabled: !Config.s.rememberVolume }
+            Slide { label: "Starting volume"; key: "defaultVolume"; to: 100; step: 5; suffix: "%"; visible: !Config.s.rememberVolume }
             Choice { label: "Volume key step"; key: "volumeStep"; options: [1, 2, 5, 10].map(n => [n + "%", n]) }
         }
         Section {
