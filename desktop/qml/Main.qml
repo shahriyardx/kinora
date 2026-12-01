@@ -61,17 +61,20 @@ Window {
         Library.open(urls.map(u => u.toString()))
     }
 
+    // Settings opened from the player (subtitle search) show over the paused video until Back.
     Shell {
         id: shell
         anchors.fill: parent
-        visible: !Player.active
+        visible: !Player.active || settings
         dropping: drop.containsDrag
+        onOpenUrl: openUrl.show()
     }
 
     PlayerView {
         id: player
         anchors.fill: parent
-        visible: Player.active
+        visible: Player.active && !shell.settings
+        onSettingsWanted: tab => { Player.set("pause", "yes"); shell.openSettings(tab) }
     }
 
     DropArea {
@@ -87,6 +90,37 @@ Window {
 
     Shortcut { sequence: "Ctrl+O"; onActivated: shell.addFiles() }
     Shortcut { sequence: "Ctrl+L"; onActivated: Player.stop() }
+    Shortcut { sequence: "Ctrl+U"; onActivated: openUrl.show() }
+    OpenUrl { id: openUrl }
+
+    // Torrent connecting (TorrentManager.state before "ready"): name · status, spinner, Cancel.
+    Rectangle {
+        visible: Torrents.active && !Torrents.playing
+        anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: 24 }
+        width: Math.min(parent.width - 48, connecting.implicitWidth + 36); height: 52
+        radius: 26
+        color: Theme.panel; border.color: Theme.line
+        Row {
+            id: connecting
+            anchors.centerIn: parent
+            spacing: 12
+            Spinner { anchors.verticalCenter: parent.verticalCenter }
+            KText { text: Torrents.status; width: Math.min(implicitWidth, win.width - 220); anchors.verticalCenter: parent.verticalCenter }
+            KButton { text: "Cancel"; implicitHeight: 34; onClicked: Torrents.stop() }
+        }
+    }
+    Connections {
+        target: Torrents
+        function onFailed(message) { ask.show("Playback failed", message) }
+    }
+    // Window closed, SIGTERM or Ctrl+C: save the position and stop the torrent helper.
+    Connections {
+        target: Qt.application
+        function onAboutToQuit() {
+            if (Player.active) Player.stop()
+            Torrents.stop()
+        }
+    }
 
     // Settings reach mpv 300 ms after the last change.
     Timer { id: applyPrefs; interval: 300; onTriggered: Player.applyPrefs() }
@@ -103,6 +137,7 @@ Window {
         target: Player
         function onProgress(target, position, duration) { Library.updateProgress(target, position, duration) }
         function onStopped() {
+            Torrents.playerStopped()
             if (win.mini) win.toggleMini()
             if (win.visibility === Window.FullScreen) win.showNormal()
         }

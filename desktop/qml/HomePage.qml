@@ -207,7 +207,7 @@ Flickable {
         visible: list.length > 0
         x: 40
         width: parent.width - 40
-        spacing: 14
+        spacing: 0
         bottomPadding: 28
         Text {
             text: row.heading
@@ -216,8 +216,8 @@ Flickable {
             textFormat: Text.PlainText
         }
         ListView {
-            // Extends 16 px left of the heading (x/leftMargin) and leaves room above, so the
-            // hover zoom of a card is not cut off by clip.
+            // Extends 16 px left of the heading (x/leftMargin) and puts the cards 14 px down (a horizontal
+            // list ignores topMargin), so the hover zoom of a card is not cut off by clip.
             x: -16
             width: parent.width + 16
             height: 234 + 60 + 8
@@ -227,12 +227,16 @@ Flickable {
             model: row.list
             leftMargin: 16
             rightMargin: 24
-            topMargin: 14
-            delegate: PosterCard {
+            delegate: Item {
                 required property var modelData
-                title: modelData
-                onClicked: row.shell.activate(title)
-                onMenu: row.shell.titleMenu(title)
+                width: card.width; height: ListView.view.height
+                PosterCard {
+                    id: card
+                    y: 14
+                    title: parent.modelData
+                    onClicked: row.shell.activate(title)
+                    onMenu: row.shell.titleMenu(title)
+                }
             }
         }
     }

@@ -14,10 +14,13 @@ Rectangle {
     readonly property bool hasKey: (prefs.tmdbKey || "").trim() !== ""
     property string section: "home"
     property string detail: ""          // id of the title whose details are shown
+    property string playlist: ""        // id of the open Streams playlist
     property bool settings: false
     property string tab: "General"
     property string search: ""
 
+    readonly property var playlists: JSON.parse(Streams.playlists)
+    readonly property var wishlist: JSON.parse(Discover.wishlist)
     readonly property var detailTitle: detail ? titles.find(t => t.id === detail) || null : null
     readonly property var movies: titles.filter(t => t.kind === "movie").sort((a, b) => a.name.localeCompare(b.name))
     readonly property var series: titles.filter(t => t.kind === "series").sort((a, b) => a.name.localeCompare(b.name))
@@ -29,6 +32,8 @@ Rectangle {
     function openSettings(tabName) { settings = true; tab = tabName || tab }
     function addFiles() { fileDialog.open() }
     function addFolder() { folderDialog.open() }
+    function addPlaylist() { addPlaylistSheet.show() }
+    signal openUrl()
     // Click on a card: series → details, movie → play (resume item).
     function activate(t) {
         if (t.kind === "series") detail = t.id
@@ -54,7 +59,7 @@ Rectangle {
                  [{ text: "Just Add Once" }, { text: "Watch Folder", accent: true, action: () => folders.forEach(f => Library.watch(f)) }])
     }
 
-    onSectionChanged: detail = ""
+    onSectionChanged: { detail = ""; playlist = "" }
     onSearchChanged: if (search) detail = ""
 
     Sidebar {
@@ -64,8 +69,8 @@ Rectangle {
         settings: ui.settings
         tab: ui.tab
         folders: (ui.prefs.watchedFolders || []).length
-        counts: ({ movies: ui.movies.length, series: ui.series.length })
-        onPicked: s => { ui.section = s; ui.detail = "" }
+        counts: ({ movies: ui.movies.length, series: ui.series.length, streams: ui.playlists.length, wishlist: ui.wishlist.length })
+        onPicked: s => { ui.section = s; ui.detail = ""; ui.playlist = "" }
         onTabPicked: t => ui.tab = t
         onBack: ui.settings = false
     }
@@ -79,7 +84,9 @@ Rectangle {
             anchors.fill: parent
             sourceComponent: ui.settings ? settingsC
                            : ui.detailTitle ? detailC
-                           : ["streams", "discover", "wishlist"].includes(ui.section) ? soonC
+                           : ui.section === "streams" ? streamsC
+                           : ui.section === "discover" ? discoverC
+                           : ui.section === "wishlist" ? wishlistC
                            : ui.titles.length === 0 ? emptyC
                            : ui.section === "home" && !ui.search ? homeC : gridC
         }
@@ -94,10 +101,10 @@ Rectangle {
 
             IconButton {
                 id: back
-                visible: !!ui.detailTitle
+                visible: !!ui.detailTitle || (ui.section === "streams" && ui.playlist !== "")
                 x: 28; y: 22
                 iconName: "arrow-left"; tip: "Back"
-                onClicked: ui.detail = ""
+                onClicked: { ui.detail = ""; ui.playlist = "" }
             }
             Rectangle {
                 id: searchBox
@@ -112,7 +119,8 @@ Rectangle {
                     x: 38; width: parent.width - 46; height: parent.height
                     background: null
                     color: Theme.text
-                    placeholderText: "Search movies and series"
+                    placeholderText: ui.section === "streams" ? "Search channels" : ui.section === "discover" ? "Search TMDB"
+                                   : "Search movies and series"
                     placeholderTextColor: "#8ea0ab"
                     font.family: Theme.ui; font.pixelSize: 14
                     text: ui.search
@@ -123,7 +131,13 @@ Rectangle {
             Row {
                 anchors { right: parent.right; rightMargin: 24; top: parent.top; topMargin: 22 }
                 spacing: 6
-                IconButton { id: addBtn; iconName: "plus"; tip: "Add to Library"; onClicked: addMenu.popup(addBtn, 0, addBtn.height + 6) }
+                IconButton {
+                    id: addBtn
+                    visible: ui.section !== "discover" && ui.section !== "wishlist"
+                    iconName: "plus"; tip: ui.section === "streams" ? "Add Playlist" : "Add to Library"
+                    onClicked: ui.section === "streams" ? ui.addPlaylist() : addMenu.popup(addBtn, 0, addBtn.height + 6)
+                }
+                IconButton { iconName: "link"; tip: "Open URL (Ctrl+U)"; onClicked: ui.openUrl() }
                 IconButton {
                     id: refresh
                     iconName: "refresh-cw"; tip: "Refresh Metadata"
@@ -160,20 +174,9 @@ Rectangle {
     }
     Component { id: detailC; TitlePage { shell: ui; title: ui.detailTitle } }
     Component { id: settingsC; SettingsPage { shell: ui; tab: ui.tab } }
-    Component {
-        id: soonC
-        Column {
-            spacing: 12
-            Item { width: 1; height: 220 }
-            Icon { anchors.horizontalCenter: parent.horizontalCenter; size: 48; opacity: 0.5
-                   name: ui.section === "streams" ? "radio-tower" : ui.section === "discover" ? "sparkles" : "bookmark" }
-            KText {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: (ui.section === "streams" ? "Streams" : ui.section === "discover" ? "Discover" : "Wishlist") + " is coming soon"
-                font.pixelSize: 20; font.weight: Font.DemiBold
-            }
-        }
-    }
+    Component { id: streamsC; StreamsPage { shell: ui } }
+    Component { id: discoverC; DiscoverPage { shell: ui } }
+    Component { id: wishlistC; WishlistPage { shell: ui } }
     // Empty library (LibraryView.EmptyLibrary).
     Component {
         id: emptyC
@@ -218,6 +221,9 @@ Rectangle {
         onAccepted: ui.offerWatch(Library.add([selectedFolder.toString()]))
     }
     FixMatch { id: fixMatch }
+    AddPlaylist { id: addPlaylistSheet }
+    // A playlist was added from anywhere (sheet, Open URL, a dropped .m3u): show it.
+    Connections { target: Streams; function onAdded() { ui.settings = false; ui.section = "streams" } }
     Ask { id: ask }
 
     // Playback error from the last attempt.

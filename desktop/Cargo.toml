@@ -17,7 +17,14 @@ serde = { version = "1.0.229", features = ["derive"] }
 libmpv2-sys = "4.0.1"
 uuid = "1.29.3"
 keyring = "4.2.0"
-tokio = { version = "1.54.1", features = ["rt-multi-thread", "time"] }
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "signal", "time"] }
+souvlaki = { version = "0.9.3", default-features = false, features = ["use_zbus"] }
+
+[target.'cfg(windows)'.dependencies]
+keepawake = "0.6.1"
+
+[target.'cfg(not(windows))'.dependencies]
+zbus = "5.19.0"
 
 [build-dependencies]
 cxx-qt-build = "0.10.0"

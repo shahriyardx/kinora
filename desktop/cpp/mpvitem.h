@@ -1,5 +1,6 @@
 #pragma once
 #include <QtQuick/QQuickFramebufferObject>
+#include <cstdint>
 
 struct mpv_handle;
 
@@ -30,3 +31,7 @@ private:
 void kinora_init_graphics();
 // mpv refuses to start unless numbers use "C" formatting; Qt changes it on startup.
 void kinora_fix_locale();
+// Thread-safe QCoreApplication::quit().
+void kinora_quit();
+// winId() of the first top-level window (the HWND on Windows), 0 when there is none.
+uint64_t kinora_window_id();

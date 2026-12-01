@@ -31,6 +31,7 @@ Item {
     property bool upNext: false
     property real scrub: -1
     readonly property bool overBars: topHover.hovered || bottomHover.hovered || miniHover.hovered
+    signal settingsWanted(string tab)
     readonly property bool controlsVisible: showControls || Player.paused || menusOpen > 0 || adjust.opened
 
     onVisibleChanged: if (visible) { forceActiveFocus(); poke() } else upNext = false
@@ -98,6 +99,14 @@ Item {
         }
     }
 
+    // Movie name, "Show S01E02" for episodes, else the queue entry's name (SubtitleSearchSheet.onAppear).
+    function subtitleQuery() {
+        const t = JSON.parse(Library.titles).find(t => t.items.some(i => i.path === Player.target))
+        if (!t) return Player.name
+        const item = t.items.find(i => i.path === Player.target)
+        return t.kind === "series" && item.code ? t.name + " " + item.code.replace("S", "S0").replace("E", "E0") : t.name
+    }
+
     function trackLabel(t) { return [t.title || "", t.lang || ""].filter(s => s).join(" · ") || "Track " + t.id }
 
     function trackItems(type, withOff) {
@@ -111,7 +120,7 @@ Item {
         items.push({ separator: true })
         if (type === "sub") {
             items.push({ text: "Add Subtitle File…", action: () => subDialog.open() })
-            items.push({ text: "Search Online…", enabled: false })
+            items.push({ text: "Search Online…", action: () => subSearch.show(subtitleQuery()) })
         }
         const delay = type === "sub" ? "sub-delay" : "audio-delay"
         const shift = d => () => {
@@ -236,6 +245,7 @@ Item {
     Timer { id: clickTimer; interval: Qt.styleHints.mouseDoubleClickInterval; onTriggered: { Player.togglePause(); view.poke() } }
 
     Component { id: menuC; KMenu {} }
+    SubtitleSearch { id: subSearch; onSettingsWanted: view.settingsWanted("Subtitles") }
 
     FileDialog {
         id: subDialog
@@ -338,6 +348,21 @@ Item {
             iconName: "chevron-left"; size: 44; iconScale: 0.55
             tip: "Back to library (Esc)"
             onClicked: Player.stop()
+        }
+        // Torrent download progress (PlayerView.topBar).
+        Rectangle {
+            visible: Torrents.playing
+            x: 56; anchors.verticalCenter: parent.verticalCenter
+            width: badge.implicitWidth + 28; height: 36
+            radius: 18
+            color: Qt.rgba(0, 0, 0, 0.45)
+            Row {
+                id: badge
+                anchors.centerIn: parent
+                spacing: 8
+                Icon { name: "circle-arrow-down"; size: 16; anchors.verticalCenter: parent.verticalCenter }
+                KText { text: Torrents.badge; font.pixelSize: 13; font.features: ({ "tnum": 1 }); anchors.verticalCenter: parent.verticalCenter }
+            }
         }
         WindowButtons {
             anchors { right: parent.right; verticalCenter: parent.verticalCenter }

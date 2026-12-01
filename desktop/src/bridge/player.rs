@@ -1,6 +1,8 @@
 //! The mpv player exposed to QML (port of MPVPlayer.swift plus the queue and stop logic of AppModel.swift).
 use super::settings::{plugin_paths, settings, update};
 use super::thumbs::Thumbnailer;
+use crate::platform::keep_awake::KeepAwake;
+use crate::platform::media_keys::{MediaControlEvent, MediaKeys, MediaPosition, NowPlaying, SeekDirection};
 use core::pin::Pin;
 use cxx_qt::{CxxQtThread, CxxQtType, Threading};
 use cxx_qt_lib::{QList, QString, QStringList, QUrl};
@@ -184,6 +186,10 @@ pub struct PlayerRust {
     last_error: String,
     /// mpv options as last applied from the settings.
     applied: Vec<(String, String)>,
+    media: Option<MediaKeys>,
+    awake: Option<KeepAwake>,
+    /// (active, paused) when keep-awake was last decided.
+    awake_for: (bool, bool),
 }
 
 enum Ev {
@@ -368,6 +374,7 @@ impl qobject::Player {
                 Ev::Error(text) => self.as_mut().rust_mut().last_error = text,
                 Ev::PlaybackRestart => self.as_mut().rust_mut().file_ready = true,
                 Ev::FileLoaded => {
+                    self.set_str("start", "none");
                     self.set_str("pause", "no");
                     self.set_str("speed", &settings().default_speed.to_string());
                     self.as_mut().refresh_tags();
@@ -387,6 +394,52 @@ impl qobject::Player {
                     self.as_mut().stop();
                 }
             }
+        }
+        self.sync_system();
+    }
+
+    /// Media keys, Now Playing and keep-awake follow playback (MediaSession.push, AppModel.updateAwake).
+    fn sync_system(mut self: Pin<&mut Self>) {
+        let now = NowPlaying {
+            active: *self.active(),
+            title: self.name().to_string(),
+            duration: *self.duration(),
+            paused: *self.paused(),
+            position: *self.position(),
+        };
+        let state = (now.active, now.paused);
+        if state != self.rust().awake_for {
+            if now.active && self.rust().media.is_none() {
+                let thread = self.qt_thread();
+                let media = MediaKeys::new(move |e| {
+                    let _ = thread.queue(move |p| p.media_event(e));
+                });
+                self.as_mut().rust_mut().media = media;
+            }
+            let wanted = now.active && !now.paused && settings().keep_awake;
+            let mut r = self.as_mut().rust_mut();
+            r.awake_for = state;
+            if wanted != r.awake.is_some() {
+                r.awake = wanted.then(KeepAwake::new);
+            }
+        }
+        if let Some(m) = self.as_mut().rust_mut().media.as_mut() {
+            m.update(&now);
+        }
+    }
+
+    fn media_event(self: Pin<&mut Self>, e: MediaControlEvent) {
+        let step = |d: SeekDirection, s: f64| if matches!(d, SeekDirection::Forward) { s } else { -s };
+        match e {
+            MediaControlEvent::Play => self.set_str("pause", "no"),
+            MediaControlEvent::Pause => self.set_str("pause", "yes"),
+            MediaControlEvent::Toggle => self.toggle_pause(),
+            MediaControlEvent::Next => self.next(),
+            MediaControlEvent::Previous => self.previous(),
+            MediaControlEvent::SetPosition(MediaPosition(t)) => self.seek(t.as_secs_f64()),
+            MediaControlEvent::Seek(d) => self.seek_by(step(d, 10.0)),
+            MediaControlEvent::SeekBy(d, t) => self.seek_by(step(d, t.as_secs_f64())),
+            _ => {}
         }
     }
 
@@ -481,8 +534,10 @@ impl qobject::Player {
         self.as_mut().set_failure(QString::default());
         self.as_mut().set_duration(0.0);
         self.as_mut().set_position(start);
-        let start = if start > 5.0 { format!("start={start}") } else { "start=0".into() };
-        self.cmd(&["loadfile", &target, "replace", "-1", &start]);
+        // The `start` option instead of loadfile's per-file options: their index argument needs mpv 0.38+.
+        // It is reset on FILE_LOADED so later files do not inherit it.
+        self.set_str("start", &if start > 5.0 { start.to_string() } else { "0".into() });
+        self.cmd(&["loadfile", &target, "replace"]);
     }
 
     /// Plays entry `index` of `entries` from `start` seconds (AppModel.play / playStream).
@@ -499,7 +554,8 @@ impl qobject::Player {
         if let Some(t) = &self.rust().thumbs {
             t.use_target((!e.live).then(|| e.target.clone()));
         }
-        self.load(e.target, start);
+        self.as_mut().load(e.target, start);
+        self.sync_system();
     }
 
     /// Opens targets as a new queue; used for the command line, drops, dialogs and the second instance.
@@ -570,6 +626,7 @@ impl qobject::Player {
         self.as_mut().set_target(QString::default());
         self.as_mut().set_live(false);
         self.as_mut().set_active(false);
+        self.as_mut().sync_system();
         self.stopped();
     }
 

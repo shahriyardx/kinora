@@ -23,9 +23,13 @@ fn main() {
         .qt_module("OpenGL")
         .qt_module("Network")
         .files([
+            "src/bridge/discover.rs",
             "src/bridge/library.rs",
             "src/bridge/player.rs",
             "src/bridge/settings.rs",
+            "src/bridge/streams.rs",
+            "src/bridge/subtitles.rs",
+            "src/bridge/torrents.rs",
             "src/bridge/native.rs",
         ])
         .cpp_files(["cpp/mpvitem.h", "cpp/mpvitem.cpp", "cpp/thumbs.h", "cpp/thumbs.cpp"])

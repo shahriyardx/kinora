@@ -1,11 +1,17 @@
 mod bridge {
+    pub mod discover;
     pub mod library;
     pub mod native;
     pub mod player;
     pub mod settings;
+    pub mod streams;
+    pub mod subtitles;
     pub mod thumbs;
+    pub mod torrents;
 }
 mod platform {
+    pub mod keep_awake;
+    pub mod media_keys;
     pub mod single_instance;
 }
 
@@ -17,6 +23,20 @@ use std::sync::LazyLock;
 pub static RT: LazyLock<tokio::runtime::Runtime> = LazyLock::new(|| {
     tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().expect("tokio runtime")
 });
+
+/// SIGTERM and Ctrl+C quit through Qt, so QML's aboutToQuit saves progress and stops the torrent helper.
+fn quit_on_signals() {
+    #[cfg(unix)]
+    RT.spawn(async {
+        use tokio::signal::unix::{SignalKind, signal};
+        let (Ok(mut term), Ok(mut int)) = (signal(SignalKind::terminate()), signal(SignalKind::interrupt())) else { return };
+        tokio::select! {
+            _ = term.recv() => {}
+            _ = int.recv() => {}
+        }
+        ffi::kinora_quit();
+    });
+}
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -38,6 +58,7 @@ fn main() {
     ffi::kinora_init_graphics();
     let mut app = QGuiApplication::new();
     ffi::kinora_fix_locale();
+    quit_on_signals();
     let mut engine = QQmlApplicationEngine::new();
     if let Some(mut engine) = engine.as_mut() {
         ffi::kinora_register_thumbs(engine.as_mut());

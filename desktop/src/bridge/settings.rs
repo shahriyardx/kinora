@@ -38,6 +38,11 @@ fn secret() -> Option<keyring::Entry> {
     keyring::Entry::new("kinora", "opensubtitles-password").ok()
 }
 
+/// The OpenSubtitles password from the system keyring ("" when none).
+pub fn os_password() -> String {
+    secret().and_then(|e| e.get_password().ok()).unwrap_or_default()
+}
+
 #[cxx_qt::bridge]
 pub mod qobject {
     unsafe extern "C++" {
@@ -240,7 +245,7 @@ impl qobject::Prefs {
     }
 
     pub fn os_password(&self) -> QString {
-        QString::from(&secret().and_then(|e| e.get_password().ok()).unwrap_or_default())
+        QString::from(&os_password())
     }
 
     pub fn set_os_password(&self, password: &QString) {

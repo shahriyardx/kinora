@@ -1,4 +1,5 @@
 #include "mpvitem.h"
+#include <QtGui/QGuiApplication>
 #include <QtGui/QOpenGLContext>
 #include <QtOpenGL/QOpenGLFramebufferObject>
 #include <QtQml/qqml.h>
@@ -85,4 +86,14 @@ void kinora_init_graphics() {
 
 void kinora_fix_locale() {
     std::setlocale(LC_NUMERIC, "C");
+}
+
+void kinora_quit() {
+    if (auto app = QCoreApplication::instance())
+        QMetaObject::invokeMethod(app, &QCoreApplication::quit, Qt::QueuedConnection);
+}
+
+uint64_t kinora_window_id() {
+    const auto windows = QGuiApplication::topLevelWindows();
+    return windows.isEmpty() ? 0 : uint64_t(windows.first()->winId());
 }

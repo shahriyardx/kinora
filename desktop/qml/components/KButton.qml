@@ -11,6 +11,7 @@ AbstractButton {
     implicitWidth: row.implicitWidth + 32
     hoverEnabled: true
     focusPolicy: Qt.NoFocus
+    opacity: enabled ? 1 : 0.4
     background: Rectangle {
         radius: height / 2
         color: b.accent ? (b.hovered ? Qt.lighter(Theme.accent, 1.1) : Theme.accent)
@@ -21,7 +22,8 @@ AbstractButton {
             id: row
             anchors.centerIn: parent
             spacing: 8
-            Icon { name: b.iconName; visible: b.iconName !== ""; size: 16; anchors.verticalCenter: parent.verticalCenter }
+            Icon { name: b.iconName; visible: b.iconName !== ""; size: 16; anchors.verticalCenter: parent.verticalCenter
+                   tint: b.accent ? Theme.bg : "transparent" }
             KText {
                 text: b.text
                 font.weight: Font.DemiBold

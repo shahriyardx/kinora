@@ -9,6 +9,11 @@ pub mod ffi {
 
         fn kinora_init_graphics();
         fn kinora_fix_locale();
+        /// Asks Qt to quit (any thread).
+        fn kinora_quit();
+        /// Native handle (HWND) of the main window, 0 when there is none yet.
+        #[cfg(windows)]
+        fn kinora_window_id() -> u64;
         /// Serves the newest scrub preview as `image://thumbs/<anything>`.
         fn kinora_register_thumbs(engine: Pin<&mut QQmlApplicationEngine>);
         /// Stores a BGR0 frame as the current preview. Callable from any thread.

@@ -2,6 +2,7 @@
 //! titles, metadata lookup, palettes, Fix Match, watched folders and routing of opened files.
 use super::player::{self, Entry, normalize_target};
 use super::settings::{settings, update};
+use super::{streams, torrents};
 use core::pin::Pin;
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QList, QString, QStringList};
@@ -51,6 +52,10 @@ pub mod qobject {
         /// Opens files, folders and links from drops, dialogs, the command line and other launches.
         #[qinvokable]
         fn open(self: Pin<&mut Library>, targets: &QStringList);
+        /// Open URL: a pasted link or path (AppModel.openLink).
+        #[qinvokable]
+        #[cxx_name = "openLink"]
+        fn open_link(self: Pin<&mut Library>, text: &QString);
         /// "Add to Library…": adds without playing. Returns the folders among `targets` (to offer watching them).
         #[qinvokable]
         fn add(self: Pin<&mut Library>, targets: &QStringList) -> QStringList;
@@ -156,6 +161,35 @@ fn list(l: &QStringList) -> Vec<String> {
     l.iter().map(|t| normalize_target(&t.to_string())).filter(|t| !t.is_empty()).collect()
 }
 
+/// Extension of a link's path, without query or fragment ("https://x/tv.m3u?a=1" → "m3u").
+fn url_ext(link: &str) -> String {
+    let rest = link.split_once("://").map_or(link, |(_, r)| r);
+    let path = rest.split(['?', '#']).next().unwrap_or("").split_once('/').map_or("", |(_, p)| p);
+    ext(path)
+}
+
+/// AppModel.openLink: magnet → torrent; http(s) .torrent → download, then torrent; .m3u/.m3u8 → saved to
+/// Streams when it is a channel list, else played (HLS); anything else is played, named after its host.
+fn open_link(t: String) {
+    let lower = t.to_lowercase();
+    if lower.starts_with("magnet:") {
+        return torrents::start_later(t);
+    }
+    if lower.ends_with(".torrent") && lower.starts_with("http") {
+        crate::RT.spawn(async move {
+            match kinora_core::torrent::download_torrent_file(&t).await {
+                Ok(f) => torrents::start_later(f.to_string_lossy().into_owned()),
+                Err(e) => torrents::fail_later(e.to_string()),
+            }
+        });
+        return;
+    }
+    if ["m3u", "m3u8"].contains(&url_ext(&t).as_str()) {
+        return streams::import_later(t, true);
+    }
+    with_player(move |p| p.open_targets(vec![t]));
+}
+
 fn with_player(f: impl FnOnce(Pin<&mut player::qobject::Player>) + Send + 'static) {
     if let Some(t) = player::THREAD.get() {
         let _ = t.queue(f);
@@ -244,16 +278,20 @@ impl qobject::Library {
         Uuid::parse_str(&id.to_string()).unwrap_or_default()
     }
 
-    /// Routing of opened things (AppModel.open). Step 3 gives links, playlists and torrents their own routes;
-    /// until then the player opens them directly.
+    /// Routing of opened things (AppModel.open): links, music, torrents, playlists, then library files.
     pub fn open_targets(mut self: Pin<&mut Self>, targets: Vec<String>) {
-        let link = |t: &String| t.contains("://") || t.starts_with("magnet:") || ["torrent", "m3u", "m3u8"].contains(&ext(t).as_str());
-        if targets.iter().any(link) {
-            return with_player(move |p| p.open_targets(targets));
+        if let Some(link) = targets.iter().find(|t| t.contains("://") || t.starts_with("magnet:")) {
+            return open_link(link.clone());
         }
         let audio: Vec<String> = targets.iter().filter(|t| AUDIO.contains(&ext(t).as_str())).cloned().collect();
         if !audio.is_empty() {
             return with_player(move |p| p.open_targets(audio));
+        }
+        if let Some(t) = targets.iter().find(|t| ext(t) == "torrent") {
+            return torrents::start_later(t.clone());
+        }
+        if let Some(l) = targets.iter().find(|t| ["m3u", "m3u8"].contains(&ext(t).as_str())) {
+            return streams::import_later(l.clone(), false);
         }
         let paths: Vec<PathBuf> = targets.iter().map(PathBuf::from).collect();
         let files = self.as_mut().rust_mut().store.add(&paths);
@@ -274,6 +312,16 @@ impl qobject::Library {
 
     pub fn open(self: Pin<&mut Self>, targets: &QStringList) {
         self.open_targets(list(targets));
+    }
+
+    pub fn open_link(self: Pin<&mut Self>, text: &QString) {
+        let t = text.to_string().trim().to_owned();
+        if t.contains("://") || t.to_lowercase().starts_with("magnet:") {
+            open_link(t);
+        } else if !t.is_empty() {
+            // A pasted file path opens like a dropped file.
+            self.open_targets(vec![normalize_target(&t)]);
+        }
     }
 
     pub fn add(mut self: Pin<&mut Self>, targets: &QStringList) -> QStringList {
@@ -520,6 +568,9 @@ mod tests {
         assert_eq!(v["items"][0]["label"], "S1E1 · Show");
         assert_eq!(v["items"][0]["file"], "a.mkv");
         assert_eq!(dir_url(Path::new("/d/images")), "file:///d/images/");
+        assert_eq!(url_ext("https://x.tv/live/tv.M3U8?token=a/b.mp4"), "m3u8");
+        assert_eq!(url_ext("https://x.m3u"), "");
+        assert_eq!(url_ext("https://x/a.mkv#t=1"), "mkv");
         assert_eq!(dir_url(Path::new("C:\\K\\images")), "file:///C:/K/images/");
     }
 }
