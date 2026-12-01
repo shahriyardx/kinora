@@ -64,6 +64,7 @@ build/Lumen.app/Contents/MacOS/Lumen --mute movie.mkv
 
 ```sh
 ./scripts/bundle.sh
-ditto -c -k --keepParent build/Lumen.app build/Lumen-X.Y.Z-macos-arm64.zip
-gh release create vX.Y.Z build/Lumen-X.Y.Z-macos-arm64.zip --title "Lumen X.Y.Z"
+S=$(mktemp -d) && cp -R build/Lumen.app $S/ && ln -s /Applications $S/Applications
+hdiutil create -volname Lumen -srcfolder $S -format UDZO build/Lumen-X.Y.Z-macos-arm64.dmg
+gh release create vX.Y.Z build/Lumen-X.Y.Z-macos-arm64.dmg --title "Lumen X.Y.Z"
 ```

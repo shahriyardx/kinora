@@ -1,12 +1,5 @@
 <p align="center">
-  <img src="assets/AppIcon.png" width="128" alt="Lumen icon">
-</p>
-
-<h1 align="center">Lumen</h1>
-
-<p align="center">
-  A beautiful, free video player for Mac.<br>
-  Plays everything. Organizes your movies and series with posters, automatically.
+  <img src="assets/banner.png" alt="Lumen: a beautiful, free video player for Mac">
 </p>
 
 <p align="center">
@@ -45,8 +38,8 @@ Lumen is a video player built for macOS with a modern Liquid Glass interface. It
 
 ## Install
 
-1. Download `Lumen-x.y.z-macos-arm64.zip` from the [latest release](https://github.com/shahriyardx/lumen/releases/latest).
-2. Unzip it and drag **Lumen** into your Applications folder.
+1. Download `Lumen-x.y.z-macos-arm64.dmg` from the [latest release](https://github.com/shahriyardx/lumen/releases/latest).
+2. Open the disk image and drag **Lumen** onto the Applications folder.
 3. The first time, right-click Lumen and choose **Open**. macOS asks because the app is not yet notarized by Apple.
 
 If macOS still refuses, run this once in Terminal:
