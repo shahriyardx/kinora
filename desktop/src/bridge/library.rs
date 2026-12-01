@@ -12,7 +12,7 @@ use kinora_core::models::{Item, Kind, Title};
 use kinora_core::palette::{self, Palette};
 use kinora_core::{paths, tmdb::Tmdb};
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 use uuid::Uuid;
@@ -131,6 +131,10 @@ pub struct LibraryRust {
     /// None while being computed.
     colours: HashMap<Uuid, Option<Palette>>,
     watcher: Option<FolderWatcher>,
+    /// A frame-grabbing run is going (see `grab_frames`).
+    framing: bool,
+    /// Files no frame could be taken from this session; not tried again.
+    no_frame: HashSet<String>,
 }
 
 impl Default for LibraryRust {
@@ -148,8 +152,16 @@ impl Default for LibraryRust {
             store: Store::load(paths::library_file()),
             colours: HashMap::new(),
             watcher: None,
+            framing: false,
+            no_frame: HashSet::new(),
         }
     }
+}
+
+/// Image file name for a frame of the video at `path` (FNV-1a of the path: stable across runs).
+fn frame_name(path: &str) -> String {
+    let h = path.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3));
+    format!("frame_{h:016x}.jpg")
 }
 
 fn dir_url(p: &Path) -> String {
@@ -452,7 +464,11 @@ impl qobject::Library {
         if *self.enriching() {
             return;
         }
-        let (Some(tmdb), Some(t)) = (tmdb(), self.rust().store.next_pending()) else { return };
+        let (Some(tmdb), Some(t)) = (tmdb(), self.rust().store.next_pending()) else {
+            // Lookups done (or no key): episodes still without a picture get a frame of their own.
+            self.grab_frames();
+            return;
+        };
         self.as_mut().set_enriching(true);
         let thread = self.qt_thread();
         crate::RT.spawn(async move {
@@ -475,6 +491,46 @@ impl qobject::Library {
                     Err(e) => l.set_notice(QString::from(&e.to_string())),
                 }
             });
+        });
+    }
+
+    /// Series episodes TMDB has no still for get a frame from the file itself, one at a time on a
+    /// background thread. Frames are named after the file, so a later run reuses them.
+    fn grab_frames(mut self: Pin<&mut Self>) {
+        if self.rust().framing {
+            return;
+        }
+        let r = self.rust();
+        let todo: Vec<String> = r
+            .store
+            .titles()
+            .iter()
+            .filter(|t| t.kind == Kind::Series)
+            .flat_map(|t| &t.items)
+            .filter(|i| i.still_file.is_none() && !r.no_frame.contains(&i.path) && Path::new(&i.path).is_file())
+            .map(|i| i.path.clone())
+            .collect();
+        if todo.is_empty() {
+            return;
+        }
+        self.as_mut().rust_mut().framing = true;
+        let thread = self.qt_thread();
+        std::thread::spawn(move || {
+            let dir = paths::images_dir();
+            let _ = std::fs::create_dir_all(&dir);
+            for path in todo {
+                let name = frame_name(&path);
+                let out = dir.join(&name);
+                let ok = out.is_file() || super::thumbs::grab_frame(&path, &out);
+                let _ = thread.queue(move |mut l| {
+                    if !ok {
+                        l.as_mut().rust_mut().no_frame.insert(path);
+                    } else if l.as_mut().rust_mut().store.set_still(&path, &name) {
+                        l.as_mut().publish();
+                    }
+                });
+            }
+            let _ = thread.queue(|mut l| l.as_mut().rust_mut().framing = false);
         });
     }
 

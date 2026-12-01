@@ -239,6 +239,19 @@ impl Library {
         crate::log_err(self.save());
     }
 
+    /// Gives the episode at `path` a picture when it has none (a frame from the file). Returns whether it changed.
+    pub fn set_still(&mut self, path: &str, file: &str) -> bool {
+        let item = self
+            .titles
+            .iter_mut()
+            .flat_map(|t| t.items.iter_mut())
+            .find(|i| i.path == path && i.still_file.is_none());
+        let Some(i) = item else { return false };
+        i.still_file = Some(file.to_string());
+        crate::log_err(self.save());
+        true
+    }
+
     /// `apply_enriched` for a lookup that ran in the background: only while the title is still `Pending`, so a
     /// Fix Match (or anything else that settled it) made during the lookup wins. Returns whether it applied.
     pub fn apply_if_pending(&mut self, e: &Title) -> bool {
@@ -340,7 +353,8 @@ pub async fn rematch(tmdb: &Tmdb, t: &Title, tmdb_id: i64) -> Result<Title> {
         seasons.sort();
         seasons.dedup();
         for s in seasons {
-            let Ok(data) = tmdb.season(d.id, s).await else {
+            let n = crate::tmdb::season_for(s, &d.seasons).unwrap_or(s);
+            let Ok(data) = tmdb.season(d.id, n).await else {
                 continue;
             };
             for ep in data.episodes {

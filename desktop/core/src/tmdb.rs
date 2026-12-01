@@ -61,6 +61,32 @@ pub struct Detail {
     pub first_air_date: Option<String>,
     pub genres: Option<Vec<Named>>,
     pub credits: Option<Credits>,
+    /// TV only.
+    #[serde(default)]
+    pub seasons: Vec<SeasonInfo>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct SeasonInfo {
+    pub season_number: i32,
+    #[serde(default)]
+    pub name: String,
+}
+
+/// TMDB's season for the files' season `local`. Release names follow the streaming service
+/// ("Lupin S04" is Netflix's "Part 4"), while TMDB may number those parts differently ("Part 4" is
+/// its season 3). So a season *named* "Part 4", "Volume 4" or "Season 4" wins; otherwise the same
+/// number, when TMDB has it.
+pub fn season_for(local: i32, seasons: &[SeasonInfo]) -> Option<i32> {
+    let named = seasons.iter().find(|s| {
+        let mut words = s.name.split_whitespace();
+        matches!((words.next(), words.next(), words.next()),
+            (Some(w), Some(n), None) if ["part", "volume", "vol.", "season", "book", "chapter"]
+                .contains(&w.to_lowercase().as_str()) && n.parse() == Ok(local))
+    });
+    named
+        .or_else(|| seasons.iter().find(|s| s.season_number == local))
+        .map(|s| s.season_number)
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -244,5 +270,29 @@ mod tests {
         );
         clear_images(dir.path());
         assert!(!dir.path().join("w500_abc.jpg").exists());
+    }
+}
+
+#[cfg(test)]
+mod season_tests {
+    use super::{SeasonInfo, season_for};
+
+    fn s(n: i32, name: &str) -> SeasonInfo {
+        SeasonInfo { season_number: n, name: name.into() }
+    }
+
+    #[test]
+    fn parts_map_by_name() {
+        // TMDB's Lupin: season 1 holds Parts 1 and 2, then "Part 3" and "Part 4".
+        let lupin = [s(1, "Season 1"), s(2, "Part 3"), s(3, "Part 4")];
+        assert_eq!(season_for(1, &lupin), Some(1));
+        assert_eq!(season_for(3, &lupin), Some(2));
+        assert_eq!(season_for(4, &lupin), Some(3));
+        assert_eq!(season_for(5, &lupin), None);
+        // Ordinary shows: names match numbers; specials and odd names fall back to the number.
+        let show = [s(0, "Specials"), s(1, "Season 1"), s(2, "The Return")];
+        assert_eq!(season_for(1, &show), Some(1));
+        assert_eq!(season_for(2, &show), Some(2));
+        assert_eq!(season_for(0, &show), Some(0));
     }
 }

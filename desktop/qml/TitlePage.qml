@@ -171,7 +171,9 @@ Flickable {
                         spacing: 4
                         KText {
                             width: parent.width
-                            text: (ep.modelData.episode != null ? ep.modelData.episode + ". " : "") + (ep.modelData.name || ep.modelData.file)
+                            // "3. Title" from TMDB; "Episode 3" without one; the file name only when even the number is unknown.
+                            text: ep.modelData.name ? (ep.modelData.episode != null ? ep.modelData.episode + ". " : "") + ep.modelData.name
+                                : ep.modelData.episode != null ? "Episode " + ep.modelData.episode : ep.modelData.file
                             font.pixelSize: 15; font.weight: Font.DemiBold
                         }
                         KText {
