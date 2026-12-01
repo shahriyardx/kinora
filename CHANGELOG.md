@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 - 2026-12-01
 - Watched folders: new videos in a watched folder are added automatically (FSEvents plus a periodic rescan). Deleted files can be removed from the library; offline folders are never cleaned
 
 ## 0.1.0 - 2026-12-01
