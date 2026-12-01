@@ -16,7 +16,11 @@ fn main() {
     let qml = [files("qml", "qml"), files("qml/components", "qml")]
         .concat()
         .into_iter()
-        .map(|f| QmlFile::from(f.as_str()).singleton(f.ends_with("/Theme.qml") || f.ends_with("/Config.qml")));
+        .map(|f| {
+            // Compare the file name, not the path: Windows paths use `\`.
+            let name = std::path::Path::new(&f).file_name().and_then(|n| n.to_str());
+            QmlFile::from(f.as_str()).singleton(matches!(name, Some("Theme.qml" | "Config.qml")))
+        });
     let resources = [files("qml/icons", "svg"), files("fonts", "ttf")].concat();
     CxxQtBuilder::new_qml_module(QmlModule::new("app.kinora").qml_files(qml))
         .qt_module("Quick")
