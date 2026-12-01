@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/lumen-banner.png" alt="Lumen: a beautiful, free video player for Mac">
+  <img src="assets/lumen-hero.png" alt="Lumen: a beautiful, free video player for Mac">
 </p>
 
 <p align="center">
