@@ -11,10 +11,12 @@ AbstractButton {
     property string tip
     implicitWidth: size; implicitHeight: size
     hoverEnabled: true
-    focusPolicy: Qt.NoFocus
+    focusPolicy: Qt.TabFocus   // Tab reaches it (with a focus ring); clicks leave the keyboard focus alone
     opacity: enabled ? 1 : 0.35
     background: Rectangle {
         radius: width / 2
+        border.width: b.visualFocus ? 2 : 0
+        border.color: Theme.accent
         color: b.hovered ? Theme.hover : "transparent"
         Behavior on color { ColorAnimation { duration: 120 } }
     }
