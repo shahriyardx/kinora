@@ -5,8 +5,9 @@ Window {
     id: win
     width: 1280; height: 760
     // A Wayland compositor only takes our size through the min/max hints, so resizes pin both.
-    minimumWidth: pinned.width > 0 ? pinned.width : mini ? 200 : 900
-    minimumHeight: pinned.height > 0 ? pinned.height : mini ? 112 : 560
+    // 900×560 at least, unless the screen itself is smaller.
+    minimumWidth: pinned.width > 0 ? pinned.width : mini ? 200 : Math.min(900, Screen.desktopAvailableWidth || 900)
+    minimumHeight: pinned.height > 0 ? pinned.height : mini ? 112 : Math.min(560, Screen.desktopAvailableHeight || 560)
     maximumWidth: pinned.width > 0 ? pinned.width : 16777215
     maximumHeight: pinned.height > 0 ? pinned.height : 16777215
     visible: true
@@ -163,6 +164,14 @@ Window {
     }
 
     Component.onCompleted: {
+        // The first window fits the screen (at most 90 % of it) and sits in its middle.
+        const aw = Screen.desktopAvailableWidth, ah = Screen.desktopAvailableHeight
+        if (aw > 0 && ah > 0) {
+            width = Math.max(minimumWidth, Math.min(width, Math.round(aw * 0.9)))
+            height = Math.max(minimumHeight, Math.min(height, Math.round(ah * 0.9)))
+            x = Screen.virtualX + Math.round((aw - width) / 2)
+            y = Screen.virtualY + Math.round((ah - height) / 2)
+        }
         const files = Qt.application.arguments.slice(1).filter(a => !a.startsWith("-"))
         if (files.length) Library.open(files)
         if (Config.s.autoCheckUpdates) Prefs.checkUpdates(true)

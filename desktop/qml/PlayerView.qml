@@ -502,9 +502,9 @@ Item {
             Row {
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                 spacing: 2
-                KText {
+                KText {   // only when there is room next to all the buttons
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: text !== ""
+                    visible: text !== "" && view.width >= 1100
                     width: Math.min(implicitWidth, 220)
                     text: view.chapterLabel(Player.chapter)
                     color: Theme.muted
