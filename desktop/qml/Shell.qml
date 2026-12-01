@@ -130,7 +130,8 @@ Rectangle {
                 }
             }
             Row {
-                anchors { right: parent.right; rightMargin: 24; top: parent.top; topMargin: 22 }
+                // Clear of the window buttons in the corner (Windows, floating Linux desktops).
+                anchors { right: parent.right; rightMargin: Prefs.tiling ? 24 : 24 + 138 + 8; top: parent.top; topMargin: 22 }
                 spacing: 6
                 IconButton {
                     id: addBtn
@@ -148,13 +149,9 @@ Rectangle {
                                                     onStopped: refresh.rotation = 0 }
                 }
                 IconButton { iconName: "settings"; tip: "Settings"; onClicked: ui.openSettings() }
-                WindowButtons { anchors.verticalCenter: parent.verticalCenter }
             }
         }
-        WindowButtons {
-            visible: ui.settings && !Prefs.tiling
-            anchors { right: parent.right; rightMargin: 24; top: parent.top; topMargin: 22 }
-        }
+        WindowButtons { anchors { right: parent.right; top: parent.top } }
     }
 
     KMenu {

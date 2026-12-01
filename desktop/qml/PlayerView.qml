@@ -384,7 +384,8 @@ Item {
             }
         }
         WindowButtons {
-            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+            // Flush in the window corner: undo the top bar's margins.
+            anchors { right: parent.right; rightMargin: -18; top: parent.top; topMargin: -18 }
             fullscreenButton: true
             onFullscreenClicked: view.toggleFullscreen()
         }
