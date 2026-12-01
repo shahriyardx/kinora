@@ -54,7 +54,9 @@ Item {
         color: Theme.muted; font.pixelSize: 18
     }
 
+    readonly property Flickable scroller: discoverList  // what scrolls under the top bar
     Flickable {
+        id: discoverList
         acceptedButtons: Qt.NoButton // desktop app: wheel, touchpad and scrollbar scroll; a mouse drag does not
         visible: page.shell.hasKey && !page.empty
         anchors.fill: parent

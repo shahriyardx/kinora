@@ -8,6 +8,8 @@ Item {
     property var shell
     property string heading
     property var list: []
+    // What scrolls under the top bar (Shell frosts the bar once it has moved).
+    readonly property Flickable scroller: grid
 
     GridView {
         acceptedButtons: Qt.NoButton // desktop app: wheel, touchpad and scrollbar scroll; a mouse drag does not

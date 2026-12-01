@@ -34,6 +34,7 @@ Item {
         }
     }
 
+    readonly property Flickable scroller: grid  // what scrolls under the top bar
     GridView {
         acceptedButtons: Qt.NoButton // desktop app: wheel, touchpad and scrollbar scroll; a mouse drag does not
         id: grid

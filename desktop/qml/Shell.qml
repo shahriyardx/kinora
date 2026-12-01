@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import QtQuick.Controls.Basic
 import QtQuick.Dialogs
 import app.kinora
@@ -82,6 +83,7 @@ Rectangle {
         clip: true
 
         Loader {
+            id: pageLoader
             anchors.fill: parent
             sourceComponent: ui.settings ? settingsC
                            : ui.detailTitle ? detailC
@@ -97,6 +99,37 @@ Rectangle {
             id: tools
             visible: !ui.settings
             width: parent.width; height: 84
+
+            // Frosted backdrop once the page has scrolled: the content under the bar is blurred and
+            // darkened instead of running into the search box. Invisible at the top of a page.
+            readonly property Flickable scroller: {
+                const it = pageLoader.item
+                return !it ? null : it.scroller !== undefined ? it.scroller : it instanceof Flickable ? it : null
+            }
+            readonly property bool scrolled: !!scroller && scroller.visible && !scroller.atYBeginning
+            Item {
+                id: frost
+                anchors.fill: parent
+                opacity: tools.scrolled ? 1 : 0
+                visible: opacity > 0
+                Behavior on opacity { NumberAnimation { duration: 180 } }
+                ShaderEffectSource {
+                    id: under
+                    sourceItem: pageLoader
+                    sourceRect: Qt.rect(0, 0, frost.width, frost.height)
+                    width: frost.width; height: frost.height
+                    live: frost.visible
+                    visible: false
+                }
+                MultiEffect {
+                    anchors.fill: parent
+                    source: under
+                    blurEnabled: true; blur: 1; blurMax: 40
+                    saturation: -0.2
+                }
+                Rectangle { anchors.fill: parent; color: Theme.alpha(Theme.bg, 0.7) }
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Qt.rgba(1, 1, 1, 0.07) }
+            }
             // Handlers are not Items: the attached Window must come from their parent.
             DragHandler { target: null; onActiveChanged: if (active) parent.Window.window.startSystemMove() }
             TapHandler { onDoubleTapped: { const w = parent.Window.window; w.visibility === Window.Maximized ? w.showNormal() : w.showMaximized() } }

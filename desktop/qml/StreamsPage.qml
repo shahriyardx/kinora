@@ -55,8 +55,10 @@ Item {
         }
     }
 
+    readonly property Flickable scroller: page.current ? channels : savedLists  // what scrolls under the top bar
     // Saved playlists.
     ListView {
+        id: savedLists
         acceptedButtons: Qt.NoButton // desktop app: wheel, touchpad and scrollbar scroll; a mouse drag does not
         visible: page.lists.length > 0 && !page.current
         anchors { fill: parent; leftMargin: 40; rightMargin: 40 }
