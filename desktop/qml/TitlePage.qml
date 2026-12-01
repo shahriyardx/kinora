@@ -5,6 +5,7 @@ import app.kinora
 
 // Title details (TitleDetail.swift) with the backdrop as the hero.
 Flickable {
+    acceptedButtons: Qt.NoButton // desktop app: wheel, touchpad and scrollbar scroll; a mouse drag does not
     id: page
     property var shell
     property var title

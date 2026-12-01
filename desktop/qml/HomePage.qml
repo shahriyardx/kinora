@@ -6,6 +6,7 @@ import app.kinora
 
 // Home (the Mac "Continue Watching" section): a hero for the newest title in progress, then rows.
 Flickable {
+    acceptedButtons: Qt.NoButton // desktop app: wheel, touchpad and scrollbar scroll; a mouse drag does not
     id: page
     property var shell
     contentHeight: content.height + 40
@@ -216,6 +217,8 @@ Flickable {
             textFormat: Text.PlainText
         }
         ListView {
+            id: lv
+            acceptedButtons: Qt.NoButton // desktop app: wheel, touchpad and scrollbar scroll; a mouse drag does not
             // Extends 16 px left of the heading (x/leftMargin) and puts the cards 14 px down (a horizontal
             // list ignores topMargin), so the hover zoom of a card is not cut off by clip.
             x: -16
@@ -225,6 +228,7 @@ Flickable {
             spacing: 18
             clip: true
             model: row.list
+            RowArrows { view: lv }
             leftMargin: 16
             rightMargin: 24
             delegate: Item {

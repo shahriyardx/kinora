@@ -52,6 +52,7 @@ Popup {
             wrapMode: Text.Wrap
         }
         ListView {
+            acceptedButtons: Qt.NoButton // desktop app: wheel, touchpad and scrollbar scroll; a mouse drag does not
             y: error.visible ? error.y + error.implicitHeight + 8 : error.y
             width: parent.width
             height: parent.height - y - 48

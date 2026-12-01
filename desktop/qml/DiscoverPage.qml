@@ -55,6 +55,7 @@ Item {
     }
 
     Flickable {
+        acceptedButtons: Qt.NoButton // desktop app: wheel, touchpad and scrollbar scroll; a mouse drag does not
         visible: page.shell.hasKey && !page.empty
         anchors.fill: parent
         contentHeight: column.height
@@ -92,6 +93,8 @@ Item {
             textFormat: Text.PlainText
         }
         ListView {
+            id: lv
+            acceptedButtons: Qt.NoButton // desktop app: wheel, touchpad and scrollbar scroll; a mouse drag does not
             // Starts 16 px left of the heading and puts the cards 14 px down (a horizontal list ignores
             // topMargin), so the hover zoom is not cut off by clip.
             x: -16
@@ -103,6 +106,7 @@ Item {
             leftMargin: 16
             rightMargin: 24
             model: shelf.list
+            RowArrows { view: lv }
             delegate: Item {
                 id: card
                 required property var modelData

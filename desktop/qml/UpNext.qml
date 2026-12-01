@@ -29,6 +29,7 @@ Rectangle {
         }
     }
     ListView {
+        acceptedButtons: Qt.NoButton // desktop app: wheel, touchpad and scrollbar scroll; a mouse drag does not
         id: list
         anchors { top: header.bottom; left: parent.left; right: parent.right; bottom: parent.bottom; margins: 8; topMargin: 0 }
         clip: true

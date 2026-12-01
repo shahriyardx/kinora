@@ -48,6 +48,7 @@ Sheet {
                 KButton { id: go; text: "Search"; enabled: !Subtitles.busy; onClicked: sheet.search() }
             }
             ListView {
+                acceptedButtons: Qt.NoButton // desktop app: wheel, touchpad and scrollbar scroll; a mouse drag does not
                 y: bar.height + 10
                 width: parent.width; height: parent.height - y - (status.visible ? status.height + 8 : 0)
                 clip: true

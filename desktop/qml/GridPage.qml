@@ -10,6 +10,7 @@ Item {
     property var list: []
 
     GridView {
+        acceptedButtons: Qt.NoButton // desktop app: wheel, touchpad and scrollbar scroll; a mouse drag does not
         id: grid
         // The view starts 16 px left of the content (leftMargin) so the hover zoom of the
         // first column is not cut off by clip.

@@ -57,6 +57,7 @@ Item {
 
     // Saved playlists.
     ListView {
+        acceptedButtons: Qt.NoButton // desktop app: wheel, touchpad and scrollbar scroll; a mouse drag does not
         visible: page.lists.length > 0 && !page.current
         anchors { fill: parent; leftMargin: 40; rightMargin: 40 }
         clip: true
@@ -109,6 +110,7 @@ Item {
             onClicked: Streams.refresh(page.current.id)
         }
         ListView {
+            acceptedButtons: Qt.NoButton // desktop app: wheel, touchpad and scrollbar scroll; a mouse drag does not
             id: chips
             visible: page.current && page.current.groups.length > 0
             y: name.y + name.height + 16
@@ -144,6 +146,7 @@ Item {
             }
         }
         ListView {
+            acceptedButtons: Qt.NoButton // desktop app: wheel, touchpad and scrollbar scroll; a mouse drag does not
             id: channels
             y: chips.y + chips.height + 14
             width: parent.width; height: parent.height - y

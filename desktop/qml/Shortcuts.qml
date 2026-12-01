@@ -21,6 +21,7 @@ Sheet {
                                   ["Scroll left / right", "Skip"], ["Right-click", "Player menu"], ["Drag", "Move window"]]
 
     contentItem: Flickable {
+        acceptedButtons: Qt.NoButton // desktop app: wheel, touchpad and scrollbar scroll; a mouse drag does not
         clip: true
         contentHeight: body.implicitHeight
         implicitHeight: body.implicitHeight

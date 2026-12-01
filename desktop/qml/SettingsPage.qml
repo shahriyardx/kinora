@@ -5,6 +5,7 @@ import app.kinora
 
 // Settings (SettingsView.swift): the tab chosen in the sidebar. Every change is saved at once.
 Flickable {
+    acceptedButtons: Qt.NoButton // desktop app: wheel, touchpad and scrollbar scroll; a mouse drag does not
     id: page
     property var shell
     property string tab
