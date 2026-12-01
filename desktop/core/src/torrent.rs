@@ -261,8 +261,8 @@ pub async fn download_torrent_file(url: &str) -> Result<PathBuf> {
         .path_segments()
         .and_then(|mut s| s.next_back())
         .filter(|s| !s.is_empty())
-        .unwrap_or("download.torrent")
-        .to_string();
+        .unwrap_or("download.torrent");
+    let name = crate::util::safe_file_name(name, "download.torrent");
     let resp = reqwest::Client::builder()
         .user_agent(crate::user_agent())
         .build()?

@@ -43,6 +43,18 @@ pub fn format_time(t: f64) -> String {
     }
 }
 
+/// Turns a name from a server or file (subtitle, image path, URL segment) into a single
+/// safe file name: path separators, `:` and control characters become `-`, and names that
+/// would point elsewhere (`""`, `.`, `..`, leading dots) fall back to `fallback`.
+pub fn safe_file_name(name: &str, fallback: &str) -> String {
+    let cleaned: String = name
+        .chars()
+        .map(|c| if c == '/' || c == '\\' || c == ':' || c.is_control() { '-' } else { c })
+        .collect();
+    let cleaned = cleaned.trim().trim_start_matches('.').to_string();
+    if cleaned.is_empty() { fallback.to_string() } else { cleaned }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -60,5 +72,15 @@ mod tests {
         let mut v = vec!["Ep 10.mkv", "ep 2.mkv", "Ep 1.mkv", "Alpha.mkv"];
         v.sort_by(|a, b| natural_cmp(a, b));
         assert_eq!(v, ["Alpha.mkv", "Ep 1.mkv", "ep 2.mkv", "Ep 10.mkv"]);
+    }
+
+    #[test]
+    fn safe_file_name_stays_in_folder() {
+        assert_eq!(safe_file_name("a/b", "x"), "a-b");
+        assert_eq!(safe_file_name("..\\..\\evil.srt", "x"), "-..-evil.srt");
+        assert_eq!(safe_file_name("../../etc/passwd", "x"), "-..-etc-passwd");
+        assert_eq!(safe_file_name("..", "x"), "x");
+        assert_eq!(safe_file_name("", "x"), "x");
+        assert_eq!(safe_file_name("C:evil", "x"), "C-evil");
     }
 }

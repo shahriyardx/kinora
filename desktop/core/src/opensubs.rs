@@ -134,7 +134,7 @@ impl OpenSubtitles {
 
 /// "a/b" → "a-b.srt"; names already ending in .srt are kept.
 pub fn subtitle_file_name(name: &str) -> String {
-    let safe = name.replace('/', "-");
+    let safe = crate::util::safe_file_name(name, "subtitle");
     if safe.ends_with(".srt") {
         safe
     } else {

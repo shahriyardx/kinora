@@ -184,9 +184,9 @@ impl Tmdb {
     /// Sizes used: poster "w500", backdrop "w1280", still "w300".
     pub async fn download_image(&self, tmdb_path: Option<&str>, size: &str) -> Option<String> {
         let tmdb_path = tmdb_path?;
-        let file = format!(
-            "{size}_{}",
-            tmdb_path.strip_prefix('/').unwrap_or(tmdb_path)
+        let file = crate::util::safe_file_name(
+            &format!("{size}_{}", tmdb_path.strip_prefix('/').unwrap_or(tmdb_path)),
+            "image",
         );
         let dest = self.images_dir.join(&file);
         if dest.exists() {
