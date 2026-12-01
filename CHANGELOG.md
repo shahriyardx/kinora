@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 - 2026-12-01
+## 0.0.1 - 2026-12-02
 - Renamed to Kinora. Your library, settings and plugins move over automatically on first launch.
 - Playlists downloaded from the web can only list network streams, never files on your Mac
 - Subtitle and .torrent downloads no longer crash on a bad link, report server errors, and save under a clean file name; .torrent files over 10 MB are refused
