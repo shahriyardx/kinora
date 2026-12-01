@@ -123,6 +123,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "requestThumb"]
         fn request_thumb(self: &Player, seconds: f64);
+        /// "intro", "credits" or "" for a chapter title (Skip Intro / Skip Credits).
+        #[qinvokable]
+        #[cxx_name = "chapterKind"]
+        fn chapter_kind(self: &Player, title: &QString) -> QString;
         /// Called by the video item once mpv can draw. Loads anything opened before that.
         #[qinvokable]
         #[cxx_name = "videoReady"]
@@ -185,6 +189,9 @@ pub struct PlayerRust {
     entries: Vec<Entry>,
     /// True once mpv has started playing (after the resume seek). Earlier time-pos values are not real progress.
     file_ready: bool,
+    /// From `loadfile` until mpv reports the new file loaded: events still queued for the previous
+    /// file (a seek's restart, its time-pos) must not count as progress of the new one.
+    loading: bool,
     last_saved: f64,
     last_error: String,
     /// mpv options as last applied from the settings.
@@ -377,8 +384,12 @@ impl qobject::Player {
             match ev {
                 Ev::Prop(name, v) => self.as_mut().property(&name, v),
                 Ev::Error(text) => self.as_mut().rust_mut().last_error = text,
-                Ev::PlaybackRestart => self.as_mut().rust_mut().file_ready = true,
+                Ev::PlaybackRestart => {
+                    let mut r = self.as_mut().rust_mut();
+                    r.file_ready = !r.loading;
+                }
                 Ev::FileLoaded => {
+                    self.as_mut().rust_mut().loading = false;
                     self.set_str("start", "none");
                     self.set_str("pause", "no");
                     self.set_str("speed", &settings().default_speed.to_string());
@@ -450,6 +461,7 @@ impl qobject::Player {
 
     fn property(mut self: Pin<&mut Self>, name: &str, v: Val) {
         match (name, v) {
+            ("time-pos", Val::Double(_)) if self.rust().loading => {}
             ("time-pos", Val::Double(t)) => {
                 // Publishing every frame re-renders the whole UI. 4 Hz is plenty.
                 if (t - self.position()).abs() >= 0.25 {
@@ -545,6 +557,7 @@ impl qobject::Player {
         {
             let mut r = self.as_mut().rust_mut();
             r.file_ready = false;
+            r.loading = true;
             r.last_saved = start;
             r.last_error.clear();
         }
@@ -619,6 +632,10 @@ impl qobject::Player {
             let start = e.start;
             self.play_entries(entries, index as usize, start);
         }
+    }
+
+    pub fn chapter_kind(&self, title: &QString) -> QString {
+        QString::from(kinora_core::util::chapter_kind(&title.to_string()))
     }
 
     pub fn next(self: Pin<&mut Self>) {

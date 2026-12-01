@@ -55,9 +55,42 @@ pub fn safe_file_name(name: &str, fallback: &str) -> String {
     if cleaned.is_empty() { fallback.to_string() } else { cleaned }
 }
 
+/// What a chapter is, from its title, for the Skip Intro / Skip Credits button: "intro" (intro, opening, recap,
+/// "OP1" …), "credits" (credits, ending, outro, "ED" …) or "" for anything else. "OP"/"ED" count only in
+/// capitals, so a chapter named "Ed's Story" stays a normal chapter.
+pub fn chapter_kind(title: &str) -> &'static str {
+    let words: Vec<&str> = title.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    let has = |names: &[&str], short: &str| {
+        words.iter().any(|w| {
+            names.contains(&w.to_lowercase().as_str())
+                || w.trim_end_matches(|c: char| c.is_ascii_digit()) == short
+        })
+    };
+    if has(&["intro", "opening", "recap", "previously"], "OP") {
+        "intro"
+    } else if has(&["credits", "ending", "outro", "endcredits"], "ED") {
+        "credits"
+    } else {
+        ""
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chapter_kinds() {
+        for t in ["Intro", "Opening", "OP", "OP1", "Opening Song", "Recap", "Previously on…", "intro"] {
+            assert_eq!(chapter_kind(t), "intro", "{t}");
+        }
+        for t in ["Credits", "End Credits", "Ending", "ED", "ED2 - Song", "Outro"] {
+            assert_eq!(chapter_kind(t), "credits", "{t}");
+        }
+        for t in ["", "Chapter 1", "Ed's Story", "Operation", "Introduction to Algebra", "The End", "Episode"] {
+            assert_eq!(chapter_kind(t), "", "{t}");
+        }
+    }
 
     #[test]
     fn time_formatting() {

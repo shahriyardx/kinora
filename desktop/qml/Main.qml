@@ -75,6 +75,7 @@ Window {
         anchors.fill: parent
         visible: Player.active && !shell.settings
         onSettingsWanted: tab => { Player.set("pause", "yes"); shell.openSettings(tab) }
+        onShortcutsWanted: shortcuts.open()
     }
 
     DropArea {
@@ -95,6 +96,12 @@ Window {
     Shortcut { sequence: "Ctrl+L"; onActivated: Player.stop() }
     Shortcut { sequence: "Ctrl+U"; onActivated: openUrl.show() }
     OpenUrl { id: openUrl }
+    Shortcuts { id: shortcuts }
+    Shortcut {
+        sequences: ["?", "Shift+?"]
+        enabled: !shell.settings
+        onActivated: shortcuts.opened ? shortcuts.close() : shortcuts.open()
+    }
 
     // Torrent connecting (TorrentManager.state before "ready"): name · status, spinner, Cancel.
     Rectangle {

@@ -32,6 +32,15 @@ Item {
     property real scrub: -1
     readonly property bool overBars: topHover.hovered || bottomHover.hovered || miniHover.hovered
     signal settingsWanted(string tab)
+    signal shortcutsWanted()
+    // Skip Intro / Skip Credits for chapters named like that; credits become "Next Episode" when the queue goes on.
+    readonly property string skipKind: !Player.live && Player.duration > 0 && Player.chapter >= 0 && Player.chapter < chapters.length
+                                       ? Player.chapterKind(chapters[Player.chapter].title || "") : ""
+    readonly property bool skipToNext: skipKind === "credits" && Player.queueIndex + 1 < queue.length
+    function skipChapter() {
+        if (skipToNext) Player.next()
+        else Player.seek(Player.chapter + 1 < chapters.length ? chapters[Player.chapter + 1].time : Player.duration)
+    }
     readonly property bool controlsVisible: showControls || Player.paused || menusOpen > 0 || adjust.opened
 
     onVisibleChanged: if (visible) { forceActiveFocus(); poke() } else upNext = false
@@ -196,6 +205,16 @@ Item {
             return
         }
         poke()
+        if (e.text === "?") {   // also caught by Main's Shortcut; some keymaps deliver it here instead
+            e.accepted = true
+            shortcutsWanted()
+            return
+        }
+        if (skipKind && !mini && (e.key === Qt.Key_Return || e.key === Qt.Key_Enter)) {
+            e.accepted = true
+            skipChapter()
+            return
+        }
         const action = keymap[Theme.keyName(e)]
         if (!action) {
             // Plugins (mpv scripts) register their own key bindings; pass the key on to them.
@@ -601,6 +620,30 @@ Item {
             }
             IconButton { iconName: "picture-in-picture-2"; size: 36; tip: "Exit mini player"; anchors.verticalCenter: parent.verticalCenter; onClicked: view.win.toggleMini() }
         }
+    }
+
+    // MARK: skip intro / credits
+
+    KButton {
+        id: skipPill
+        readonly property bool shown: view.skipKind !== "" && !view.mini
+        visible: opacity > 0
+        opacity: shown ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: 200 } }
+        anchors { right: parent.right; rightMargin: 32 }
+        y: parent.height - height - (view.controlsVisible && !view.mini ? 190 : 40)
+        Behavior on y { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+        implicitHeight: 44
+        iconName: view.skipToNext ? "skip-forward" : "chevron-right"
+        text: view.skipKind === "intro" ? "Skip Intro" : view.skipToNext ? "Next Episode" : "Skip Credits"
+        background: Rectangle {
+            radius: height / 2
+            color: skipPill.hovered ? Qt.rgba(1, 1, 1, 0.24) : Theme.panel
+            border.color: Qt.rgba(1, 1, 1, 0.28)
+            Behavior on color { ColorAnimation { duration: 120 } }
+        }
+        ToolTip.visible: hovered; ToolTip.delay: 600; ToolTip.text: "Return"
+        onClicked: view.skipChapter()
     }
 
     // MARK: resume toast
