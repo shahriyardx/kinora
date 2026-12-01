@@ -29,6 +29,17 @@ enum M3U {
         return t.hasPrefix("#EXTM3U") || t.contains("#EXTINF")
     }
 
+    static let networkSchemes: Set<String> = ["http", "https", "rtmp", "rtmps", "rtsp", "rtsps", "rtp", "udp", "mms", "mmsh", "srt"]
+
+    /// A playlist downloaded from the web may only point at network streams, never at local files or other mpv protocols.
+    static func allowed(_ channels: [Channel], source: String) -> [Channel] {
+        guard source.lowercased().hasPrefix("http://") || source.lowercased().hasPrefix("https://") else { return channels }
+        return channels.filter { c in
+            guard let i = c.url.range(of: "://") else { return false }
+            return networkSchemes.contains(c.url[..<i.lowerBound].lowercased())
+        }
+    }
+
     static func parse(_ text: String) -> [Channel] {
         var out: [Channel] = []
         var pending: (name: String, logo: String?, group: String?, live: Bool)?
@@ -91,7 +102,9 @@ final class StreamStore: ObservableObject {
         self.file = file ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Kinora", isDirectory: true).appendingPathComponent("streams.json")
         try? FileManager.default.createDirectory(at: self.file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if let d = try? Data(contentsOf: self.file), let p = try? JSONDecoder().decode([Playlist].self, from: d) { playlists = p }
+        if let d = try? Data(contentsOf: self.file), let p = try? JSONDecoder().decode([Playlist].self, from: d) {
+            playlists = p.map { var q = $0; q.channels = M3U.allowed(q.channels, source: q.source); return q }
+        }
     }
 
     func playlist(_ id: UUID) -> Playlist? { playlists.first { $0.id == id } }
@@ -115,7 +128,7 @@ final class StreamStore: ObservableObject {
         do {
             let text = try await Self.fetch(source)
             guard M3U.isChannelList(text) else { throw StreamError("That is not an M3U channel list.") }
-            let channels = M3U.parse(text)
+            let channels = M3U.allowed(M3U.parse(text), source: source)
             guard !channels.isEmpty else { throw StreamError("The playlist has no entries.") }
             let label = name ?? (URL(string: source)?.deletingPathExtension().lastPathComponent).flatMap { $0.isEmpty ? nil : $0 } ?? "Playlist"
             if let i = playlists.firstIndex(where: { $0.source == source }) {

@@ -27,6 +27,11 @@ import Foundation
 }
 
 @Suite struct M3UTests {
+    @Test func webPlaylistKeepsOnlyNetworkChannels() {
+        let c = M3U.parse("#EXTM3U\nhttps://a/x.ts\nfile:///etc/passwd\n/Users/me/v.mkv\n")
+        #expect(M3U.allowed(c, source: "https://h/list.m3u").map(\.url) == ["https://a/x.ts"])
+        #expect(M3U.allowed(c, source: "/Users/me/list.m3u").count == 3)
+    }
     @Test func parsesChannelsWithAttributes() {
         let text = """
         #EXTM3U
