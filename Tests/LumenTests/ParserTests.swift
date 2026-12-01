@@ -25,3 +25,29 @@ import Foundation
         #expect(p.season == 3)
     }
 }
+
+@Suite struct M3UTests {
+    @Test func parsesChannelsWithAttributes() {
+        let text = """
+        #EXTM3U
+        #EXTINF:-1 tvg-id="a" tvg-logo="http://x/logo.png" group-title="News, World",BBC One, HD
+        http://host/bbc.m3u8
+        #EXTINF:5400,Some Movie
+        http://host/movie.mp4
+        http://host/plain.ts
+        """
+        let c = M3U.parse(text)
+        #expect(c.count == 3)
+        #expect(c[0].name == "BBC One, HD")
+        #expect(c[0].group == "News, World")
+        #expect(c[0].logo == "http://x/logo.png")
+        #expect(c[0].live)
+        #expect(!c[1].live)
+        #expect(c[2].name == "plain.ts")
+    }
+
+    @Test func hlsManifestIsNotAChannelList() {
+        #expect(!M3U.isChannelList("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\nseg1.ts"))
+        #expect(M3U.isChannelList("#EXTM3U\n#EXTINF:-1,Ch\nhttp://a/b"))
+    }
+}

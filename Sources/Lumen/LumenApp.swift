@@ -19,11 +19,12 @@ struct LumenApp: App {
                 .environmentObject(app)
                 .environmentObject(app.library)
                 .environmentObject(app.player)
+                .environmentObject(app.streams)
                 .frame(minWidth: 900, minHeight: 560)
                 .preferredColorScheme(scheme)
                 .onOpenURL { app.open([$0]) }
                 .onAppear {
-                    let files = CommandLine.arguments.dropFirst().filter { !$0.hasPrefix("-") }.map { URL(fileURLWithPath: $0) }
+                    let files = CommandLine.arguments.dropFirst().filter { !$0.hasPrefix("-") }.map { $0.contains("://") ? URL(string: $0)! : URL(fileURLWithPath: $0) }
                     if !files.isEmpty { app.open(files) }
                 }
         }
@@ -37,13 +38,15 @@ struct LumenApp: App {
                 Button("Slower") { app.player.setSpeed(max(0.25, app.player.speed - 0.25)) }.keyboardShortcut("[", modifiers: .command)
                 Button("Normal Speed") { app.player.setSpeed(1) }.keyboardShortcut("0", modifiers: .command)
                 Divider()
-                Button("Next Episode") { app.playNext() }.keyboardShortcut("n", modifiers: [.command, .shift])
+                Button("Next") { app.playNext() }.keyboardShortcut("n", modifiers: [.command, .shift])
+                Button("Previous") { app.playPrevious() }.keyboardShortcut("p", modifiers: [.command, .shift])
                 Button("Back to Library") { app.stop() }.keyboardShortcut("l", modifiers: .command)
                 }
                 .disabled(app.nowPlaying == nil)
             }
             CommandGroup(replacing: .newItem) {
                 Button("Add to Library…") { app.pickFiles() }.keyboardShortcut("o")
+                Button("Open URL…") { app.showOpenURL = true }.keyboardShortcut("u")
             }
         }
         Settings { SettingsView().environmentObject(app.library).preferredColorScheme(scheme) }

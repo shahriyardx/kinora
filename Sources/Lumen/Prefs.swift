@@ -18,7 +18,12 @@ enum Pref {
         // Library / advanced
         "tmdbLanguage": "en-US", "cacheMB": 200, "extraMPV": "",
     ]
-    static func register() { UserDefaults.standard.register(defaults: defaults) }
+    static func register() {
+        UserDefaults.standard.register(defaults: defaults)
+        // A GUI app starts with a minimal PATH, so mpv could not find yt-dlp or ffmpeg from Homebrew.
+        let extra = "/opt/homebrew/bin:/usr/local/bin"
+        setenv("PATH", extra + ":" + (ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin"), 1)
+    }
     static func resetAll() { defaults.keys.forEach { UserDefaults.standard.removeObject(forKey: $0) } }
 }
 

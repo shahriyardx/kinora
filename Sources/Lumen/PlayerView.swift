@@ -21,6 +21,7 @@ struct PlayerView: View {
     @State private var transitioning = false   // glass blur over video is costly while the window resizes
     @State private var overBottom = false
     @State private var hudTask: Task<Void, Never>?
+    @State private var showQueue = false
 
     var body: some View {
         ZStack {
@@ -78,6 +79,10 @@ struct PlayerView: View {
                     if !Task.isCancelled { withAnimation(.spring(duration: 0.4)) { app.resumeOffer = nil } }
                 }
             }
+            if showQueue && app.queue.count > 1 {
+                HStack { Spacer(); QueuePanel(close: { showQueue = false }).padding(.top, fullscreen ? 56 : 80).padding(.trailing, 20).padding(.bottom, 130) }
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
             if let hud {
                 HStack(spacing: 14) {
                     Image(systemName: hud.symbol).font(.system(size: 28, weight: .medium))
@@ -97,6 +102,7 @@ struct PlayerView: View {
         .ignoresSafeArea()
         .animation(.spring(duration: 0.45, bounce: 0.12), value: showControls || p.paused)
         .animation(.spring(duration: 0.3, bounce: 0.25), value: hud)
+        .animation(.spring(duration: 0.4, bounce: 0.15), value: showQueue)
         .onContinuousHover { phase in if case .active = phase { poke() } }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { _ in fullscreen = true; transitioning = false; poke() }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { _ in fullscreen = false; transitioning = false; poke() }
@@ -134,7 +140,7 @@ struct PlayerView: View {
     }
 
     private var titleText: String {
-        guard let t = app.currentTitle else { return "" }
+        guard let t = app.currentTitle else { return app.currentEntry?.name ?? "" }
         guard let i = app.currentItem, let code = i.code else { return t.name }
         return "\(t.name) · \(code)" + (i.name.map { " · \($0)" } ?? "")
     }
@@ -142,13 +148,22 @@ struct PlayerView: View {
     private var controls: some View {
         let pos = scrub ?? p.position
         return VStack(spacing: 4) {
-            HStack(spacing: 14) {
-                Text(formatTime(pos)).monospacedDigit().frame(minWidth: 44, alignment: .trailing)
-                ScrubBar(value: pos, range: 0...max(p.duration, 1), marks: p.chapters.dropFirst().map(\.time),
-                         onChange: { scrub = $0 }, onCommit: { p.seek(to: $0); scrub = nil })
-                Text("-" + formatTime(p.duration - pos)).monospacedDigit().foregroundStyle(.secondary).frame(minWidth: 44, alignment: .leading)
+            if p.duration > 0 {
+                HStack(spacing: 14) {
+                    Text(formatTime(pos)).monospacedDigit().frame(minWidth: 44, alignment: .trailing)
+                    ScrubBar(value: pos, range: 0...max(p.duration, 1), marks: p.chapters.dropFirst().map(\.time),
+                             onChange: { scrub = $0 }, onCommit: { p.seek(to: $0); scrub = nil })
+                    Text("-" + formatTime(p.duration - pos)).monospacedDigit().foregroundStyle(.secondary).frame(minWidth: 44, alignment: .leading)
+                }
+                .font(.callout)
+            } else {
+                HStack(spacing: 8) {
+                    Circle().fill(.red).frame(width: 8, height: 8)
+                    Text(app.currentEntry?.live == true ? "LIVE" : "Loading…").font(.caption.weight(.bold)).tracking(1.2)
+                    Text(formatTime(p.position)).font(.callout).monospacedDigit().foregroundStyle(.secondary)
+                }
+                .frame(height: 28)
             }
-            .font(.callout)
             ZStack {
                 HStack(spacing: 8) {
                     IconButton(symbol: p.muted || p.volume == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill", size: 40) { p.command(["cycle", "mute"]) }
@@ -158,9 +173,11 @@ struct PlayerView: View {
                     trackMenu("captions.bubble", "Subtitles", "sub", withOff: true)
                     trackMenu("waveform", "Audio", "audio", withOff: false)
                     if !p.chapters.isEmpty { chapterMenu }
+                    if app.queue.count > 1 { IconButton(symbol: "list.triangle", size: 40) { showQueue.toggle() }.help("Up next (P)") }
                     IconButton(symbol: "camera", size: 40) { takeScreenshot() }.help("Screenshot (S)")
                 }
                 HStack(spacing: 10) {
+                    if app.queue.count > 1 { IconButton(symbol: "backward.end.fill", size: 46) { app.playPrevious() }.disabled(app.queueIndex == 0).help("Previous") }
                     IconButton(symbol: "gobackward.\(seekStep)", size: 46) { p.seek(by: -Double(seekStep)) }
                     Button { p.togglePause() } label: {
                         Image(systemName: p.paused ? "play.fill" : "pause.fill").font(.system(size: 24)).contentTransition(.symbolEffect(.replace))
@@ -168,7 +185,7 @@ struct PlayerView: View {
                     }
                     .buttonStyle(PressStyle()).glassEffect(.regular.interactive(), in: .circle)
                     IconButton(symbol: "goforward.\(seekStep)", size: 46) { p.seek(by: Double(seekStep)) }
-                    if app.currentTitle?.kind == .series { IconButton(symbol: "forward.end.fill", size: 46) { app.playNext() } }
+                    if app.queue.count > 1 { IconButton(symbol: "forward.end.fill", size: 46) { app.playNext() }.disabled(app.queueIndex + 1 >= app.queue.count).help("Next (N)") }
                 }
             }
         }
@@ -235,7 +252,7 @@ struct PlayerView: View {
         m.add(p.paused ? "Play" : "Pause") { p.togglePause() }
         m.sub("Skip") { k in
             for (t, d) in [("Back 10 s", -10.0), ("Forward 10 s", 10), ("Back 30 s", -30), ("Forward 30 s", 30), ("Back 1 min", -60), ("Forward 1 min", 60)] { k.add(t) { p.seek(by: d) } }
-            if app.currentTitle?.kind == .series { k.addItem(.separator()); k.add("Next Episode") { app.playNext() } }
+            if app.queue.count > 1 { k.addItem(.separator()); k.add("Next") { app.playNext() }; k.add("Previous") { app.playPrevious() } }
         }
         if !p.chapters.isEmpty { m.sub("Chapters") { c in p.chapters.forEach { ch in c.add("\(formatTime(ch.time))  \(ch.title)") { p.seek(to: ch.time) } } } }
         m.sub("Speed") { sp in [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4].forEach { v in sp.add(String(format: "%g×", v), checked: p.speed == v) { p.setSpeed(v) } } }
@@ -256,7 +273,7 @@ struct PlayerView: View {
         m.add("Always on Top", checked: window?.level == .floating) { window?.level = window?.level == .floating ? .normal : .floating }
         m.addItem(.separator())
         m.add("Screenshot") { takeScreenshot() }
-        if let path = app.nowPlaying?.path { m.add("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) } }
+        if let path = app.nowPlaying?.path, path.hasPrefix("/") { m.add("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) } }
         m.add("Fullscreen") { toggleFullscreen() }
         m.addItem(.separator())
         m.add("Back to Library") { app.stop() }
@@ -371,6 +388,7 @@ struct PlayerView: View {
             case (_, "f"): toggleFullscreen()
             case (_, "m"): p.command(["cycle", "mute"]); let muted = p.string("mute") == "yes"; flash(muted ? "speaker.slash.fill" : "speaker.wave.2.fill", muted ? "Muted" : "Sound on")
             case (_, "n"): app.playNext()
+            case (_, "p"): if app.queue.count > 1 { showQueue.toggle() }
             case (_, "."): p.frameStep()
             case (_, "["): let v = max(0.25, p.speed - 0.25); p.setSpeed(v); flash("gauge.with.dots.needle.67percent", String(format: "%g×", v))
             case (_, "]"): let v = min(4, p.speed + 0.25); p.setSpeed(v); flash("gauge.with.dots.needle.67percent", String(format: "%g×", v))
@@ -477,4 +495,46 @@ struct HUD: Equatable {
     let symbol: String
     let text: String
     var progress: Double?
+}
+
+
+/// "Up next" list: the series episodes, playlist channels or folder files that follow the current one.
+struct QueuePanel: View {
+    @EnvironmentObject var app: AppModel
+    let close: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("Up Next").font(.headline)
+                Spacer()
+                IconButton(symbol: "xmark", size: 30, action: close)
+            }
+            .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 6)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(spacing: 2) {
+                        ForEach(Array(app.queue.enumerated()), id: \.element.id) { i, e in
+                            Button { app.jump(to: i) } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: i == app.queueIndex ? "speaker.wave.2.fill" : "play.fill")
+                                        .font(.caption).frame(width: 16).opacity(i == app.queueIndex ? 1 : 0.35)
+                                    Text(e.name).lineLimit(1).font(.callout.weight(i == app.queueIndex ? .semibold : .regular))
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.horizontal, 10).frame(height: 34).contentShape(Rectangle())
+                                .background(RoundedRectangle(cornerRadius: 10).fill(.white.opacity(i == app.queueIndex ? 0.18 : 0)))
+                            }
+                            .buttonStyle(.plain).id(i)
+                        }
+                    }
+                    .padding(.horizontal, 8).padding(.bottom, 10)
+                }
+                .onAppear { proxy.scrollTo(app.queueIndex, anchor: .center) }
+            }
+        }
+        .frame(width: 320).frame(maxHeight: 460)
+        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .tint(.white)
+    }
 }

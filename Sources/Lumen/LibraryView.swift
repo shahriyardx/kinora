@@ -1,9 +1,16 @@
 import SwiftUI
 
 enum LibrarySection: String, CaseIterable, Identifiable {
-    case continueWatching = "Continue Watching", movies = "Movies", series = "Series"
+    case continueWatching = "Continue Watching", movies = "Movies", series = "Series", streams = "Streams"
     var id: String { rawValue }
-    var icon: String { self == .continueWatching ? "play.circle" : self == .movies ? "film" : "tv" }
+    var icon: String {
+        switch self {
+        case .continueWatching: "play.circle"
+        case .movies: "film"
+        case .series: "tv"
+        case .streams: "antenna.radiowaves.left.and.right"
+        }
+    }
 }
 
 struct LibraryView: View {
@@ -13,6 +20,7 @@ struct LibraryView: View {
     @State private var search = ""
     @State private var path = NavigationPath()
     @State private var fixing: Title?
+    @State private var addingPlaylist = false
 
     private var shown: [Title] {
         var t = library.titles
@@ -22,6 +30,7 @@ struct LibraryView: View {
                 .sorted { ($0.lastPlayed ?? .distantPast) > ($1.lastPlayed ?? .distantPast) }
         case .movies: t = t.filter { $0.kind == .movie }.sorted { $0.name < $1.name }
         case .series: t = t.filter { $0.kind == .series }.sorted { $0.name < $1.name }
+        case .streams: t = []
         }
         return search.isEmpty ? t : t.filter { $0.name.localizedCaseInsensitiveContains(search) }
     }
@@ -36,8 +45,13 @@ struct LibraryView: View {
                     .navigationTitle(section?.rawValue ?? "")
                     .toolbarVisibility(app.nowPlaying == nil ? .automatic : .hidden, for: .windowToolbar)
                     .navigationDestination(for: UUID.self) { TitleDetail(id: $0) }
+                    .navigationDestination(for: PlaylistRef.self) { PlaylistView(id: $0.id, search: search) }
                     .toolbar {
-                        ToolbarItem { Button("Add", systemImage: "plus") { app.pickFiles() } }
+                        ToolbarItem {
+                            if section == .streams { Button("Add Playlist", systemImage: "plus") { addingPlaylist = true } }
+                            else { Button("Add", systemImage: "plus") { app.pickFiles() } }
+                        }
+                        ToolbarItem { Button("Open URL", systemImage: "link") { app.showOpenURL = true } }
                         ToolbarItem {
                             Button("Refresh Metadata", systemImage: "arrow.clockwise") { library.retryUnmatched() }
                                 .disabled(library.enriching)
@@ -46,12 +60,20 @@ struct LibraryView: View {
                     .searchable(text: $search, placement: .toolbar)
             }
         }
+        .toolbarVisibility(app.nowPlaying == nil ? .automatic : .hidden, for: .windowToolbar)
+        .alert("Playback failed", isPresented: Binding(get: { app.errorMessage != nil }, set: { if !$0 { app.errorMessage = nil } })) {
+            Button("OK") { app.errorMessage = nil }
+        } message: { Text(app.errorMessage ?? "") }
         .sheet(item: $fixing) { FixMatchSheet(title: $0) }
+        .sheet(isPresented: $addingPlaylist) { AddPlaylistSheet() }
+        .sheet(isPresented: $app.showOpenURL) { OpenURLSheet() }
+        .onChange(of: app.requestedSection) { _, s in if let s { section = s; app.requestedSection = nil } }
         .onChange(of: section) { path = NavigationPath() }
     }
 
     @ViewBuilder private var content: some View {
-        if library.titles.isEmpty { EmptyLibrary() }
+        if section == .streams { StreamsView(search: search, add: { addingPlaylist = true }) }
+        else if library.titles.isEmpty { EmptyLibrary() }
         else if shown.isEmpty { ContentUnavailableView(search.isEmpty ? "Nothing here yet" : "No results", systemImage: "film.stack") }
         else {
             ScrollView {

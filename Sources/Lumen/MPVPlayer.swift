@@ -28,6 +28,8 @@ final class MPVPlayer: ObservableObject {
     @Published var chapters: [Chapter] = []
     @Published var mediaInfo = ""
     @Published var ended = false
+    /// Set when mpv could not open or keep playing a file or stream; the app shows it and returns to the library.
+    @Published var failure: String?
 
     var onPosition: ((Double, Double) -> Void)?
     private var lastSaved = 0.0
@@ -66,20 +68,24 @@ final class MPVPlayer: ObservableObject {
     // MARK: commands
     /// The video view sets this once its render context exists; loads wait for it.
     var renderReady = false {
-        didSet { if renderReady, let p = pending { pending = nil; load(p.url, start: p.start) } }
+        didSet { if renderReady, let p = pending { pending = nil; load(target: p.target, start: p.start) } }
     }
     weak var glView: MPVLayer?
-    private var pending: (url: URL, start: Double)?
+    private var pending: (target: String, start: Double)?
 
-    func load(_ url: URL, start: Double = 0) {
-        guard renderReady else { pending = (url, start); return }
+    func load(_ url: URL, start: Double = 0) { load(target: url.isFileURL ? url.path : url.absoluteString, start: start) }
+
+    /// `target` is a file path or any URL mpv understands (http, hls, rtsp, youtube links via yt-dlp).
+    func load(target: String, start: Double = 0) {
+        guard renderReady else { pending = (target, start); return }
         setFlag("pause", false)   // keep-open leaves mpv paused at the end of the previous file
         ended = false
+        failure = nil
         fileReady = false
         duration = 0
         position = start
         lastSaved = start
-        command(["loadfile", url.path, "replace", "-1", start > 5 ? "start=\(start)" : "start=0"])
+        command(["loadfile", target, "replace", "-1", start > 5 ? "start=\(start)" : "start=0"])
     }
     func togglePause() { setFlag("pause", !paused) }
     func seek(to t: Double) { command(["seek", String(t), "absolute"]) }
@@ -165,6 +171,9 @@ final class MPVPlayer: ObservableObject {
             case MPV_EVENT_LOG_MESSAGE:
                 let m = ev.pointee.data.assumingMemoryBound(to: mpv_event_log_message.self).pointee
                 NSLog("mpv: %s: %s", m.prefix, m.text)
+            case MPV_EVENT_END_FILE:
+                let e = ev.pointee.data.assumingMemoryBound(to: mpv_event_end_file.self).pointee
+                if e.reason == MPV_END_FILE_REASON_ERROR { failure = String(cString: mpv_error_string(e.error)) }
             case MPV_EVENT_PLAYBACK_RESTART: fileReady = true
             case MPV_EVENT_FILE_LOADED: setFlag("pause", false); setString("speed", String(UserDefaults.standard.double(forKey: "defaultSpeed"))); refreshTracks(); refreshChapters(); refreshInfo()
             default: break
