@@ -130,6 +130,10 @@ impl qobject::Streams {
             let _ = thread.queue(move |mut s| {
                 s.as_mut().set_busy(false);
                 let r = match r {
+                    // mpv opens every entry of a playlist it plays itself: never one naming another computer.
+                    Ok(text) if play_other && !m3u::is_channel_list(&text) && m3u::lists_other_computer(&text) => {
+                        Err(kinora_core::Error::Message("This playlist points to files on another computer, so Kinora does not open it.".into()))
+                    }
                     Ok(text) if play_other && !m3u::is_channel_list(&text) => {
                         if let Some(t) = player::THREAD.get() {
                             let _ = t.queue(move |p| p.open_targets(vec![source]));

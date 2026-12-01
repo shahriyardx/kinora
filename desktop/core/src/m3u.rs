@@ -45,8 +45,13 @@ pub fn allowed_channel(url: &str, remote_playlist: bool) -> bool {
 /// `file://server/share`, `file:////server/share`. Opening one makes Windows connect over SMB and
 /// send the user's NTLM credentials to that server, so no playlist may name one, not even a
 /// playlist file on this disk (it may have been downloaded).
-fn names_other_computer(url: &str) -> bool {
-    let u = url.trim().replace('\\', "/");
+pub fn names_other_computer(url: &str) -> bool {
+    // Slashes and backslashes may come percent-encoded; mpv decodes them in file URLs.
+    let mut u = url.trim().to_string();
+    for code in ["%2f", "%2F", "%5c", "%5C"] {
+        u = u.replace(code, "/");
+    }
+    let u = u.replace('\\', "/");
     if u.starts_with("//") {
         return true;
     }
@@ -60,6 +65,14 @@ fn names_other_computer(url: &str) -> bool {
         return !host.is_empty() && !host.eq_ignore_ascii_case("localhost");
     }
     false
+}
+
+/// Whether any entry of a playlist (any non-comment line) names another computer. Checked before
+/// a playlist is handed to mpv as is, since mpv would open every entry.
+pub fn lists_other_computer(text: &str) -> bool {
+    text.lines()
+        .map(str::trim)
+        .any(|l| !l.is_empty() && !l.starts_with('#') && names_other_computer(l))
 }
 
 pub fn parse(text: &str) -> Vec<Channel> {
@@ -360,6 +373,8 @@ mod tests {
         for other in [
             "\\\\evil\\share\\a.mkv", "//evil/share/a.mkv", "\\\\?\\UNC\\evil\\share\\a.mkv",
             "file://evil/share/a.mkv", "FILE://Evil/share/a.mkv", "file:////evil/share/a.mkv", "file:\\\\evil\\s\\a.mkv",
+            "file:///%5C%5Cevil%5Cshare%5Ca.mkv", "file:///%2F%2Fevil/share/a.mkv", "file:%2F%2Fevil/share/a.mkv",
+            "%5c%5cevil%5cshare%5ca.mkv",
         ] {
             assert!(!allowed_channel(other, false), "{other}");
         }
@@ -369,6 +384,8 @@ mod tests {
         assert!(allowed_channel("C:\\Videos\\a.mkv", false));
         assert!(allowed_channel("relative/a.mkv", false));
         assert!(allowed_channel("fé/vidéo.mkv", false)); // multi-byte text near the start must not panic
+        assert!(lists_other_computer("#EXTM3U\n/home/me/a.mkv\n\\\\evil\\share\\b.mkv\n"));
+        assert!(!lists_other_computer("#EXTM3U\n# \\\\comment\n/home/me/a.mkv\nhttps://x/b.mkv\n"));
         assert!(allowed_channel("/home/me/video.mkv", false));
         assert!(allowed_channel("file:///home/me/video.mkv", false));
         assert!(!allowed_channel("edl://x", false));
