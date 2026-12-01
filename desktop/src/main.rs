@@ -42,6 +42,18 @@ fn quit_on_signals() {
 }
 
 fn main() {
+    // glibc gives each new thread its own memory pool and keeps freed memory in it. mpv starts a
+    // reading thread per video, and each pool kept that video's 200 MB read-ahead cache, so memory
+    // grew by about that much per title. Two pools are plenty here. Must run before any thread starts.
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        unsafe extern "C" {
+            fn mallopt(param: i32, value: i32) -> i32;
+        }
+        const M_ARENA_MAX: i32 = -8;
+        // SAFETY: plain glibc call, made before other threads exist.
+        unsafe { mallopt(M_ARENA_MAX, 2) };
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--version") {
         println!("Kinora {}", env!("CARGO_PKG_VERSION"));
