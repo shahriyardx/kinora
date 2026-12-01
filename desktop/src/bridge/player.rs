@@ -1,34 +1,121 @@
-//! The mpv player exposed to QML.
+//! The mpv player exposed to QML (port of MPVPlayer.swift plus the queue and stop logic of AppModel.swift).
+use super::settings::settings;
+use super::thumbs::Thumbnailer;
 use core::pin::Pin;
-use cxx_qt::{CxxQtType, Threading};
-use cxx_qt_lib::QString;
-use libmpv2::{events::Event, Format, Mpv};
+use cxx_qt::{CxxQtThread, CxxQtType, Threading};
+use cxx_qt_lib::{QList, QString, QStringList, QUrl};
+use libmpv2::{Format, Mpv, events::Event, events::PropertyData};
+use serde::{Deserialize, Serialize};
+use std::sync::OnceLock;
 
 #[cxx_qt::bridge]
 pub mod qobject {
     unsafe extern "C++" {
         include!("cxx-qt-lib/qstring.h");
         type QString = cxx_qt_lib::QString;
+        include!("cxx-qt-lib/qstringlist.h");
+        type QStringList = cxx_qt_lib::QStringList;
     }
 
     extern "RustQt" {
         #[qobject]
         #[qml_element]
         #[qml_singleton]
+        /// Raw `mpv_handle*` for the video item.
         #[qproperty(u64, handle)]
+        /// Something is playing (or loading): the player view is shown.
+        #[qproperty(bool, active)]
         #[qproperty(f64, position)]
         #[qproperty(f64, duration)]
         #[qproperty(bool, paused)]
-        #[qproperty(QString, title)]
+        #[qproperty(f64, volume)]
+        #[qproperty(bool, muted)]
+        #[qproperty(f64, speed)]
+        /// Current chapter index, -1 when none.
+        #[qproperty(i32, chapter)]
+        /// mpv `track-list` as JSON (objects with id, type, title, lang, selected, ...).
+        #[qproperty(QString, tracks)]
+        /// mpv `chapter-list` as JSON (objects with title, time).
+        #[qproperty(QString, chapters)]
+        #[qproperty(QString, media_info, cxx_name = "mediaInfo")]
+        #[qproperty(QString, tag_title, cxx_name = "tagTitle")]
+        #[qproperty(QString, tag_artist, cxx_name = "tagArtist")]
+        #[qproperty(QString, tag_album, cxx_name = "tagAlbum")]
+        /// "Could not play …" after a playback error; QML clears it after showing it.
+        #[qproperty(QString, failure)]
+        /// The queue as JSON: [{name, target, start, live}].
+        #[qproperty(QString, queue)]
+        #[qproperty(i32, queue_index, cxx_name = "queueIndex")]
+        /// Name, target and live flag of the current queue entry.
+        #[qproperty(QString, name)]
+        #[qproperty(QString, target)]
+        #[qproperty(bool, live)]
+        /// Position we resumed from (> 0): the player offers "Start Over". QML sets it to 0 to hide.
+        #[qproperty(f64, resume_offer, cxx_name = "resumeOffer")]
+        /// Changes when a new scrub preview is ready at image://thumbs/<thumb>; 0 = none.
+        #[qproperty(i32, thumb)]
+        #[qproperty(QString, eq_preset, cxx_name = "eqPreset")]
+        #[qproperty(bool, normalize)]
         type Player = super::PlayerRust;
 
+        /// Throttled playback progress (moves > 5 s, end of file, stop) for the library.
+        #[qsignal]
+        fn progress(self: Pin<&mut Player>, target: &QString, position: f64, duration: f64);
+        /// Playback stopped and the queue was cleared.
+        #[qsignal]
+        fn stopped(self: Pin<&mut Player>);
+
+        /// Plays files, paths or URLs as a new queue.
         #[qinvokable]
-        fn open(self: Pin<&mut Player>, target: &QString);
+        #[cxx_name = "openFiles"]
+        fn open_files(self: Pin<&mut Player>, targets: &QStringList);
+        /// Plays `entries` (JSON [{name, target, start?, live?}]) starting at `index`.
+        #[qinvokable]
+        #[cxx_name = "playQueue"]
+        fn play_queue(self: Pin<&mut Player>, entries: &QString, index: i32);
+        #[qinvokable]
+        fn jump(self: Pin<&mut Player>, index: i32);
+        #[qinvokable]
+        fn next(self: Pin<&mut Player>);
+        #[qinvokable]
+        fn previous(self: Pin<&mut Player>);
+        #[qinvokable]
+        fn stop(self: Pin<&mut Player>);
         #[qinvokable]
         #[cxx_name = "togglePause"]
         fn toggle_pause(self: Pin<&mut Player>);
         #[qinvokable]
         fn seek(self: Pin<&mut Player>, seconds: f64);
+        #[qinvokable]
+        #[cxx_name = "seekBy"]
+        fn seek_by(self: Pin<&mut Player>, seconds: f64);
+        /// Sets any mpv property from its string form.
+        #[qinvokable]
+        fn set(self: Pin<&mut Player>, name: &QString, value: &QString);
+        /// Reads any mpv property as a string ("" when unavailable).
+        #[qinvokable]
+        fn get(self: &Player, name: &QString) -> QString;
+        /// Runs an mpv command, e.g. ["cycle", "mute"]. Returns false on error.
+        #[qinvokable]
+        fn command(self: &Player, args: &QStringList) -> bool;
+        /// Adds and selects a subtitle file (path or file: URL).
+        #[qinvokable]
+        #[cxx_name = "addSubtitle"]
+        fn add_subtitle(self: &Player, file: &QString);
+        #[qinvokable]
+        #[cxx_name = "setAudioFx"]
+        fn set_audio_fx(self: Pin<&mut Player>, eq_preset: &QString, normalize: bool);
+        /// Saves the current frame to Pictures/Kinora; `stamp` is "yyyy-MM-dd HH.mm.ss".
+        /// Returns the file path, or "" on failure.
+        #[qinvokable]
+        fn screenshot(self: &Player, name: &QString, stamp: &QString) -> QString;
+        #[qinvokable]
+        #[cxx_name = "showInFolder"]
+        fn show_in_folder(self: &Player);
+        /// Asks for a scrub preview at `seconds`; `thumb` changes when it is ready.
+        #[qinvokable]
+        #[cxx_name = "requestThumb"]
+        fn request_thumb(self: &Player, seconds: f64);
         /// Called by the video item once mpv can draw. Loads anything opened before that.
         #[qinvokable]
         #[cxx_name = "videoReady"]
@@ -39,114 +126,553 @@ pub mod qobject {
     impl cxx_qt::Initialize for Player {}
 }
 
+/// Lets other threads (single instance listener) reach the player.
+pub static THREAD: OnceLock<CxxQtThread<qobject::Player>> = OnceLock::new();
+
+#[derive(Serialize, Deserialize, Clone)]
+struct Entry {
+    name: String,
+    target: String,
+    #[serde(default)]
+    start: f64,
+    #[serde(default)]
+    live: bool,
+}
+
 #[derive(Default)]
 pub struct PlayerRust {
     handle: u64,
+    active: bool,
     position: f64,
     duration: f64,
     paused: bool,
-    title: QString,
+    volume: f64,
+    muted: bool,
+    speed: f64,
+    chapter: i32,
+    tracks: QString,
+    chapters: QString,
+    media_info: QString,
+    tag_title: QString,
+    tag_artist: QString,
+    tag_album: QString,
+    failure: QString,
+    queue: QString,
+    queue_index: i32,
+    name: QString,
+    target: QString,
+    live: bool,
+    resume_offer: f64,
+    thumb: i32,
+    eq_preset: QString,
+    normalize: bool,
+
     mpv: Option<Mpv>,
+    thumbs: Option<Thumbnailer>,
     video_ready: bool,
-    pending: Option<String>,
+    pending: Option<(String, f64)>,
+    entries: Vec<Entry>,
+    /// True once mpv has started playing (after the resume seek). Earlier time-pos values are not real progress.
+    file_ready: bool,
+    last_saved: f64,
+    last_error: String,
 }
 
-enum Update {
-    Position(f64),
-    Duration(f64),
-    Paused(bool),
-    Title(String),
+enum Ev {
+    Prop(String, Val),
+    FileLoaded,
+    VideoReconfig,
+    PlaybackRestart,
+    Failed(i32),
+    Error(String),
+}
+
+enum Val {
+    Double(f64),
+    Flag(bool),
+    Int(i64),
+    Str(String),
+    None,
+}
+
+const EQ: [(&str, &str); 4] = [
+    ("bass", "equalizer=f=60:t=q:w=1:g=6,equalizer=f=170:t=q:w=1:g=4"),
+    ("treble", "equalizer=f=4000:t=q:w=1:g=4,equalizer=f=10000:t=q:w=1:g=6"),
+    ("vocal", "equalizer=f=100:t=q:w=1:g=-3,equalizer=f=1000:t=q:w=1:g=4,equalizer=f=3000:t=q:w=1:g=3"),
+    ("loudness", "equalizer=f=60:t=q:w=1:g=5,equalizer=f=170:t=q:w=1:g=3,equalizer=f=4000:t=q:w=1:g=3,equalizer=f=10000:t=q:w=1:g=5"),
+];
+
+pub fn format_time(t: f64) -> String {
+    if !t.is_finite() || t < 0.0 {
+        return "0:00".into();
+    }
+    let s = t as i64;
+    let (h, m, sec) = (s / 3600, s % 3600 / 60, s % 60);
+    if h > 0 { format!("{h}:{m:02}:{sec:02}") } else { format!("{m}:{sec:02}") }
+}
+
+/// What mpv opens: links as they are, `file:` URLs and relative paths as absolute paths.
+pub fn normalize_target(t: &str) -> String {
+    if t.starts_with("file:") {
+        return QUrl::from(t).to_local_file().map_or(t.to_owned(), |p| p.to_string());
+    }
+    if t.contains("://") || t.starts_with("magnet:") {
+        return t.to_owned();
+    }
+    std::path::absolute(t).map_or(t.to_owned(), |p| p.to_string_lossy().into_owned())
+}
+
+fn entry_for(target: String) -> Entry {
+    let name = match target.split_once("://") {
+        Some((_, rest)) => rest.split('/').next().unwrap_or(&target).to_owned(),
+        None => std::path::Path::new(&target)
+            .file_stem()
+            .map_or(target.clone(), |s| s.to_string_lossy().into_owned()),
+    };
+    Entry { name, target, start: 0.0, live: false }
 }
 
 impl cxx_qt::Initialize for qobject::Player {
     fn initialize(mut self: Pin<&mut Self>) {
+        let s = settings();
         let mut mpv = Mpv::with_initializer(|init| {
-            init.set_option("vo", "libmpv")?;
-            init.set_option("hwdec", "auto-safe")?;
-            init.set_option("keep-open", "yes")?;
-            init.set_option("osc", "no")?;
-            init.set_option("input-default-bindings", "yes")?;
-            init.set_option("input-builtin-bindings", "no")?;
-            init.set_option("input-vo-keyboard", "no")?;
-            if std::env::args().any(|a| a == "--mute") {
-                init.set_option("mute", "yes")?;
+            for (k, v) in [
+                ("vo", "libmpv"), ("keep-open", "yes"), ("input-default-bindings", "yes"),
+                ("input-builtin-bindings", "no"), ("input-vo-keyboard", "no"), ("osc", "no"),
+                ("sub-auto", "fuzzy"), ("volume-max", "200"), ("hr-seek", "default"), ("cache", "yes"),
+                ("demuxer-max-bytes", "200MiB"), ("demuxer-max-back-bytes", "100MiB"),
+                ("demuxer-readahead-secs", "30"), ("target-colorspace-hint", "yes"),
+            ] {
+                init.set_option(k, v)?;
+            }
+            if !s.scripts.is_empty() {
+                init.set_option("scripts", s.scripts.join(if cfg!(windows) { ";" } else { ":" }).as_str())?;
             }
             Ok(())
         })
         .expect("could not start mpv");
-        mpv.observe_property("time-pos", Format::Double, 0).ok();
-        mpv.observe_property("duration", Format::Double, 0).ok();
-        mpv.observe_property("pause", Format::Flag, 0).ok();
-        mpv.observe_property("media-title", Format::String, 0).ok();
+        // SAFETY: valid handle, static C string.
+        unsafe { libmpv2_sys::mpv_request_log_messages(mpv.ctx.as_ptr(), c"warn".as_ptr()) };
+        for (name, fmt) in [
+            ("time-pos", Format::Double), ("duration", Format::Double), ("pause", Format::Flag),
+            ("mute", Format::Flag), ("volume", Format::Double), ("speed", Format::Double),
+            ("track-list", Format::String), ("chapter-list", Format::String),
+            ("eof-reached", Format::Flag), ("chapter", Format::Int64),
+        ] {
+            mpv.observe_property(name, fmt, 0).ok();
+        }
         let thread = self.qt_thread();
         mpv.set_wakeup_callback(move || {
             let _ = thread.queue(|p: Pin<&mut qobject::Player>| p.drain_events());
         });
         let handle = mpv.ctx.as_ptr() as u64;
-        self.as_mut().rust_mut().mpv = Some(mpv);
+        let thread = self.qt_thread();
+        let thumbs = Thumbnailer::new(move |has| {
+            let _ = thread.queue(move |mut p: Pin<&mut qobject::Player>| {
+                let n = if has { (*p.thumb()).max(0) + 1 } else { 0 };
+                p.as_mut().set_thumb(n);
+            });
+        });
+        {
+            let mut r = self.as_mut().rust_mut();
+            r.mpv = Some(mpv);
+            r.thumbs = Some(thumbs);
+            r.eq_preset = QString::from(s.eq_preset);
+            r.normalize = s.normalize_audio;
+            r.paused = true;
+            r.speed = 1.0;
+            r.chapter = -1;
+            r.queue = QString::from("[]");
+            r.tracks = QString::from("[]");
+            r.chapters = QString::from("[]");
+        }
+        self.apply_prefs();
+        let volume = if s.remember_volume { s.last_volume } else { s.default_volume };
+        self.set_str("volume", &volume.to_string());
+        if std::env::args().any(|a| a == "--mute") {
+            self.set_str("mute", "yes"); // for testing: video plays silently
+        }
+        let _ = THREAD.set(self.qt_thread());
         self.set_handle(handle);
     }
 }
 
 impl qobject::Player {
-    fn drain_events(mut self: Pin<&mut Self>) {
-        let mut updates = Vec::new();
-        if let Some(mpv) = self.rust().mpv.as_ref() {
-            while let Some(ev) = mpv.wait_event(0.0) {
-                if let Ok(Event::PropertyChange { name, change, .. }) = ev {
-                    use libmpv2::events::PropertyData::*;
-                    match (name, change) {
-                        ("time-pos", Double(v)) => updates.push(Update::Position(v)),
-                        ("duration", Double(v)) => updates.push(Update::Duration(v)),
-                        ("pause", Flag(v)) => updates.push(Update::Paused(v)),
-                        ("media-title", Str(v)) => updates.push(Update::Title(v.to_owned())),
-                        _ => {}
-                    }
-                }
-            }
-        }
-        for u in updates {
-            match u {
-                Update::Position(v) => self.as_mut().set_position(v),
-                Update::Duration(v) => self.as_mut().set_duration(v),
-                Update::Paused(v) => self.as_mut().set_paused(v),
-                Update::Title(v) => self.as_mut().set_title(QString::from(&v)),
-            }
-        }
-    }
-
     fn mpv(&self) -> Option<&Mpv> {
         self.rust().mpv.as_ref()
     }
 
-    pub fn open(mut self: Pin<&mut Self>, target: &QString) {
-        let target = target.to_string();
+    fn set_str(&self, name: &str, value: &str) {
+        if let Some(m) = self.mpv() {
+            let _ = m.set_property(name, value);
+        }
+    }
+
+    fn string(&self, name: &str) -> String {
+        self.mpv().and_then(|m| m.get_property::<String>(name).ok()).unwrap_or_default()
+    }
+
+    fn cmd(&self, args: &[&str]) -> bool {
+        match (self.mpv(), args.split_first()) {
+            (Some(m), Some((name, rest))) => m.command(name, rest).is_ok(),
+            _ => false,
+        }
+    }
+
+    /// Pushes the settings into mpv (MPVPlayer.applyPrefs).
+    fn apply_prefs(&self) {
+        let s = settings();
+        let yn = |b: bool| if b { "yes" } else { "no" };
+        self.set_str("hwdec", s.hwdec);
+        self.set_str("deinterlace", yn(s.deinterlace));
+        self.set_str("tone-mapping", s.tone_mapping);
+        let scaler = match s.scale_quality {
+            "fast" => "bilinear",
+            "high" => "ewa_lanczossharp",
+            _ => "spline36",
+        };
+        self.set_str("scale", scaler);
+        self.set_str("cscale", scaler);
+        self.set_str("interpolation", yn(s.interpolation));
+        self.set_str("video-sync", if s.interpolation { "display-resample" } else { "audio" });
+        self.set_str("audio-channels", s.audio_channels);
+        self.apply_af();
+        self.set_str("alang", s.alang);
+        self.set_str("slang", s.slang);
+        self.set_str("sub-auto", s.sub_auto);
+        self.set_str("sub-font", if s.sub_font.is_empty() { "sans-serif" } else { s.sub_font });
+        self.set_str("sub-font-size", &(s.sub_size as i64).to_string());
+        self.set_str("sub-color", s.sub_color);
+        self.set_str("sub-border-color", s.sub_border_color);
+        self.set_str("sub-border-size", &s.sub_border_size.to_string());
+        self.set_str("sub-back-color", if s.sub_background { "#99000000" } else { "#00000000" });
+        self.set_str("sub-bold", yn(s.sub_bold));
+        self.set_str("sub-ass-override", if s.sub_override_ass { "force" } else { "no" });
+        self.set_str("demuxer-max-bytes", &format!("{}MiB", s.cache_mb.max(50)));
+        for line in s.extra_mpv.lines().map(str::trim) {
+            if let Some((k, v)) = line.split_once('=').filter(|_| !line.starts_with('#')) {
+                self.set_str(k.trim(), v.trim());
+            }
+        }
+    }
+
+    fn apply_af(&self) {
+        let mut chain = Vec::new();
+        if self.rust().normalize {
+            chain.push("dynaudnorm".to_owned());
+        }
+        let eq = self.rust().eq_preset.to_string();
+        if let Some((_, f)) = EQ.iter().find(|(k, _)| *k == eq) {
+            chain.push(format!("lavfi=[{f}]"));
+        }
+        self.set_str("af", &chain.join(","));
+    }
+
+    fn drain_events(mut self: Pin<&mut Self>) {
+        let mut evs = Vec::new();
+        if let Some(mpv) = self.mpv() {
+            while let Some(ev) = mpv.wait_event(0.0) {
+                evs.push(match ev {
+                    Ok(Event::PropertyChange { name, change, .. }) => Ev::Prop(
+                        name.to_owned(),
+                        match change {
+                            PropertyData::Double(v) => Val::Double(v),
+                            PropertyData::Flag(v) => Val::Flag(v),
+                            PropertyData::Int64(v) => Val::Int(v),
+                            PropertyData::Str(v) | PropertyData::OsdStr(v) => Val::Str(v.to_owned()),
+                            PropertyData::None => Val::None,
+                        },
+                    ),
+                    Ok(Event::LogMessage { prefix, level, text, .. }) => {
+                        eprintln!("mpv: {prefix}: {}", text.trim_end());
+                        if level != "error" && level != "fatal" {
+                            continue;
+                        }
+                        Ev::Error(text.trim().to_owned())
+                    }
+                    Ok(Event::FileLoaded) => Ev::FileLoaded,
+                    Ok(Event::VideoReconfig) => Ev::VideoReconfig,
+                    Ok(Event::PlaybackRestart) => Ev::PlaybackRestart,
+                    // libmpv2 reports an end-file error as Err.
+                    Err(libmpv2::Error::Raw(code)) => Ev::Failed(code),
+                    _ => continue,
+                });
+            }
+        }
+        for ev in evs {
+            match ev {
+                Ev::Prop(name, v) => self.as_mut().property(&name, v),
+                Ev::Error(text) => self.as_mut().rust_mut().last_error = text,
+                Ev::PlaybackRestart => self.as_mut().rust_mut().file_ready = true,
+                Ev::FileLoaded => {
+                    self.set_str("pause", "no");
+                    self.set_str("speed", &settings().default_speed.to_string());
+                    self.as_mut().refresh_tags();
+                    self.as_mut().refresh_info();
+                }
+                Ev::VideoReconfig => self.as_mut().refresh_info(),
+                Ev::Failed(code) => {
+                    let mut why = self.rust().last_error.clone();
+                    if why.is_empty() {
+                        // SAFETY: mpv returns a static string for any code.
+                        why = unsafe { std::ffi::CStr::from_ptr(libmpv2_sys::mpv_error_string(code)) }
+                            .to_string_lossy()
+                            .into_owned();
+                    }
+                    let name = self.name().to_string();
+                    self.as_mut().set_failure(QString::from(&format!("Could not play “{name}”: {why}.")));
+                    self.as_mut().stop();
+                }
+            }
+        }
+    }
+
+    fn property(mut self: Pin<&mut Self>, name: &str, v: Val) {
+        match (name, v) {
+            ("time-pos", Val::Double(t)) => {
+                // Publishing every frame re-renders the whole UI. 4 Hz is plenty.
+                if (t - self.position()).abs() >= 0.25 {
+                    self.as_mut().set_position(t);
+                }
+                if self.rust().file_ready && (t - self.rust().last_saved).abs() > 5.0 {
+                    self.as_mut().rust_mut().last_saved = t;
+                    let (target, d) = (self.target().clone(), *self.duration());
+                    self.as_mut().progress(&target, t, d);
+                }
+            }
+            ("duration", Val::Double(d)) => self.set_duration(d),
+            ("duration", Val::None) => self.set_duration(0.0),
+            ("pause", Val::Flag(b)) => self.set_paused(b),
+            ("mute", Val::Flag(b)) => self.set_muted(b),
+            ("volume", Val::Double(v)) => self.set_volume(v),
+            ("speed", Val::Double(v)) => self.set_speed(v),
+            ("chapter", Val::Int(c)) => self.set_chapter(c as i32),
+            ("chapter", Val::None) => self.set_chapter(-1),
+            ("track-list", Val::Str(s)) => self.set_tracks(QString::from(&s)),
+            ("chapter-list", Val::Str(s)) => self.set_chapters(QString::from(&s)),
+            ("eof-reached", Val::Flag(true)) if self.rust().file_ready => {
+                // Save "finished" before auto-advance changes the current entry.
+                let (target, d) = (self.target().clone(), *self.duration());
+                self.as_mut().progress(&target, d, d);
+                self.advance();
+            }
+            _ => {}
+        }
+    }
+
+    fn refresh_tags(mut self: Pin<&mut Self>) {
+        let mut title = self.string("metadata/by-key/title");
+        if title.is_empty() {
+            title = self.string("media-title");
+        }
+        let (artist, album) = (self.string("metadata/by-key/artist"), self.string("metadata/by-key/album"));
+        self.as_mut().set_tag_title(QString::from(&title));
+        self.as_mut().set_tag_artist(QString::from(&artist));
+        self.set_tag_album(QString::from(&album));
+    }
+
+    fn refresh_info(self: Pin<&mut Self>) {
+        let mut parts = Vec::new();
+        if let Ok(h) = self.string("video-params/h").parse::<i64>() {
+            parts.push(if h >= 2000 { "4K".to_owned() } else { format!("{h}p") });
+        }
+        if let Some(c) = self.string("video-codec").split(' ').next().filter(|c| !c.is_empty()) {
+            parts.push(c.to_uppercase());
+        }
+        if self.string("video-params/colormatrix") == "bt.2020-ncl" || self.string("video-params/gamma") == "pq" {
+            parts.push("HDR".to_owned());
+        }
+        let ch = self.string("audio-params/hr-channels");
+        if !ch.is_empty() {
+            parts.push(ch);
+        }
+        self.set_media_info(QString::from(&parts.join(" · ")));
+    }
+
+    fn load(mut self: Pin<&mut Self>, target: String, start: f64) {
         if !self.rust().video_ready {
-            self.as_mut().rust_mut().pending = Some(target);
+            self.as_mut().rust_mut().pending = Some((target, start));
             return;
         }
-        if let Some(mpv) = self.mpv() {
-            let _ = mpv.set_property("pause", false);
-            let _ = mpv.command("loadfile", &[&target, "replace"]);
+        self.set_str("pause", "no"); // keep-open leaves mpv paused at the end of the previous file
+        {
+            let mut r = self.as_mut().rust_mut();
+            r.file_ready = false;
+            r.last_saved = start;
+            r.last_error.clear();
         }
+        self.as_mut().set_failure(QString::default());
+        self.as_mut().set_duration(0.0);
+        self.as_mut().set_position(start);
+        let start = if start > 5.0 { format!("start={start}") } else { "start=0".into() };
+        self.cmd(&["loadfile", &target, "replace", "-1", &start]);
+    }
+
+    /// Plays entry `index` of `entries` (AppModel.playStream).
+    fn play_entries(mut self: Pin<&mut Self>, entries: Vec<Entry>, index: usize, start: f64) {
+        let Some(e) = entries.get(index).cloned() else { return };
+        self.as_mut().set_queue(QString::from(&serde_json::to_string(&entries).unwrap_or_default()));
+        self.as_mut().rust_mut().entries = entries;
+        self.as_mut().set_queue_index(index as i32);
+        self.as_mut().set_name(QString::from(&e.name));
+        self.as_mut().set_target(QString::from(&e.target));
+        self.as_mut().set_live(e.live);
+        self.as_mut().set_resume_offer(if start > 5.0 { start } else { 0.0 });
+        self.as_mut().set_active(true);
+        if let Some(t) = &self.rust().thumbs {
+            t.use_target((!e.live).then(|| e.target.clone()));
+        }
+        self.load(e.target, start);
+    }
+
+    /// Opens targets as a new queue; used for the command line, drops, dialogs and the second instance.
+    pub fn open_targets(self: Pin<&mut Self>, targets: Vec<String>) {
+        let entries: Vec<Entry> = targets.into_iter().filter(|t| !t.is_empty()).map(entry_for).collect();
+        self.play_entries(entries, 0, 0.0);
+    }
+
+    pub fn open_files(self: Pin<&mut Self>, targets: &QStringList) {
+        let list: QList<QString> = targets.into();
+        self.open_targets(list.iter().map(|t| normalize_target(&t.to_string())).collect());
+    }
+
+    pub fn play_queue(self: Pin<&mut Self>, entries: &QString, index: i32) {
+        let Ok(entries) = serde_json::from_str::<Vec<Entry>>(&entries.to_string()) else { return };
+        let i = index.max(0) as usize;
+        let start = entries.get(i).map_or(0.0, |e| e.start);
+        self.play_entries(entries, i, start);
+    }
+
+    pub fn jump(self: Pin<&mut Self>, index: i32) {
+        let entries = self.rust().entries.clone();
+        if index >= 0 && (index as usize) < entries.len() {
+            self.play_entries(entries, index as usize, 0.0);
+        }
+    }
+
+    pub fn next(self: Pin<&mut Self>) {
+        let i = *self.queue_index();
+        self.jump(i + 1);
+    }
+
+    pub fn previous(self: Pin<&mut Self>) {
+        let i = *self.queue_index();
+        self.jump(i - 1);
+    }
+
+    /// When a file ends: next queue entry if wanted, else stop.
+    fn advance(self: Pin<&mut Self>) {
+        let more = (*self.queue_index() as usize) + 1 < self.rust().entries.len();
+        if settings().autoplay_next && more && !*self.live() {
+            self.next();
+        } else {
+            self.stop();
+        }
+    }
+
+    pub fn stop(mut self: Pin<&mut Self>) {
+        if self.rust().file_ready && *self.duration() > 0.0 {
+            let (target, p, d) = (self.target().clone(), *self.position(), *self.duration());
+            self.as_mut().progress(&target, p, d);
+        }
+        self.cmd(&["stop"]);
+        if let Some(t) = &self.rust().thumbs {
+            t.use_target(None);
+        }
+        {
+            let mut r = self.as_mut().rust_mut();
+            r.entries.clear();
+            r.pending = None;
+            r.file_ready = false;
+        }
+        self.as_mut().set_queue(QString::from("[]"));
+        self.as_mut().set_queue_index(0);
+        self.as_mut().set_resume_offer(0.0);
+        self.as_mut().set_name(QString::default());
+        self.as_mut().set_target(QString::default());
+        self.as_mut().set_live(false);
+        self.as_mut().set_active(false);
+        self.stopped();
     }
 
     pub fn video_ready(mut self: Pin<&mut Self>) {
         self.as_mut().rust_mut().video_ready = true;
-        if let Some(t) = self.as_mut().rust_mut().pending.take() {
-            self.open(&QString::from(&t));
+        if let Some((t, s)) = self.as_mut().rust_mut().pending.take() {
+            self.load(t, s);
         }
     }
 
     pub fn toggle_pause(self: Pin<&mut Self>) {
-        if let Some(mpv) = self.mpv() {
-            let _ = mpv.command("cycle", &["pause"]);
-        }
+        self.cmd(&["cycle", "pause"]);
     }
 
     pub fn seek(self: Pin<&mut Self>, seconds: f64) {
-        if let Some(mpv) = self.mpv() {
-            let _ = mpv.command("seek", &[&seconds.to_string(), "absolute"]);
+        self.cmd(&["seek", &seconds.to_string(), "absolute"]);
+    }
+
+    pub fn seek_by(self: Pin<&mut Self>, seconds: f64) {
+        // keyframe seeks overshoot short skips by seconds
+        self.cmd(&["seek", &seconds.to_string(), "relative+exact"]);
+    }
+
+    pub fn set(self: Pin<&mut Self>, name: &QString, value: &QString) {
+        self.set_str(&name.to_string(), &value.to_string());
+    }
+
+    pub fn get(&self, name: &QString) -> QString {
+        QString::from(&self.string(&name.to_string()))
+    }
+
+    pub fn command(&self, args: &QStringList) -> bool {
+        let list: QList<QString> = args.into();
+        let args: Vec<String> = list.iter().map(|s| s.to_string()).collect();
+        self.cmd(&args.iter().map(String::as_str).collect::<Vec<_>>())
+    }
+
+    pub fn add_subtitle(&self, file: &QString) {
+        self.cmd(&["sub-add", &normalize_target(&file.to_string()), "select"]);
+    }
+
+    pub fn set_audio_fx(mut self: Pin<&mut Self>, eq_preset: &QString, normalize: bool) {
+        self.as_mut().set_eq_preset(eq_preset.clone());
+        self.as_mut().set_normalize(normalize);
+        self.apply_af();
+    }
+
+    pub fn screenshot(&self, name: &QString, stamp: &QString) -> QString {
+        let dir = dirs::picture_dir()
+            .or_else(|| dirs::home_dir().map(|h| h.join("Pictures")))
+            .unwrap_or_default()
+            .join("Kinora");
+        let _ = std::fs::create_dir_all(&dir);
+        let safe = name.to_string().replace(['/', ':', '\\'], "-");
+        let time = format_time(*self.position()).replace(':', ".");
+        let file = dir.join(format!("{safe} {time} {stamp}.{}", settings().screenshot_format));
+        let path = file.to_string_lossy().into_owned();
+        if self.cmd(&["screenshot-to-file", &path, "video"]) { QString::from(&path) } else { QString::default() }
+    }
+
+    pub fn show_in_folder(&self) {
+        let t = self.target().to_string();
+        if std::path::Path::new(&t).exists() {
+            let _ = opener::reveal(&t);
         }
+    }
+
+    pub fn request_thumb(&self, seconds: f64) {
+        if let Some(t) = &self.rust().thumbs {
+            t.request(seconds);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn names_and_times() {
+        assert_eq!(super::format_time(3725.0), "1:02:05");
+        assert_eq!(super::format_time(65.4), "1:05");
+        assert_eq!(super::entry_for("/m/The Film.mkv".into()).name, "The Film");
+        assert_eq!(super::entry_for("https://example.com/live/x.m3u8".into()).name, "example.com");
     }
 }

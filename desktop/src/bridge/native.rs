@@ -3,7 +3,16 @@
 pub mod ffi {
     unsafe extern "C++" {
         include!("kinora/cpp/mpvitem.h");
+        include!("kinora/cpp/thumbs.h");
+        include!("cxx-qt-lib/qqmlapplicationengine.h");
+        type QQmlApplicationEngine = cxx_qt_lib::QQmlApplicationEngine;
+
         fn kinora_init_graphics();
         fn kinora_fix_locale();
+        /// Serves the newest scrub preview as `image://thumbs/<anything>`.
+        fn kinora_register_thumbs(engine: Pin<&mut QQmlApplicationEngine>);
+        /// Stores a BGR0 frame as the current preview. Callable from any thread.
+        fn kinora_set_thumb(w: i32, h: i32, stride: i32, data: &[u8]);
+        fn kinora_clear_thumb();
     }
 }
