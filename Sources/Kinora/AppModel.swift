@@ -31,6 +31,8 @@ final class AppModel: ObservableObject {
     /// Lets other code (open URL, M3U files) switch the library sidebar.
     @Published var requestedSection: LibrarySection?
     @Published var showOpenURL = false
+    /// The "?" keyboard shortcuts overview, over the library or the player.
+    @Published var showShortcuts = false
     @Published var errorMessage: String?
     /// Saved position we resumed from; the player offers "Start Over" for a few seconds.
     @Published var resumeOffer: Double?

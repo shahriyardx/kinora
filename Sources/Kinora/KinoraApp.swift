@@ -75,6 +75,7 @@ struct KinoraApp: App {
 
 struct RootView: View {
     @EnvironmentObject var app: AppModel
+    @State private var keyMonitor: Any?
 
     var body: some View {
         ZStack {
@@ -83,7 +84,26 @@ struct RootView: View {
                 // Removal is instant (no animation is applied when stop() clears it), otherwise the controls and last frame linger over the library.
                 PlayerView().transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 1.04)), removal: .identity))
             }
+            if app.showShortcuts { ShortcutsOverlay().transition(.opacity) }
         }
+        .animation(.easeOut(duration: 0.15), value: app.showShortcuts)
                 .dropDestination(for: URL.self) { urls, _ in app.open(urls); return true }
+        .onAppear(perform: installShortcutsKey)
+    }
+
+    /// "?" opens the shortcuts overview in the library and the player. While it shows it takes every key,
+    /// so Esc closes only the overview and does not also leave the player (PlayerView's own monitor stands aside).
+    private func installShortcutsKey() {
+        guard keyMonitor == nil else { return }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
+            guard !e.modifierFlags.contains(.command), NSApp.keyWindow?.firstResponder is NSText == false,
+                  e.window?.identifier?.rawValue.contains("Settings") != true else { return e }
+            if app.showShortcuts {
+                if e.keyCode == 53 || e.characters == "?" { app.showShortcuts = false }
+                return nil
+            }
+            if e.characters == "?", !app.mini { app.showShortcuts = true; return nil }
+            return e
+        }
     }
 }

@@ -413,13 +413,13 @@ struct PlayerView: View {
     private func installKeys() {
         window?.isMovableByWindowBackground = true   // drag the window by the video
         rightMonitor = NSEvent.addLocalMonitorForEvents(matching: .rightMouseDown) { e in
-            guard e.window === window, let view = e.window?.contentView else { return e }
+            guard e.window === window, !app.showShortcuts, let view = e.window?.contentView else { return e }
             NSMenu.popUpContextMenu(makeContextMenu(), with: e, for: view)
             return nil
         }
         // Scroll: up/down changes volume, left/right seeks (like most players).
         scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { e in
-            guard e.window === window, !(e.window?.firstResponder is NSText) else { return e }
+            guard e.window === window, !app.showShortcuts, !(e.window?.firstResponder is NSText) else { return e }
             if abs(e.scrollingDeltaY) >= abs(e.scrollingDeltaX) {
                 let step = e.hasPreciseScrollingDeltas ? 0.4 : 3.0
                 let v = min(200, max(0, p.volume + e.scrollingDeltaY * step))
@@ -432,6 +432,8 @@ struct PlayerView: View {
         }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
             guard !e.modifierFlags.contains(.command), NSApp.keyWindow?.firstResponder is NSText == false else { return e }
+            // The shortcuts overview (RootView) owns "?" and, while it shows, every key: Esc must not also leave the player.
+            guard !app.showShortcuts, e.characters != "?" else { return e }
             poke()
             if e.keyCode == 36 || e.keyCode == 76, let skip { doSkip(skip); return nil }   // Return / Enter, like the pill's tooltip on Windows and Linux
             guard let name = Keymap.name(for: e), let action = Keymap.action(for: name) else {

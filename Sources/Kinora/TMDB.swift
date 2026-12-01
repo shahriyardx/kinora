@@ -98,6 +98,32 @@ struct TMDBClient {
     }
 
     func season(_ id: Int, _ n: Int) async throws -> TMDBSeason { try await get("tv/\(id)/season/\(n)") }
+
+    /// Settings' "Check and save": whether TMDB accepts the key.
+    func check() async throws {
+        struct Auth: Decodable {}
+        let _: Auth = try await get("authentication")
+    }
+}
+
+extension URLError {
+    /// No network, or the server could not be reached: not the key's fault.
+    var offline: Bool {
+        [.notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed].contains(code)
+    }
+}
+
+/// The status line under a key's fields in Settings after "Check and save".
+struct KeyCheck: Equatable {
+    var ok: Bool
+    var text: String
+
+    /// Runs `work` (which returns the success text) and turns an error into the red line. `service` names the server when offline.
+    static func run(_ service: String, _ work: () async throws -> String) async -> KeyCheck {
+        do { return KeyCheck(ok: true, text: try await work()) }
+        catch let e as URLError where e.offline { return KeyCheck(ok: false, text: "Saved, but \(service) could not be reached to check it.") }
+        catch { return KeyCheck(ok: false, text: error.localizedDescription) }
+    }
 }
 
 /// Posters and stills are saved to disk once, so the library works offline afterwards.

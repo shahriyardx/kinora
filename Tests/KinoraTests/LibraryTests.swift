@@ -79,6 +79,25 @@ import SwiftUI
     }
 }
 
+@Suite struct KeyCheckTests {
+    @Test func statusLines() async {
+        let works = await KeyCheck.run("TMDB") { "The key works." }
+        #expect(works == KeyCheck(ok: true, text: "The key works."))
+        let offline = await KeyCheck.run("TMDB") { throw URLError(.notConnectedToInternet) }
+        #expect(offline == KeyCheck(ok: false, text: "Saved, but TMDB could not be reached to check it."))
+        let slow = await KeyCheck.run("OpenSubtitles") { throw URLError(.timedOut) }
+        #expect(slow == KeyCheck(ok: false, text: "Saved, but OpenSubtitles could not be reached to check it."))
+        let rejected = await KeyCheck.run("TMDB") { throw TMDBError(message: "TMDB rejected the API key. Check it in Settings.") }
+        #expect(rejected == KeyCheck(ok: false, text: "TMDB rejected the API key. Check it in Settings."))
+    }
+
+    @Test func openSubtitlesLogin() {
+        #expect(OpenSubtitles.signedIn(Data(#"{"user":{"allowed_downloads":20,"level":"Sub leecher"},"token":"x"}"#.utf8))
+                == "Signed in. You can download 20 subtitles a day.")
+        #expect(OpenSubtitles.signedIn(Data(#"{"token":"x"}"#.utf8)) == "Signed in.")
+    }
+}
+
 @MainActor @Suite struct WishlistTests {
     @Test func addRemoveAndPersist() async throws {
         let f = FileManager.default.temporaryDirectory.appendingPathComponent("wish-\(UUID().uuidString).json")
@@ -107,6 +126,19 @@ import SwiftUI
         #expect(Keymap.keyName(for: .playPause) == nil)
         Keymap.reset()
         #expect(Keymap.keyName(for: .playPause) == "space")
+    }
+
+    @Test func overviewShowsCurrentKeys() {
+        Keymap.reset()
+        defer { Keymap.reset() }
+        #expect(ShortcutList.player().count == PlayerAction.allCases.count)
+        #expect(ShortcutList.player().first == ShortcutRow(key: "Space", title: "Play / pause"))
+        Keymap.set("k", for: .playPause)
+        Keymap.set(nil, for: .mute)
+        let rows = ShortcutList.player()
+        #expect(rows.first == ShortcutRow(key: "K", title: "Play / pause"))
+        #expect(rows.contains(ShortcutRow(key: "None", title: "Mute")))
+        #expect(rows.contains(ShortcutRow(key: "←", title: "Skip back")))
     }
 }
 
