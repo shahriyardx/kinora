@@ -199,6 +199,8 @@ private struct SubtitlesTab: View {
 
 private struct LibraryTab: View {
     @EnvironmentObject var library: Library
+    @EnvironmentObject var app: AppModel
+    @AppStorage("syncRemoveMissing") private var removeMissing = true
     @AppStorage("tmdbKey") private var key = ""
     @AppStorage("tmdbLanguage") private var language = "en-US"
     @State private var confirm: String?
@@ -213,6 +215,32 @@ private struct LibraryTab: View {
                 Link("Get a free key at themoviedb.org", destination: URL(string: "https://www.themoviedb.org/settings/api")!)
                 Picker("Metadata language", selection: $language) { ForEach(languages, id: \.1) { Text($0.0).tag($0.1) } }
                 Text("Posters and details download once and are kept on this Mac, so your library works offline.").font(.callout).foregroundStyle(.secondary)
+            }
+            Section {
+                if app.watchedFolders.isEmpty { Text("No folders watched.").foregroundStyle(.secondary) }
+                ForEach(app.watchedFolders, id: \.self) { f in
+                    LabeledContent {
+                        Button("Remove", role: .destructive) { app.unwatch(f) }
+                    } label: {
+                        VStack(alignment: .leading) {
+                            Text((f as NSString).lastPathComponent)
+                            Text(f).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                        }
+                    }
+                }
+                HStack {
+                    Button("Add Folder…") {
+                        let panel = NSOpenPanel()
+                        panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.allowsMultipleSelection = true
+                        if panel.runModal() == .OK { panel.urls.forEach { app.watch($0.path) } }
+                    }
+                    Button("Scan Now") { app.syncFolders() }.disabled(app.watchedFolders.isEmpty)
+                    Spacer()
+                    if let d = app.lastSync { Text("\(app.lastSyncSummary) · \(d.formatted(date: .omitted, time: .shortened))").font(.caption).foregroundStyle(.secondary) }
+                }
+                Toggle("Remove titles whose files were deleted", isOn: $removeMissing)
+            } header: { Text("Watched folders") } footer: {
+                Text("New movies and episodes added to these folders appear in your library automatically. A folder that is offline (like an unplugged drive) is never cleaned.").font(.caption)
             }
             Section("Maintenance") {
                 Button("Refresh All Metadata and Artwork") { library.refreshAll(); confirm = "Refreshing in the background…" }

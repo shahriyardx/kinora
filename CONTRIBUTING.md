@@ -46,6 +46,7 @@ build/Lumen.app/Contents/MacOS/Lumen --mute movie.mkv
 | `Sources/Lumen/Torrents.swift`, `helpers/torrent/` | Torrent manager and the Go helper that serves files over local HTTP |
 | `Sources/Lumen/Wishlist.swift`, `DiscoverView.swift` | TMDB browse and the wishlist |
 | `Sources/Lumen/Thumbnailer.swift` | Timeline preview pictures from a second headless mpv |
+| `Sources/Lumen/FolderWatcher.swift` | FSEvents wrapper for watched folders (sync logic is `Library.sync`) |
 | `Sources/Lumen/Plugins.swift`, `Keymap.swift` | mpv script plugins, rebindable keys |
 | `Sources/Lumen/MediaSession.swift`, `Updater.swift` | Media keys and Now Playing, update check |
 | `Sources/Lumen/SettingsView.swift`, `Prefs.swift` | Settings UI and defaults |

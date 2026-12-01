@@ -57,7 +57,7 @@ struct LumenApp: App {
                 Button("Open URL…") { app.showOpenURL = true }.keyboardShortcut("u")
             }
         }
-        Settings { SettingsView().environmentObject(app.library).preferredColorScheme(scheme) }
+        Settings { SettingsView().environmentObject(app).environmentObject(app.library).preferredColorScheme(scheme) }
     }
 }
 

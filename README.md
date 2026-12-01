@@ -32,6 +32,7 @@ Lumen is a video player built for macOS with a modern Liquid Glass interface. It
 - Movies and series are sorted and grouped by season
 - Works offline. Everything is saved on your Mac after the first lookup
 - Wrong match? "Fix Match" lets you pick the right title
+- **Watched folders**: point Lumen at a folder (or an external drive) and new movies and episodes appear on their own. Set it up in Settings → Library, or choose "Watch Folder" when you add a folder
 
 **Discover and wishlist**
 - Browse trending movies and series, or search TMDB

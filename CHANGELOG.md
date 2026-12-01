@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Watched folders: new videos in a watched folder are added automatically (FSEvents plus a periodic rescan). Deleted files can be removed from the library; offline folders are never cleaned
+
 ## 0.1.0 - 2026-12-01
 - Open URL (`⌘U`), YouTube and other sites via yt-dlp, M3U playlists with groups and logos
 - Magnet links and .torrent files that play while downloading (bundled Go helper)

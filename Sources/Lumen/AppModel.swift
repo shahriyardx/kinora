@@ -20,6 +20,10 @@ final class AppModel: ObservableObject {
     let wishlist = Wishlist()
     let thumbs = Thumbnailer()
     let torrents = TorrentManager()
+    private let watcher = FolderWatcher()
+    @Published private(set) var watchedFolders: [String] = UserDefaults.standard.stringArray(forKey: "watchedFolders") ?? []
+    @Published var lastSync: Date?
+    @Published var lastSyncSummary = ""
     /// `titleID` is nil for streams and other things that are not in the library.
     @Published var nowPlaying: (titleID: UUID?, path: String)?
     @Published var queue: [QueueEntry] = []
@@ -50,6 +54,14 @@ final class AppModel: ObservableObject {
             self.errorMessage = "Could not play “\(name)”: \(why)."
             self.stop()
         }.store(in: &bag)
+        watcher.onChange = { [weak self] in
+            self?.syncFolders()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 30) { self?.syncFolders() }   // catches files that were still being copied
+        }
+        watcher.watch(watchedFolders)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.syncFolders() }
+        // FSEvents is unreliable on network shares, so rescan now and then as well.
+        Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { [weak self] _ in Task { @MainActor in self?.syncFolders() } }
         torrents.onReady = { [weak self] entries in self?.playStream(entries, at: 0) }
         torrents.onError = { [weak self] msg in self?.errorMessage = msg }
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
@@ -204,11 +216,41 @@ final class AppModel: ObservableObject {
         if let w = NSApp.keyWindow, w.styleMask.contains(.fullScreen) { w.toggleFullScreen(nil) }
     }
 
+    func syncFolders() {
+        guard !watchedFolders.isEmpty else { return }
+        let r = library.sync(folders: watchedFolders, removeMissing: UserDefaults.standard.bool(forKey: "syncRemoveMissing"))
+        lastSync = .now
+        lastSyncSummary = r.added == 0 && r.removed == 0 ? "Up to date" : "\(r.added) added, \(r.removed) removed"
+    }
+
+    func watch(_ folder: String) {
+        guard !watchedFolders.contains(folder) else { return }
+        setWatched(watchedFolders + [folder])
+        syncFolders()
+    }
+
+    func unwatch(_ folder: String) { setWatched(watchedFolders.filter { $0 != folder }) }
+
+    private func setWatched(_ folders: [String]) {
+        watchedFolders = folders
+        UserDefaults.standard.set(folders, forKey: "watchedFolders")
+        watcher.watch(folders)
+    }
+
     func pickFiles() {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = true
         panel.message = "Choose movies, episodes or folders"
-        if panel.runModal() == .OK { library.add(panel.urls) }
+        guard panel.runModal() == .OK else { return }
+        library.add(panel.urls)
+        let folders = panel.urls.filter { var d: ObjCBool = false; return FileManager.default.fileExists(atPath: $0.path, isDirectory: &d) && d.boolValue }
+        guard !folders.isEmpty else { return }
+        let alert = NSAlert()
+        alert.messageText = folders.count == 1 ? "Keep “\(folders[0].lastPathComponent)” in sync?" : "Keep these folders in sync?"
+        alert.informativeText = "Lumen can watch the folder and add new movies and episodes as soon as they appear."
+        alert.addButton(withTitle: "Watch Folder")
+        alert.addButton(withTitle: "Just Add Once")
+        if alert.runModal() == .alertFirstButtonReturn { folders.forEach { watch($0.path) } }
     }
 }

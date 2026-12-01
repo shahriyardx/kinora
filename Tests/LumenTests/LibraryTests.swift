@@ -109,3 +109,45 @@ import SwiftUI
         #expect(Keymap.keyName(for: .playPause) == "space")
     }
 }
+
+@MainActor @Suite struct FolderSyncTests {
+    private func makeFolder() throws -> URL {
+        let d = FileManager.default.temporaryDirectory.appendingPathComponent("sync-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }
+
+    @Test func addsNewFilesAndPrunesDeletedOnes() throws {
+        let dir = try makeFolder()
+        let lib = Library(file: FileManager.default.temporaryDirectory.appendingPathComponent("lib-\(UUID().uuidString).json"), autoEnrich: false)
+        let a = dir.appendingPathComponent("Heat (1995).mkv"), b = dir.appendingPathComponent("Alien (1979).mp4")
+        FileManager.default.createFile(atPath: a.path, contents: Data())
+        #expect(lib.sync(folders: [dir.path], removeMissing: true).added == 1)
+        FileManager.default.createFile(atPath: b.path, contents: Data())
+        #expect(lib.sync(folders: [dir.path], removeMissing: true) == (1, 0))   // only the new file counts
+        try FileManager.default.removeItem(at: a)
+        #expect(lib.sync(folders: [dir.path], removeMissing: true) == (0, 1))
+        #expect(lib.titles.count == 1)
+    }
+
+    @Test func offlineFolderIsNeverPruned() throws {
+        let dir = try makeFolder()
+        let lib = Library(file: FileManager.default.temporaryDirectory.appendingPathComponent("lib-\(UUID().uuidString).json"), autoEnrich: false)
+        FileManager.default.createFile(atPath: dir.appendingPathComponent("Heat (1995).mkv").path, contents: Data())
+        lib.sync(folders: [dir.path], removeMissing: true)
+        try FileManager.default.removeItem(at: dir)   // like unplugging a drive
+        #expect(lib.sync(folders: [dir.path], removeMissing: true) == (0, 0))
+        #expect(lib.titles.count == 1)
+    }
+
+    @Test func keepsMissingFilesWhenToggleIsOff() throws {
+        let dir = try makeFolder()
+        let lib = Library(file: FileManager.default.temporaryDirectory.appendingPathComponent("lib-\(UUID().uuidString).json"), autoEnrich: false)
+        let f = dir.appendingPathComponent("Heat (1995).mkv")
+        FileManager.default.createFile(atPath: f.path, contents: Data())
+        lib.sync(folders: [dir.path], removeMissing: false)
+        try FileManager.default.removeItem(at: f)
+        #expect(lib.sync(folders: [dir.path], removeMissing: false) == (0, 0))
+        #expect(lib.titles.count == 1)
+    }
+}

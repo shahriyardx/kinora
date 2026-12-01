@@ -53,6 +53,34 @@ final class Library: ObservableObject {
         return files
     }
 
+    /// Brings the library in line with watched folders: new videos are added, and (optionally) titles whose files were deleted are dropped.
+    /// A folder that is not there right now (an unmounted drive) is skipped, so its titles are never pruned by mistake.
+    @discardableResult
+    func sync(folders: [String], removeMissing: Bool) -> (added: Int, removed: Int) {
+        let fm = FileManager.default
+        var added = 0, removed = 0
+        for folder in folders where fm.fileExists(atPath: folder) {
+            let new = Self.expand(URL(fileURLWithPath: folder)).filter { titleContaining(path: $0.path) == nil }
+            if !new.isEmpty { add(new); added += new.count }
+            guard removeMissing else { continue }
+            // Stored paths may be symlink-resolved (/var is /private/var), so accept either spelling of the folder.
+            let prefixes = Set([folder, Self.realPath(folder)].map { $0.hasSuffix("/") ? $0 : $0 + "/" })
+            for i in titles.indices {
+                let before = titles[i].items.count
+                titles[i].items.removeAll { item in prefixes.contains { item.path.hasPrefix($0) } && !fm.fileExists(atPath: item.path) }
+                removed += before - titles[i].items.count
+            }
+        }
+        if removed > 0 { titles.removeAll { $0.items.isEmpty }; save() }
+        return (added, removed)
+    }
+
+    /// Like realpath(3). Foundation's resolvingSymlinksInPath() strips the /private prefix, which is not what Library stores.
+    private static func realPath(_ p: String) -> String {
+        var buf = [CChar](repeating: 0, count: Int(PATH_MAX))
+        return realpath(p, &buf) != nil ? String(cString: buf) : p
+    }
+
     private static func expand(_ url: URL) -> [URL] {
         var isDir: ObjCBool = false
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) else { return [] }
