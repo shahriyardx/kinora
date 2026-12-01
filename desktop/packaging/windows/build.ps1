@@ -62,7 +62,8 @@ $QtArch = 'win64_msvc2022_64'
 $Qt = "$Deps\Qt\$QtVersion\$($QtArch -replace '^win64_', '')"
 if (-not (Test-Path "$Qt\bin\qmake.exe")) {
     Run $python -m venv "$Deps\aqt"
-    Run "$Deps\aqt\Scripts\pip.exe" install --quiet aqtinstall
+    # Pinned; aqt itself checks every Qt archive against Qt's published hashes.
+    Run "$Deps\aqt\Scripts\pip.exe" install --quiet aqtinstall==3.3.0
     # The base package holds qtbase, qtdeclarative and qtsvg: all the app uses.
     Run "$Deps\aqt\Scripts\aqt.exe" install-qt -O "$Deps\Qt" windows desktop $QtVersion $QtArch
 }
@@ -71,12 +72,19 @@ $env:QMAKE = "$Qt\bin\qmake.exe"
 # --- libmpv (shinchiro's mpv-winbuild-cmake dev package) -----------------------
 $Mpv = "$Deps\mpv"
 if (-not (Test-Path "$Mpv\mpv.lib")) {
-    $release = Invoke-RestMethod https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases/latest
+    # A pinned third-party build, checked by hash: a newer or replaced file must
+    # never end up inside the app unnoticed. To update, change both lines and
+    # take the sha256 from the release page (GitHub lists a digest per asset).
     # The plain x86_64 build; the -v3 one needs AVX2 CPUs.
-    $asset = $release.assets | Where-Object { $_.name -match '^mpv-dev-x86_64-\d{8}-git-[0-9a-f]+\.7z$' } | Select-Object -First 1
-    if (-not $asset) { throw 'no mpv-dev-x86_64 package in the latest shinchiro/mpv-winbuild-cmake release' }
+    $MpvUrl = 'https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261111/mpv-dev-x86_64-20261111-git-bcde6b93cc.7z'
+    $MpvSha256 = '273c079b11ea5575822f972756f4c9a71149a5c10130353abeb8586738938452'
     New-Item -ItemType Directory -Force $Mpv | Out-Null
-    Invoke-WebRequest $asset.browser_download_url -OutFile "$Deps\mpv-dev.7z"
+    Invoke-WebRequest $MpvUrl -OutFile "$Deps\mpv-dev.7z"
+    $hash = (Get-FileHash -Algorithm SHA256 "$Deps\mpv-dev.7z").Hash.ToLower()
+    if ($hash -ne $MpvSha256) {
+        Remove-Item "$Deps\mpv-dev.7z"
+        throw "mpv-dev.7z has sha256 $hash, expected $MpvSha256. Not using it."
+    }
     Run $sevenZip x -y "-o$Mpv" "$Deps\mpv-dev.7z"
     # The package is built with MinGW and ships no .def; MSVC needs an import
     # library, so list the DLL's exports and make one from them.

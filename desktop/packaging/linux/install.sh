@@ -65,10 +65,17 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 # 2. Get the app: --from, the folder this script was unpacked with, or GitHub.
-self=$(dirname "$0")
-if [ -z "$from" ] && [ -x "$self/bin/kinora" ]; then
-    from=$self
-fi
+# Only when this script was run as a file (from an unpacked tarball): with
+# `curl ... | sh`, $0 is "sh" and its folder would be whatever directory the
+# user happens to be in, which must never be trusted as the app to install.
+case $0 in
+*/install.sh | install.sh)
+    self=$(dirname "$0")
+    if [ -z "$from" ] && [ -f "$0" ] && [ -x "$self/bin/kinora" ]; then
+        from=$self
+    fi
+    ;;
+esac
 if [ -z "$from" ]; then
     echo "Downloading Kinora..."
     if have curl; then
