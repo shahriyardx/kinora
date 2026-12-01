@@ -38,7 +38,28 @@ pub fn allowed_channel(url: &str, remote_playlist: bool) -> bool {
     if NETWORK.iter().any(|s| l.starts_with(s)) {
         return true;
     }
-    !remote_playlist && (l.starts_with("file://") || !l.contains("://"))
+    !remote_playlist && !names_other_computer(&l) && (l.starts_with("file://") || !l.contains("://"))
+}
+
+/// A path or file URL on another computer: `\\server\share`, `//server/share`, `\\?\UNC\…`,
+/// `file://server/share`, `file:////server/share`. Opening one makes Windows connect over SMB and
+/// send the user's NTLM credentials to that server, so no playlist may name one, not even a
+/// playlist file on this disk (it may have been downloaded).
+fn names_other_computer(url: &str) -> bool {
+    let u = url.trim().replace('\\', "/");
+    if u.starts_with("//") {
+        return true;
+    }
+    // Read as written: URL parsers normalise `file:////server` into a local-looking path.
+    if u.get(..5).is_some_and(|p| p.eq_ignore_ascii_case("file:")) {
+        let Some(authority) = u.get(5..).and_then(|r| r.strip_prefix("//")) else { return false }; // file:/path
+        if authority.starts_with("//") {
+            return true; // file:////server/share
+        }
+        let host = authority.split('/').next().unwrap_or("");
+        return !host.is_empty() && !host.eq_ignore_ascii_case("localhost");
+    }
+    false
 }
 
 pub fn parse(text: &str) -> Vec<Channel> {
@@ -123,9 +144,9 @@ fn attributes(s: &str) -> HashMap<String, String> {
 
 /// Reads a playlist from an http(s) URL, a `file://` URL or a path.
 pub async fn fetch(source: &str) -> Result<String> {
-    if source.starts_with("http")
-        && let Ok(u) = reqwest::Url::parse(source)
-    {
+    // Same test as `is_remote`, so a source is never fetched as a file yet trusted as a web playlist.
+    if is_remote(source) {
+        let u = reqwest::Url::parse(source.trim()).map_err(|_| msg("That web address is not valid."))?;
         let resp = crate::http_client()
             .get(u)
             .send()
@@ -229,7 +250,7 @@ impl Streams {
 
 /// A playlist from the web (http/https), as opposed to one from the user's disk.
 pub fn is_remote(source: &str) -> bool {
-    source.to_ascii_lowercase().starts_with("http")
+    source.trim().to_ascii_lowercase().starts_with("http")
 }
 
 /// The last path component without its extension ("http://x/tv.m3u?u=1" → "tv").
@@ -335,6 +356,19 @@ mod tests {
         assert!(!allowed_channel("/home/me/secret.mkv", true));
         assert!(!allowed_channel("edl://%10%/etc/passwd", true));
         assert!(!allowed_channel("lavfi://sine", true));
+        // Never another computer, even from a playlist file on this disk (NTLM leak on Windows).
+        for other in [
+            "\\\\evil\\share\\a.mkv", "//evil/share/a.mkv", "\\\\?\\UNC\\evil\\share\\a.mkv",
+            "file://evil/share/a.mkv", "FILE://Evil/share/a.mkv", "file:////evil/share/a.mkv", "file:\\\\evil\\s\\a.mkv",
+        ] {
+            assert!(!allowed_channel(other, false), "{other}");
+        }
+        assert!(allowed_channel("file:///home/me/a.mkv", false));
+        assert!(allowed_channel("file://localhost/home/me/a.mkv", false));
+        assert!(allowed_channel("/home/me/a.mkv", false));
+        assert!(allowed_channel("C:\\Videos\\a.mkv", false));
+        assert!(allowed_channel("relative/a.mkv", false));
+        assert!(allowed_channel("fé/vidéo.mkv", false)); // multi-byte text near the start must not panic
         assert!(allowed_channel("/home/me/video.mkv", false));
         assert!(allowed_channel("file:///home/me/video.mkv", false));
         assert!(!allowed_channel("edl://x", false));
