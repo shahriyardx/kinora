@@ -305,7 +305,7 @@ impl qobject::Library {
     }
 
     /// Routing of opened things (AppModel.open): links, music, torrents, playlists, then library files.
-    pub fn open_targets(mut self: Pin<&mut Self>, targets: Vec<String>) {
+    pub fn open_targets(self: Pin<&mut Self>, targets: Vec<String>) {
         if let Some(link) = targets.iter().find(|t| t.contains("://") || t.starts_with("magnet:")) {
             return open_link(link.clone());
         }
@@ -319,8 +319,17 @@ impl qobject::Library {
         if let Some(l) = targets.iter().find(|t| ["m3u", "m3u8"].contains(&ext(t).as_str())) {
             return streams::import_later(l.clone(), false);
         }
-        let paths: Vec<PathBuf> = targets.iter().map(PathBuf::from).collect();
-        let files = self.as_mut().rust_mut().store.add(&paths);
+        // Folders can be huge (or on a slow drive): walk them off the UI thread.
+        let thread = self.qt_thread();
+        crate::RT.spawn_blocking(move || {
+            let files = library::expand_all(&targets.iter().map(PathBuf::from).collect::<Vec<_>>());
+            let _ = thread.queue(move |l| l.opened(targets, files));
+        });
+    }
+
+    /// Second half of `open_targets`, back on the Qt thread: adds the videos found and plays the first.
+    fn opened(mut self: Pin<&mut Self>, targets: Vec<String>, files: Vec<PathBuf>) {
+        self.as_mut().rust_mut().store.add(&files);
         self.as_mut().publish();
         self.as_mut().enrich();
         match files.first() {
@@ -356,13 +365,20 @@ impl qobject::Library {
         }
     }
 
-    pub fn add(mut self: Pin<&mut Self>, targets: &QStringList) -> QStringList {
+    pub fn add(self: Pin<&mut Self>, targets: &QStringList) -> QStringList {
         let targets = list(targets);
-        let paths: Vec<PathBuf> = targets.iter().map(PathBuf::from).collect();
-        self.as_mut().rust_mut().store.add(&paths);
-        self.as_mut().publish();
-        self.enrich();
-        targets.iter().filter(|t| Path::new(t).is_dir()).map(QString::from).collect()
+        let folders = targets.iter().filter(|t| Path::new(t).is_dir()).map(QString::from).collect();
+        let paths: Vec<PathBuf> = targets.into_iter().map(PathBuf::from).collect();
+        let thread = self.qt_thread();
+        crate::RT.spawn_blocking(move || {
+            let files = library::expand_all(&paths);
+            let _ = thread.queue(move |mut l| {
+                l.as_mut().rust_mut().store.add(&files);
+                l.as_mut().publish();
+                l.enrich();
+            });
+        });
+        folders
     }
 
     pub fn play(self: Pin<&mut Self>, id: &QString, path: &QString, from_start: bool) {
@@ -551,13 +567,22 @@ impl qobject::Library {
         self.sync_folders();
     }
 
-    // ponytail: scans on the UI thread like the Mac app; move to a worker if huge folders stall the UI.
-    fn sync_folders(mut self: Pin<&mut Self>) {
-        let s = settings();
-        if s.watched_folders.is_empty() {
+    /// Scans the watched folders on a worker, then applies what it found here.
+    fn sync_folders(self: Pin<&mut Self>) {
+        let folders = settings().watched_folders;
+        if folders.is_empty() {
             return;
         }
-        let (added, removed) = self.as_mut().rust_mut().store.sync(&s.watched_folders, s.sync_remove_missing);
+        let thread = self.qt_thread();
+        crate::RT.spawn_blocking(move || {
+            let scanned = library::scan(&folders);
+            let _ = thread.queue(move |l| l.synced(scanned));
+        });
+    }
+
+    fn synced(mut self: Pin<&mut Self>, scanned: Vec<(String, Vec<PathBuf>)>) {
+        let remove = settings().sync_remove_missing;
+        let (added, removed) = self.as_mut().rust_mut().store.sync(&scanned, remove);
         let summary = if added == 0 && removed == 0 { "Up to date".into() } else { format!("{added} added, {removed} removed") };
         self.as_mut().set_sync_summary(QString::from(&summary));
         self.as_mut().set_last_sync(now_ms());

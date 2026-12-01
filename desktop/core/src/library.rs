@@ -45,27 +45,27 @@ impl Library {
         crate::save_json(&self.file, &self.titles)
     }
 
-    /// Adds files and folders (recursively); known paths are skipped. Returns every video file found.
-    pub fn add(&mut self, paths: &[PathBuf]) -> Vec<PathBuf> {
-        let files: Vec<PathBuf> = paths.iter().flat_map(|p| expand(p)).collect();
-        for f in &files {
+    /// Adds video files (from `expand_all`); known paths are skipped.
+    pub fn add(&mut self, files: &[PathBuf]) {
+        for f in files {
             if self.title_containing(&path_str(f)).is_none() {
                 self.insert(f);
             }
         }
         crate::log_err(self.save());
-        files
     }
 
-    /// Brings the library in line with watched folders: new videos are added, and (optionally) items whose files
-    /// were deleted are dropped. A folder that is not there right now (an unmounted drive) is skipped, so its titles
-    /// are never pruned by mistake. Returns (added, removed).
-    pub fn sync(&mut self, folders: &[String], remove_missing: bool) -> (usize, usize) {
+    /// Brings the library in line with watched folders (as found by `scan`): new videos are added, and
+    /// (optionally) items whose files were deleted are dropped. A folder that is not there right now (an
+    /// unmounted drive) is not in `scanned`, so its titles are never pruned by mistake. Returns (added, removed).
+    // ponytail: the removal check stats each stored file here (on the caller's thread); fine for local disks.
+    pub fn sync(&mut self, scanned: &[(String, Vec<PathBuf>)], remove_missing: bool) -> (usize, usize) {
         let (mut added, mut removed) = (0, 0);
-        for folder in folders.iter().filter(|f| Path::new(f).exists()) {
-            let new: Vec<PathBuf> = expand(Path::new(folder))
-                .into_iter()
+        for (folder, found) in scanned {
+            let new: Vec<PathBuf> = found
+                .iter()
                 .filter(|f| self.title_containing(&path_str(f)).is_none())
+                .cloned()
                 .collect();
             if !new.is_empty() {
                 added += new.len();
@@ -360,6 +360,20 @@ pub async fn rematch(tmdb: &Tmdb, t: &Title, tmdb_id: i64) -> Result<Title> {
     Ok(t)
 }
 
+/// Videos in files and folders (`expand` of each). Disk only, so callers run it off the UI thread.
+pub fn expand_all(paths: &[PathBuf]) -> Vec<PathBuf> {
+    paths.iter().flat_map(|p| expand(p)).collect()
+}
+
+/// The disk part of a watched-folder sync: each folder that is there right now, with its videos.
+pub fn scan(folders: &[String]) -> Vec<(String, Vec<PathBuf>)> {
+    folders
+        .iter()
+        .filter(|f| Path::new(f).exists())
+        .map(|f| (f.clone(), expand(Path::new(f))))
+        .collect()
+}
+
 /// A file → itself if it is a video; a folder → its videos (recursive, hidden entries skipped), natural order.
 pub fn expand(path: &Path) -> Vec<PathBuf> {
     if !path.exists() {
@@ -419,7 +433,7 @@ mod tests {
         for n in [3, 1, 2] {
             touch(dir.path(), &format!("Show/Season 1/Some.Show.S01E0{n}.mkv"));
         }
-        lib.add(&[dir.path().join("Show")]);
+        lib.add(&expand_all(&[dir.path().join("Show")]));
         assert_eq!(lib.titles().len(), 1);
         assert_eq!(lib.titles()[0].kind, Kind::Series);
         assert_eq!(
@@ -467,7 +481,7 @@ mod tests {
         for n in 1..=3 {
             touch(dir.path(), &format!("S/Show.S01E0{n}.mkv"));
         }
-        lib.add(&[dir.path().join("S")]);
+        lib.add(&expand_all(&[dir.path().join("S")]));
         let paths: Vec<String> = lib.titles()[0]
             .items
             .iter()
@@ -566,11 +580,11 @@ mod tests {
         let folder = dir.path().join("watched");
         let a = touch(&folder, "Heat (1995).mkv");
         let folders = [path_str(&folder)];
-        assert_eq!(lib.sync(&folders, true).0, 1);
+        assert_eq!(lib.sync(&scan(&folders), true).0, 1);
         touch(&folder, "Alien (1979).mp4");
-        assert_eq!(lib.sync(&folders, true), (1, 0)); // only the new file counts
+        assert_eq!(lib.sync(&scan(&folders), true), (1, 0)); // only the new file counts
         std::fs::remove_file(a).unwrap();
-        assert_eq!(lib.sync(&folders, true), (0, 1));
+        assert_eq!(lib.sync(&scan(&folders), true), (0, 1));
         assert_eq!(lib.titles().len(), 1);
     }
 
@@ -580,9 +594,9 @@ mod tests {
         let folder = dir.path().join("watched");
         touch(&folder, "Heat (1995).mkv");
         let folders = [path_str(&folder)];
-        lib.sync(&folders, true);
+        lib.sync(&scan(&folders), true);
         std::fs::remove_dir_all(&folder).unwrap(); // like unplugging a drive
-        assert_eq!(lib.sync(&folders, true), (0, 0));
+        assert_eq!(lib.sync(&scan(&folders), true), (0, 0));
         assert_eq!(lib.titles().len(), 1);
     }
 
@@ -592,9 +606,9 @@ mod tests {
         let folder = dir.path().join("watched");
         let f = touch(&folder, "Heat (1995).mkv");
         let folders = [path_str(&folder)];
-        lib.sync(&folders, false);
+        lib.sync(&scan(&folders), false);
         std::fs::remove_file(f).unwrap();
-        assert_eq!(lib.sync(&folders, false), (0, 0));
+        assert_eq!(lib.sync(&scan(&folders), false), (0, 0));
         assert_eq!(lib.titles().len(), 1);
     }
 }
