@@ -1,0 +1,42 @@
+#!/bin/bash
+# Builds a self-contained Lumen.app (libmpv and its dylibs copied inside). Needs: brew install mpv dylibbundler
+set -euo pipefail
+cd "$(dirname "$0")/.."
+swift build -c release
+BIN=$(swift build -c release --show-bin-path)/Lumen
+APP=build/Lumen.app
+rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks" "$APP/Contents/Resources"
+cp "$BIN" "$APP/Contents/MacOS/Lumen"
+cp assets/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+cat > "$APP/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleName</key><string>Lumen</string>
+  <key>CFBundleDisplayName</key><string>Lumen</string>
+  <key>CFBundleIdentifier</key><string>app.lumen.player</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>CFBundleExecutable</key><string>Lumen</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>0.1.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>LSMinimumSystemVersion</key><string>26.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>CFBundleDocumentTypes</key><array><dict>
+    <key>CFBundleTypeName</key><string>Video</string>
+    <key>CFBundleTypeRole</key><string>Viewer</string>
+    <key>LSHandlerRank</key><string>Alternate</string>
+    <key>LSItemContentTypes</key><array><string>public.movie</string><string>public.audiovisual-content</string></array>
+  </dict></array>
+</dict></plist>
+PLIST
+dylibbundler -od -b -x "$APP/Contents/MacOS/Lumen" -d "$APP/Contents/Frameworks" -p @executable_path/../Frameworks >/dev/null
+# dylibbundler can add the same rpath twice, and dyld refuses to load such a dylib.
+for f in "$APP"/Contents/Frameworks/*.dylib; do
+  while [ "$(otool -l "$f" | grep -c 'path @executable_path/../Frameworks/ ')" -gt 1 ]; do
+    install_name_tool -delete_rpath @executable_path/../Frameworks/ "$f" 2>/dev/null
+  done
+  [ "$(otool -l "$f" | grep -c 'path @executable_path/../Frameworks/ ')" -eq 0 ] && install_name_tool -add_rpath @executable_path/../Frameworks/ "$f" 2>/dev/null
+done
+codesign --force --deep --sign - "$APP"
+echo "Built $APP"

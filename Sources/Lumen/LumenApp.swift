@@ -1,0 +1,66 @@
+import SwiftUI
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { UserDefaults.standard.bool(forKey: "quitOnClose") }
+}
+
+@main
+struct LumenApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @StateObject private var app = AppModel()
+    @AppStorage("appearance") private var appearance = "system"
+    private var scheme: ColorScheme? { appearance == "dark" ? .dark : appearance == "light" ? .light : nil }
+
+    init() { Pref.register() }
+
+    var body: some Scene {
+        WindowGroup {
+            RootView()
+                .environmentObject(app)
+                .environmentObject(app.library)
+                .environmentObject(app.player)
+                .frame(minWidth: 900, minHeight: 560)
+                .preferredColorScheme(scheme)
+                .onOpenURL { app.open([$0]) }
+                .onAppear {
+                    let files = CommandLine.arguments.dropFirst().filter { !$0.hasPrefix("-") }.map { URL(fileURLWithPath: $0) }
+                    if !files.isEmpty { app.open(files) }
+                }
+        }
+        .windowStyle(.hiddenTitleBar)
+        .commands {
+            CommandMenu("Playback") {
+                Group {
+                Button("Skip Back 10 s") { app.player.seek(by: -10) }.keyboardShortcut(.leftArrow, modifiers: .command)
+                Button("Skip Forward 10 s") { app.player.seek(by: 10) }.keyboardShortcut(.rightArrow, modifiers: .command)
+                Button("Faster") { app.player.setSpeed(min(4, app.player.speed + 0.25)) }.keyboardShortcut("]", modifiers: .command)
+                Button("Slower") { app.player.setSpeed(max(0.25, app.player.speed - 0.25)) }.keyboardShortcut("[", modifiers: .command)
+                Button("Normal Speed") { app.player.setSpeed(1) }.keyboardShortcut("0", modifiers: .command)
+                Divider()
+                Button("Next Episode") { app.playNext() }.keyboardShortcut("n", modifiers: [.command, .shift])
+                Button("Back to Library") { app.stop() }.keyboardShortcut("l", modifiers: .command)
+                }
+                .disabled(app.nowPlaying == nil)
+            }
+            CommandGroup(replacing: .newItem) {
+                Button("Add to Library…") { app.pickFiles() }.keyboardShortcut("o")
+            }
+        }
+        Settings { SettingsView().environmentObject(app.library).preferredColorScheme(scheme) }
+    }
+}
+
+struct RootView: View {
+    @EnvironmentObject var app: AppModel
+
+    var body: some View {
+        ZStack {
+            LibraryView()
+            if app.nowPlaying != nil {
+                // Removal is instant (no animation is applied when stop() clears it), otherwise the controls and last frame linger over the library.
+                PlayerView().transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 1.04)), removal: .identity))
+            }
+        }
+                .dropDestination(for: URL.self) { urls, _ in app.open(urls); return true }
+    }
+}

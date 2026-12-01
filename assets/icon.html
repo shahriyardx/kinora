@@ -1,0 +1,38 @@
+<!-- Source for AppIcon.png. Render: Chrome headless, 1024x1024, transparent background. -->
+<style>html,body{margin:0;background:transparent}</style>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0.1" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#2b2f8f"/><stop offset="0.5" stop-color="#8a3fb0"/><stop offset="1" stop-color="#ff7a4d"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0.72" cy="0.3" r="0.55">
+      <stop offset="0" stop-color="#ffe3a8" stop-opacity="0.95"/><stop offset="0.35" stop-color="#ffa05c" stop-opacity="0.55"/><stop offset="1" stop-color="#ff7a4d" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity="0.78"/><stop offset="0.5" stop-color="#fff" stop-opacity="0.28"/><stop offset="1" stop-color="#fff" stop-opacity="0.5"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity="1"/><stop offset="0.45" stop-color="#fff" stop-opacity="0.25"/><stop offset="1" stop-color="#fff" stop-opacity="0.85"/>
+    </linearGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity="0.35"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="drop" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="26" stdDeviation="28" flood-color="#1a0b3d" flood-opacity="0.45"/></filter>
+    <filter id="body" x="-10%" y="-10%" width="120%" height="125%"><feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#000" flood-opacity="0.35"/></filter>
+    <radialGradient id="shade" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#150f5c" stop-opacity="0.55"/><stop offset="1" stop-color="#150f5c" stop-opacity="0"/></radialGradient>
+    <clipPath id="clip"><rect x="100" y="100" width="824" height="824" rx="188"/></clipPath>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="188" fill="url(#bg)" filter="url(#body)"/>
+  <g clip-path="url(#clip)">
+    <rect x="100" y="100" width="824" height="824" fill="url(#sun)"/>
+    <circle cx="260" cy="880" r="470" fill="url(#shade)"/>
+    <ellipse cx="512" cy="180" rx="520" ry="230" fill="url(#gloss)"/>
+  </g>
+  <rect x="101.5" y="101.5" width="821" height="821" rx="186.5" fill="none" stroke="url(#rim)" stroke-width="3" opacity="0.7"/>
+  <!-- glass play mark -->
+  <g filter="url(#drop)">
+    <path d="M410 330 L410 694 Q410 722 434 708 L736 534 Q760 520 736 506 L434 316 Q410 302 410 330 Z" transform="translate(6 0)"
+          fill="url(#glass)" stroke="url(#rim)" stroke-width="7" stroke-linejoin="round"/>
+  </g>
+  <path d="M420 350 L420 520 Q560 470 706 520 L440 340 Q420 330 420 350 Z" fill="#fff" opacity="0.28" transform="translate(6 0)"/>
+</svg>

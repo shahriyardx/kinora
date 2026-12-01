@@ -1,0 +1,254 @@
+import SwiftUI
+import AppKit
+
+struct SettingsView: View {
+    var body: some View {
+        TabView {
+            GeneralTab().tabItem { Label("General", systemImage: "gearshape") }
+            PlaybackTab().tabItem { Label("Playback", systemImage: "play.circle") }
+            VideoTab().tabItem { Label("Video", systemImage: "film") }
+            AudioTab().tabItem { Label("Audio", systemImage: "speaker.wave.2") }
+            SubtitlesTab().tabItem { Label("Subtitles", systemImage: "captions.bubble") }
+            LibraryTab().tabItem { Label("Library", systemImage: "books.vertical") }
+            ShortcutsTab().tabItem { Label("Shortcuts", systemImage: "keyboard") }
+            AdvancedTab().tabItem { Label("Advanced", systemImage: "slider.horizontal.3") }
+        }
+        .frame(width: 600, height: 540)
+    }
+}
+
+private struct GeneralTab: View {
+    @AppStorage("appearance") private var appearance = "system"
+    @AppStorage("quitOnClose") private var quitOnClose = false
+    @AppStorage("keepAwake") private var keepAwake = true
+
+    var body: some View {
+        Form {
+            Section("Interface") {
+                Picker("Appearance", selection: $appearance) {
+                    Text("System").tag("system"); Text("Dark").tag("dark"); Text("Light").tag("light")
+                }.pickerStyle(.segmented)
+                Toggle("Quit Lumen when the last window closes", isOn: $quitOnClose)
+            }
+            Section("Power") {
+                Toggle("Keep the display awake while playing", isOn: $keepAwake)
+            }
+        }.formStyle(.grouped)
+    }
+}
+
+private struct PlaybackTab: View {
+    @AppStorage("resumeMode") private var resumeMode = "resume"
+    @AppStorage("autoplayNext") private var autoplayNext = true
+    @AppStorage("seekStep") private var seekStep = 10
+    @AppStorage("seekLongStep") private var seekLongStep = 30
+    @AppStorage("defaultSpeed") private var defaultSpeed = 1.0
+    @AppStorage("hideDelay") private var hideDelay = 2.5
+
+    var body: some View {
+        Form {
+            Section("Continue playback") {
+                Picker("When a title was already started", selection: $resumeMode) {
+                    Text("Resume, with a Start Over button").tag("resume")
+                    Text("Always start from the beginning").tag("restart")
+                }
+                Toggle("Play the next episode automatically", isOn: $autoplayNext)
+            }
+            Section("Skipping") {
+                Picker("Skip step (← →)", selection: $seekStep) { ForEach([5, 10, 15, 30], id: \.self) { Text("\($0) seconds").tag($0) } }
+                Picker("Long skip step (Shift + ← →)", selection: $seekLongStep) { ForEach([30, 60], id: \.self) { Text("\($0) seconds").tag($0) } }
+            }
+            Section("Playback") {
+                Picker("Default speed", selection: $defaultSpeed) { ForEach([0.5, 0.75, 1, 1.25, 1.5, 2], id: \.self) { Text(String(format: "%g×", $0)).tag($0) } }
+                Picker("Hide controls after", selection: $hideDelay) {
+                    Text("1.5 seconds").tag(1.5); Text("2.5 seconds").tag(2.5); Text("4 seconds").tag(4.0); Text("6 seconds").tag(6.0); Text("Never").tag(3600.0)
+                }
+            }
+        }.formStyle(.grouped)
+    }
+}
+
+private struct VideoTab: View {
+    @AppStorage("hwdec") private var hwdec = "videotoolbox"
+    @AppStorage("scaleQuality") private var scaleQuality = "standard"
+    @AppStorage("toneMapping") private var toneMapping = "auto"
+    @AppStorage("deinterlace") private var deinterlace = false
+    @AppStorage("interpolation") private var interpolation = false
+    @AppStorage("screenshotFormat") private var screenshotFormat = "png"
+
+    var body: some View {
+        Form {
+            Section("Decoding") {
+                Picker("Hardware decoding", selection: $hwdec) {
+                    Text("VideoToolbox (recommended)").tag("videotoolbox"); Text("Automatic").tag("auto-safe"); Text("Off (software)").tag("no")
+                }
+                Toggle("Deinterlace", isOn: $deinterlace)
+            }
+            Section("Picture") {
+                Picker("Scaling quality", selection: $scaleQuality) {
+                    Text("Fast").tag("fast"); Text("Standard").tag("standard"); Text("High (uses more GPU)").tag("high")
+                }
+                Picker("HDR to SDR tone mapping", selection: $toneMapping) {
+                    Text("Automatic").tag("auto"); Text("BT.2390").tag("bt.2390"); Text("Hable").tag("hable"); Text("Mobius").tag("mobius"); Text("Reinhard").tag("reinhard")
+                }
+                Toggle("Smooth motion (frame interpolation)", isOn: $interpolation)
+            }
+            Section("Screenshots") {
+                Picker("Format", selection: $screenshotFormat) { Text("PNG").tag("png"); Text("JPEG").tag("jpg") }.pickerStyle(.segmented)
+                Text("Saved to Pictures/Lumen.").font(.callout).foregroundStyle(.secondary)
+            }
+        }.formStyle(.grouped)
+    }
+}
+
+private struct AudioTab: View {
+    @AppStorage("defaultVolume") private var defaultVolume = 100.0
+    @AppStorage("rememberVolume") private var rememberVolume = true
+    @AppStorage("volumeStep") private var volumeStep = 5
+    @AppStorage("normalizeAudio") private var normalizeAudio = false
+    @AppStorage("audioChannels") private var audioChannels = "auto-safe"
+    @AppStorage("alang") private var alang = ""
+
+    var body: some View {
+        Form {
+            Section("Volume") {
+                Toggle("Remember the last volume", isOn: $rememberVolume)
+                LabeledContent("Starting volume") {
+                    HStack { Slider(value: $defaultVolume, in: 0...100, step: 5).frame(width: 200); Text("\(Int(defaultVolume))%").monospacedDigit().frame(width: 44, alignment: .trailing) }
+                }.disabled(rememberVolume)
+                Picker("Volume key step", selection: $volumeStep) { ForEach([1, 2, 5, 10], id: \.self) { Text("\($0)%").tag($0) } }
+            }
+            Section("Sound") {
+                Toggle("Even out loud and quiet scenes (loudness normalization)", isOn: $normalizeAudio)
+                Picker("Speaker layout", selection: $audioChannels) {
+                    Text("Automatic").tag("auto-safe"); Text("Stereo").tag("stereo"); Text("5.1 surround").tag("5.1"); Text("7.1 surround").tag("7.1")
+                }
+            }
+            Section("Language") {
+                TextField("Preferred audio languages", text: $alang, prompt: Text("eng, hin, mal"))
+                Text("Codes separated by commas, in order of preference. Leave empty to use the file's default track.").font(.callout).foregroundStyle(.secondary)
+            }
+        }.formStyle(.grouped)
+    }
+}
+
+private struct SubtitlesTab: View {
+    @AppStorage("slang") private var slang = ""
+    @AppStorage("subAuto") private var subAuto = "fuzzy"
+    @AppStorage("subFont") private var subFont = ""
+    @AppStorage("subSize") private var subSize = 55.0
+    @AppStorage("subColor") private var subColor = "#FFFFFF"
+    @AppStorage("subBorderColor") private var subBorderColor = "#000000"
+    @AppStorage("subBorderSize") private var subBorderSize = 3.0
+    @AppStorage("subBackground") private var subBackground = false
+    @AppStorage("subBold") private var subBold = false
+    @AppStorage("subOverrideASS") private var subOverrideASS = false
+    private let fonts = NSFontManager.shared.availableFontFamilies
+
+    var body: some View {
+        Form {
+            Section("Preview") {
+                ZStack {
+                    LinearGradient(colors: [.indigo.opacity(0.7), .orange.opacity(0.6)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    Text("The quick brown fox jumps over the lazy dog")
+                        .font(subFont.isEmpty ? .system(size: subSize * 0.4, weight: subBold ? .bold : .regular) : .custom(subFont, size: subSize * 0.4))
+                        .foregroundStyle(Color(hex: subColor))
+                        .shadow(color: Color(hex: subBorderColor), radius: subBorderSize * 0.4)
+                        .padding(.horizontal, subBackground ? 8 : 0).background(subBackground ? Color.black.opacity(0.6) : .clear)
+                        .multilineTextAlignment(.center).padding()
+                }.frame(height: 90).clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+            Section("Language") {
+                TextField("Preferred subtitle languages", text: $slang, prompt: Text("eng, hin"))
+                Picker("Load subtitle files from the folder", selection: $subAuto) {
+                    Text("Off").tag("no"); Text("Exact same name").tag("exact"); Text("Similar name").tag("fuzzy"); Text("All subtitle files").tag("all")
+                }
+            }
+            Section("Appearance") {
+                Picker("Font", selection: $subFont) {
+                    Text("Default").tag("")
+                    ForEach(fonts, id: \.self) { Text($0).tag($0) }
+                }
+                LabeledContent("Size") { HStack { Slider(value: $subSize, in: 25...100).frame(width: 200); Text("\(Int(subSize))").monospacedDigit().frame(width: 32, alignment: .trailing) } }
+                ColorPicker("Text color", selection: Binding(get: { Color(hex: subColor) }, set: { subColor = $0.hex }), supportsOpacity: false)
+                ColorPicker("Outline color", selection: Binding(get: { Color(hex: subBorderColor) }, set: { subBorderColor = $0.hex }), supportsOpacity: false)
+                LabeledContent("Outline thickness") { Slider(value: $subBorderSize, in: 0...8).frame(width: 200) }
+                Toggle("Bold", isOn: $subBold)
+                Toggle("Dark box behind text", isOn: $subBackground)
+                Toggle("Use my style for styled (ASS/SSA) subtitles", isOn: $subOverrideASS)
+            }
+        }.formStyle(.grouped)
+    }
+}
+
+private struct LibraryTab: View {
+    @EnvironmentObject var library: Library
+    @AppStorage("tmdbKey") private var key = ""
+    @AppStorage("tmdbLanguage") private var language = "en-US"
+    @State private var confirm: String?
+    private let languages = [("English (US)", "en-US"), ("English (UK)", "en-GB"), ("Hindi", "hi-IN"), ("Malayalam", "ml-IN"), ("Tamil", "ta-IN"), ("Telugu", "te-IN"),
+                             ("Arabic", "ar-SA"), ("Spanish", "es-ES"), ("French", "fr-FR"), ("German", "de-DE"), ("Portuguese", "pt-BR"),
+                             ("Russian", "ru-RU"), ("Japanese", "ja-JP"), ("Korean", "ko-KR"), ("Chinese", "zh-CN"), ("Turkish", "tr-TR")]
+
+    var body: some View {
+        Form {
+            Section("TMDB") {
+                SecureField("API key or read access token", text: $key).onSubmit { Task { await library.enrichAll() } }
+                Link("Get a free key at themoviedb.org", destination: URL(string: "https://www.themoviedb.org/settings/api")!)
+                Picker("Metadata language", selection: $language) { ForEach(languages, id: \.1) { Text($0.0).tag($0.1) } }
+                Text("Posters and details download once and are kept on this Mac, so your library works offline.").font(.callout).foregroundStyle(.secondary)
+            }
+            Section("Maintenance") {
+                Button("Refresh All Metadata and Artwork") { library.refreshAll(); confirm = "Refreshing in the background…" }
+                Button("Clear Downloaded Images") { library.clearImages(); confirm = "Images cleared. Use Refresh to download them again." }
+                Button("Clear Watch History", role: .destructive) { library.resetProgress(); confirm = "Watch history cleared." }
+                if let confirm { Text(confirm).font(.callout).foregroundStyle(.secondary) }
+            }
+            Section { Text("This product uses the TMDB API but is not endorsed or certified by TMDB.").font(.footnote).foregroundStyle(.secondary) }
+        }.formStyle(.grouped)
+    }
+}
+
+private struct ShortcutsTab: View {
+    private let keys: [(String, String)] = [
+        ("Space", "Play / pause"), ("← →", "Skip back / forward"), ("Shift + ← →", "Long skip"), ("↑ ↓", "Volume up / down"),
+        ("Scroll up / down", "Volume"), ("Scroll left / right", "Skip"), ("F or double-click", "Fullscreen"), ("M", "Mute"),
+        ("[  ]", "Slower / faster"), (".", "Next frame"), ("N", "Next episode"), ("S", "Screenshot"), ("Esc", "Leave fullscreen / back to library"),
+        ("⌘O", "Add to library"), ("⌘L", "Back to library"), ("⌘← ⌘→", "Skip 10 seconds (menu)"), ("Right-click", "Player menu"),
+    ]
+    var body: some View {
+        Form {
+            Section("Keyboard and mouse") {
+                ForEach(keys, id: \.0) { row in LabeledContent(row.0) { Text(row.1).foregroundStyle(.secondary) } }
+            }
+        }.formStyle(.grouped)
+    }
+}
+
+private struct AdvancedTab: View {
+    @AppStorage("cacheMB") private var cacheMB = 200
+    @AppStorage("extraMPV") private var extra = ""
+    @State private var confirmReset = false
+
+    var body: some View {
+        Form {
+            Section("Buffering") {
+                Stepper("Read-ahead buffer: \(cacheMB) MB", value: $cacheMB, in: 50...2000, step: 50)
+            }
+            Section("Extra mpv options") {
+                TextEditor(text: $extra).font(.system(.body, design: .monospaced)).frame(height: 110)
+                Text("One option per line as key=value, for example deband=yes. These are passed straight to mpv and can break playback.").font(.callout).foregroundStyle(.secondary)
+            }
+            Section {
+                Button("Show Data Folder in Finder") {
+                    let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Lumen")
+                    NSWorkspace.shared.activateFileViewerSelecting([d])
+                }
+                Button("Reset All Settings…", role: .destructive) { confirmReset = true }
+                    .confirmationDialog("Reset every setting to its default?", isPresented: $confirmReset) {
+                        Button("Reset All Settings", role: .destructive) { Pref.resetAll() }
+                    }
+            }
+        }.formStyle(.grouped)
+    }
+}
