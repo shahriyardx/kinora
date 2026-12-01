@@ -73,6 +73,7 @@ Rectangle {
         onPicked: s => { ui.section = s; ui.detail = ""; ui.playlist = "" }
         onTabPicked: t => ui.tab = t
         onBack: ui.settings = false
+        onOpenSettings: ui.openSettings()
     }
 
     Item {
@@ -110,14 +111,16 @@ Rectangle {
             Rectangle {
                 id: searchBox
                 x: back.visible ? 80 : 40; y: 22
-                width: Math.min(360, parent.width - x - 240); height: 40
+                // With window buttons (Windows, floating Linux desktops) the corner holds only those:
+                // add and open-link move into the search box, settings and refresh into the sidebar.
+                width: Math.min(Prefs.tiling ? 360 : 460, parent.width - x - (Prefs.tiling ? 240 : 170)); height: 40
                 radius: 10
                 color: Qt.rgba(0.04, 0.08, 0.1, 0.55)
                 border.color: field.activeFocus ? Theme.alpha(Theme.accent, 0.6) : Qt.rgba(1, 1, 1, 0.09)
                 Icon { name: "search"; size: 17; x: 14; anchors.verticalCenter: parent.verticalCenter; opacity: 0.6 }
                 TextField {
                     id: field
-                    x: 38; width: parent.width - 46; height: parent.height
+                    x: 38; width: parent.width - 46 - (inline.visible ? inline.width : 0); height: parent.height
                     background: null
                     color: Theme.text
                     placeholderText: ui.section === "streams" ? "Search channels" : ui.section === "discover" ? "Search TMDB"
@@ -128,10 +131,23 @@ Rectangle {
                     onTextEdited: ui.search = text
                     Keys.onEscapePressed: { ui.search = ""; focus = false }
                 }
+                Row {
+                    id: inline
+                    visible: !Prefs.tiling
+                    anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                    IconButton { size: 32; iconName: "link"; tip: "Open URL (Ctrl+U)"; onClicked: ui.openUrl() }
+                    IconButton {
+                        id: inlineAdd
+                        size: 32
+                        visible: ui.section !== "discover" && ui.section !== "wishlist"
+                        iconName: "plus"; tip: ui.section === "streams" ? "Add Playlist" : "Add to Library"
+                        onClicked: ui.section === "streams" ? ui.addPlaylist() : addMenu.popup(inlineAdd, 0, inlineAdd.height + 8)
+                    }
+                }
             }
             Row {
-                // Clear of the window buttons in the corner (Windows, floating Linux desktops).
-                anchors { right: parent.right; rightMargin: Prefs.tiling ? 24 : 24 + 138 + 8; top: parent.top; topMargin: 22 }
+                visible: Prefs.tiling
+                anchors { right: parent.right; rightMargin: 24; top: parent.top; topMargin: 22 }
                 spacing: 6
                 IconButton {
                     id: addBtn

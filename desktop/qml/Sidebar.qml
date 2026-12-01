@@ -12,6 +12,7 @@ Rectangle {
     signal picked(string section)
     signal tabPicked(string tab)
     signal back()
+    signal openSettings()
 
     width: 244
     color: Theme.side
@@ -105,15 +106,37 @@ Rectangle {
         }
     }
 
-    Row {
-        visible: side.folders > 0 && !side.settings
-        x: 26; anchors { bottom: parent.bottom; bottomMargin: 24 }
-        spacing: 10
-        Rectangle { width: 7; height: 7; radius: 4; color: "#5bd49a"; anchors.verticalCenter: parent.verticalCenter }
-        KText {
-            text: "Watching " + side.folders + (side.folders === 1 ? " folder" : " folders")
-            color: Theme.dim
-            font.pixelSize: 13
+    Column {
+        visible: !side.settings
+        x: 14; width: parent.width - 28
+        anchors { bottom: parent.bottom; bottomMargin: Prefs.tiling ? 24 : 14 }
+        spacing: 8
+        Row {
+            visible: side.folders > 0
+            leftPadding: 12
+            spacing: 10
+            Rectangle { width: 7; height: 7; radius: 4; color: "#5bd49a"; anchors.verticalCenter: parent.verticalCenter }
+            KText {
+                text: "Watching " + side.folders + (side.folders === 1 ? " folder" : " folders")
+                color: Theme.dim
+                font.pixelSize: 13
+            }
+        }
+        // With window buttons in the corner, settings and refresh live here (see Shell's search box).
+        Nav {
+            visible: !Prefs.tiling
+            icon: "settings"; label: "Settings"
+            onActivated: side.openSettings()
+            IconButton {
+                id: refresh
+                anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                size: 32
+                iconName: "refresh-cw"; tip: "Refresh Metadata"
+                enabled: !Library.enriching
+                onClicked: Library.refresh()
+                RotationAnimation on rotation { running: Library.enriching; from: 0; to: 360; duration: 1200; loops: Animation.Infinite
+                                                onStopped: refresh.rotation = 0 }
+            }
         }
     }
 }
