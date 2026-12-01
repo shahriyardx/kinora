@@ -111,15 +111,22 @@ Item {
             enabled: !Streams.busy
             onClicked: Streams.refresh(page.current.id)
         }
-        ListView {
+        // Group chips wrap onto more lines (no sideways scrolling); past three lines the box scrolls with the wheel.
+        Flickable {
             acceptedButtons: Qt.NoButton // desktop app: wheel, touchpad and scrollbar scroll; a mouse drag does not
             id: chips
             visible: page.current && page.current.groups.length > 0
             y: name.y + name.height + 16
-            width: parent.width; height: visible ? 34 : 0
-            orientation: ListView.Horizontal
-            spacing: 8
+            width: parent.width; height: visible ? Math.min(chipFlow.height, 3 * 32 + 2 * 8) : 0
+            contentHeight: chipFlow.height
             clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar { policy: chipFlow.height > chips.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+            Flow {
+            id: chipFlow
+            width: chips.width - 12
+            spacing: 8
+            Repeater {
             model: page.current ? [{ name: "", count: page.current.channels.length }].concat(page.current.groups) : []
             delegate: AbstractButton {
                 id: chip
@@ -145,6 +152,8 @@ Item {
                     }
                 }
                 onClicked: page.group = modelData.name
+            }
+            }
             }
         }
         ListView {

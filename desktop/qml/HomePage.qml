@@ -219,7 +219,7 @@ Flickable {
         // As many cards as fit the width, then the next row (no sideways scrolling).
         Grid {
             id: g
-            width: parent.width - 24
+            width: parent.width - 40
             topPadding: 14
             readonly property int gap: 18
             columns: Math.max(1, Math.floor((width + gap) / (156 + gap)))

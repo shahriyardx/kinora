@@ -94,27 +94,23 @@ Item {
             font.family: Theme.display; font.pixelSize: 19; font.weight: Font.Bold
             textFormat: Text.PlainText
         }
-        ListView {
-            id: lv
-            acceptedButtons: Qt.NoButton // desktop app: wheel, touchpad and scrollbar scroll; a mouse drag does not
-            // Starts 16 px left of the heading and puts the cards 14 px down (a horizontal list ignores
-            // topMargin), so the hover zoom is not cut off by clip.
-            x: -16
-            width: parent.width + 16
-            height: 225 + 62 + 8
-            orientation: ListView.Horizontal
-            spacing: 18
-            clip: true
-            leftMargin: 16
-            rightMargin: 24
+        // As many cards as fit the width, then the next row (no sideways scrolling).
+        Grid {
+            id: g
+            width: parent.width - 40
+            readonly property int gap: 18
+            columns: Math.max(1, Math.floor((width + gap) / (150 + gap)))
+            readonly property int cardWidth: Math.min(200, Math.floor((width + gap) / columns - gap))
+            columnSpacing: gap
+            rowSpacing: 12
+            Repeater {
             model: shelf.list
-            RowArrows { view: lv }
             delegate: Item {
                 id: card
                 required property var modelData
                 readonly property bool isOwned: page.owned(modelData)
                 readonly property bool isSaved: page.saved(modelData)
-                width: 150; height: 225 + 52 + 14
+                width: g.cardWidth; height: art.height + 52 + 14
                 Item {
                     y: 14
                     width: parent.width; height: parent.height - 14
@@ -122,7 +118,7 @@ Item {
                     Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
                     Poster {
                         id: art
-                        width: 150; height: 225
+                        width: card.width; height: Math.round(card.width * 1.5)
                         radius: 12
                         source: card.modelData.poster   // fixed https://image.tmdb.org prefix, built in Rust
                         name: card.modelData.name
@@ -140,6 +136,7 @@ Item {
                 }
                 HoverHandler { id: cardHover; cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: { page.selected = card.modelData; sheet.show(card.modelData, card.modelData.poster) } }
+            }
             }
         }
     }
