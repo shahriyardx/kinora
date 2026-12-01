@@ -361,7 +361,7 @@ struct PlayerView: View {
     }
 
     private func takeScreenshot() {
-        if p.screenshot(name: titleText) != nil { flash("camera.fill", "Saved to Pictures/Lumen") }
+        if p.screenshot(name: titleText) != nil { flash("camera.fill", "Saved to Pictures/Kinora") }
         else { flash("exclamationmark.triangle.fill", "Screenshot failed") }
     }
 

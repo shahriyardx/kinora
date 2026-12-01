@@ -1,7 +1,7 @@
 import Foundation
 import AppKit
 
-/// Streams magnet links and .torrent files by running the bundled `lumen-torrent` helper,
+/// Streams magnet links and .torrent files by running the bundled `kinora-torrent` helper,
 /// which downloads pieces in playback order and serves the files over a local HTTP address that mpv plays.
 @MainActor
 final class TorrentManager: ObservableObject {
@@ -26,13 +26,13 @@ final class TorrentManager: ObservableObject {
     private var buffer = Data()
 
     static var helper: URL? {
-        let candidates = [Bundle.main.resourceURL?.appendingPathComponent("lumen-torrent"),
-                          Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent("lumen-torrent"),
-                          URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("build/lumen-torrent")]
+        let candidates = [Bundle.main.resourceURL?.appendingPathComponent("kinora-torrent"),
+                          Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent("kinora-torrent"),
+                          URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("build/kinora-torrent")]
         return candidates.compactMap { $0 }.first { FileManager.default.isExecutableFile(atPath: $0.path) }
     }
 
-    static let cacheDir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("Lumen/torrents", isDirectory: true)
+    static let cacheDir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("Kinora/torrents", isDirectory: true)
 
     static func isTorrent(_ s: String) -> Bool {
         let l = s.lowercased()
@@ -41,7 +41,7 @@ final class TorrentManager: ObservableObject {
 
     func start(_ source: String) {
         stop()
-        guard let helper = Self.helper else { onError?("This build of Lumen has no torrent support. Build it with Go installed (see CONTRIBUTING)."); return }
+        guard let helper = Self.helper else { onError?("This build of Kinora has no torrent support. Build it with Go installed (see CONTRIBUTING)."); return }
         try? FileManager.default.createDirectory(at: Self.cacheDir, withIntermediateDirectories: true)
         let p = Process()
         p.executableURL = helper

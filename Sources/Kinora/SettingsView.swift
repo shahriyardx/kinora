@@ -34,7 +34,7 @@ private struct GeneralTab: View {
                 Picker("Appearance", selection: $appearance) {
                     Text("System").tag("system"); Text("Dark").tag("dark"); Text("Light").tag("light")
                 }.pickerStyle(.segmented)
-                Toggle("Quit Lumen when the last window closes", isOn: $quitOnClose)
+                Toggle("Quit Kinora when the last window closes", isOn: $quitOnClose)
             }
             Section("Power") {
                 Toggle("Keep the display awake while playing", isOn: $keepAwake)
@@ -101,7 +101,7 @@ private struct VideoTab: View {
             }
             Section("Screenshots") {
                 Picker("Format", selection: $screenshotFormat) { Text("PNG").tag("png"); Text("JPEG").tag("jpg") }.pickerStyle(.segmented)
-                Text("Saved to Pictures/Lumen.").font(.callout).foregroundStyle(.secondary)
+                Text("Saved to Pictures/Kinora.").font(.callout).foregroundStyle(.secondary)
             }
         }.formStyle(.grouped)
     }
@@ -315,7 +315,7 @@ private struct AdvancedTab: View {
             }
             Section {
                 Button("Show Data Folder in Finder") {
-                    let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Lumen")
+                    let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Kinora")
                     NSWorkspace.shared.activateFileViewerSelecting([d])
                 }
                 Button("Reset All Settings…", role: .destructive) { confirmReset = true }
@@ -346,7 +346,7 @@ private struct PluginsTab: View {
                     }))
                 }
             } header: { Text("Installed") } footer: {
-                if changed { Text("Restart Lumen for changes to take effect.").foregroundStyle(.orange) }
+                if changed { Text("Restart Kinora for changes to take effect.").foregroundStyle(.orange) }
             }
             Section {
                 Button("Open Plugins Folder") { NSWorkspace.shared.open(Plugins.dir) }

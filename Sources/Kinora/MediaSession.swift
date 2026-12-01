@@ -2,7 +2,7 @@ import Foundation
 import MediaPlayer
 import Combine
 
-/// Hooks Lumen into the system: keyboard media keys, Control Center and the lock screen "Now Playing" widget.
+/// Hooks Kinora into the system: keyboard media keys, Control Center and the lock screen "Now Playing" widget.
 @MainActor
 final class MediaSession {
     private let app: AppModel
@@ -36,7 +36,7 @@ final class MediaSession {
         let p = app.player
         lastPush = p.position
         var info: [String: Any] = [
-            MPMediaItemPropertyTitle: app.currentTitle.map { t in app.currentItem.map { AppModel.label(t, $0) } ?? t.name } ?? app.currentEntry?.name ?? "Lumen",
+            MPMediaItemPropertyTitle: app.currentTitle.map { t in app.currentItem.map { AppModel.label(t, $0) } ?? t.name } ?? app.currentEntry?.name ?? "Kinora",
             MPNowPlayingInfoPropertyElapsedPlaybackTime: p.position,
             MPNowPlayingInfoPropertyPlaybackRate: p.paused ? 0.0 : p.speed,
         ]

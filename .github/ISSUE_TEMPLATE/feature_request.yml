@@ -5,6 +5,6 @@ body:
   - type: textarea
     id: idea
     attributes:
-      label: What would you like Lumen to do?
+      label: What would you like Kinora to do?
       description: Describe the problem first, then the idea.
     validations: { required: true }

@@ -1,5 +1,5 @@
-// lumen-torrent downloads a torrent and serves its files over local HTTP so a player can stream them while they download.
-// Usage: lumen-torrent <magnet-or-.torrent-path> <download-dir>
+// kinora-torrent downloads a torrent and serves its files over local HTTP so a player can stream them while they download.
+// Usage: kinora-torrent <magnet-or-.torrent-path> <download-dir>
 // It prints one JSON object per line on stdout: files, ready, stats, error.
 package main
 
@@ -32,11 +32,11 @@ func fail(err error) {
 
 func main() {
 	if len(os.Args) < 3 {
-		fail(fmt.Errorf("usage: lumen-torrent <magnet|file.torrent> <dir>"))
+		fail(fmt.Errorf("usage: kinora-torrent <magnet|file.torrent> <dir>"))
 	}
 	source, dir := os.Args[1], os.Args[2]
 
-	// Lumen keeps our stdin open; when it closes the app is gone, so stop too.
+	// Kinora keeps our stdin open; when it closes the app is gone, so stop too.
 	go func() {
 		io.Copy(io.Discard, os.Stdin)
 		os.Exit(0)

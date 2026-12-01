@@ -5,7 +5,7 @@ import CMPV
 /// It runs a second, headless mpv on the same file and takes keyframe screenshots on a background queue.
 final class Thumbnailer: ObservableObject {
     @Published private(set) var image: NSImage?
-    private let queue = DispatchQueue(label: "lumen.thumbnailer", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "kinora.thumbnailer", qos: .userInitiated)
     private let lock = NSLock()
     private var wanted: Double?      // guarded by lock; newest request wins
     private var running = false      // guarded by lock

@@ -248,7 +248,7 @@ final class AppModel: ObservableObject {
         guard !folders.isEmpty else { return }
         let alert = NSAlert()
         alert.messageText = folders.count == 1 ? "Keep “\(folders[0].lastPathComponent)” in sync?" : "Keep these folders in sync?"
-        alert.informativeText = "Lumen can watch the folder and add new movies and episodes as soon as they appear."
+        alert.informativeText = "Kinora can watch the folder and add new movies and episodes as soon as they appear."
         alert.addButton(withTitle: "Watch Folder")
         alert.addButton(withTitle: "Just Add Once")
         if alert.runModal() == .alertFirstButtonReturn { folders.forEach { watch($0.path) } }

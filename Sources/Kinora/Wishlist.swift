@@ -20,7 +20,7 @@ final class Wishlist: ObservableObject {
 
     init(file: URL? = nil) {
         self.file = file ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Lumen", isDirectory: true).appendingPathComponent("wishlist.json")
+            .appendingPathComponent("Kinora", isDirectory: true).appendingPathComponent("wishlist.json")
         try? FileManager.default.createDirectory(at: self.file.deletingLastPathComponent(), withIntermediateDirectories: true)
         if let d = try? Data(contentsOf: self.file), let i = try? JSONDecoder().decode([WishItem].self, from: d) { items = i }
     }

@@ -1,12 +1,12 @@
-# Lumen plugins
+# Kinora plugins
 
-A Lumen plugin is an [mpv script](https://mpv.io/manual/stable/#lua-scripting), written in Lua or JavaScript. Scripts can add key bindings, show on-screen messages, change player settings, react to events and more.
+A Kinora plugin is an [mpv script](https://mpv.io/manual/stable/#lua-scripting), written in Lua or JavaScript. Scripts can add key bindings, show on-screen messages, change player settings, react to events and more.
 
 ## Install
 
-1. In Lumen, open **Settings → Plugins → Open Plugins Folder**.
+1. In Kinora, open **Settings → Plugins → Open Plugins Folder**. It is `~/Library/Application Support/Kinora/Plugins`.
 2. Put a `.lua` or `.js` file in it, or a folder that contains `main.lua` / `main.js`.
-3. Restart Lumen. Turn plugins on or off in **Settings → Plugins** (restart again to apply).
+3. Restart Kinora. Turn plugins on or off in **Settings → Plugins** (restart again to apply).
 
 Plugins run with full access to the player and your user account, so only install scripts you trust.
 
@@ -24,6 +24,6 @@ A copy is in [`examples/plugins/hello.lua`](examples/plugins/hello.lua). See the
 
 ## Notes
 
-- Keys that Lumen already uses (see **Settings → Shortcuts**) go to Lumen first. Other keys are passed to your script.
-- Lumen turns off mpv's own on-screen controller, so scripts that draw one will not show.
+- Keys that Kinora already uses (see **Settings → Shortcuts**) go to Kinora first. Other keys are passed to your script.
+- Kinora turns off mpv's own on-screen controller, so scripts that draw one will not show.
 - Plugins load once at startup.

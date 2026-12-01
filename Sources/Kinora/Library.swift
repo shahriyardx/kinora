@@ -14,12 +14,12 @@ final class Library: ObservableObject {
 
     private static func defaultFile() -> URL {
         let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Lumen", isDirectory: true)
+            .appendingPathComponent("Kinora", isDirectory: true)
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
         return d.appendingPathComponent("library.json")
     }
 
-    // shortcut: key lives in UserDefaults, not Keychain. Move it if Lumen ever ships a shared key.
+    // shortcut: key lives in UserDefaults, not Keychain. Move it if Kinora ever ships a shared key.
     private var apiKey: String { (UserDefaults.standard.string(forKey: "tmdbKey") ?? "").trimmingCharacters(in: .whitespaces) }
     var hasKey: Bool { !apiKey.isEmpty }
 

@@ -1,6 +1,6 @@
 import Foundation
 
-/// A Lumen plugin is an mpv script (Lua or JavaScript) kept in ~/Library/Application Support/Lumen/Plugins.
+/// A Kinora plugin is an mpv script (Lua or JavaScript) kept in ~/Library/Application Support/Kinora/Plugins.
 /// It is either a single `name.lua` / `name.js` file or a folder with a `main.lua` / `main.js` inside.
 struct Plugin: Identifiable, Hashable {
     let name: String
@@ -12,7 +12,7 @@ enum Plugins {
     static let disabledKey = "disabledPlugins"
 
     static let dir: URL = {
-        let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Lumen/Plugins", isDirectory: true)
+        let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Kinora/Plugins", isDirectory: true)
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
         return d
     }()

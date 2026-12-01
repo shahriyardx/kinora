@@ -18,7 +18,7 @@ enum Updater {
 
     /// `silent` keeps quiet when there is nothing new (the automatic check on launch).
     @MainActor static func check(silent: Bool) async {
-        var req = URLRequest(url: URL(string: "https://api.github.com/repos/shahriyardx/lumen/releases/latest")!)
+        var req = URLRequest(url: URL(string: "https://api.github.com/repos/shahriyardx/kinora/releases/latest")!)
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         let release = try? await URLSession.shared.data(for: req).0
         guard let release = release.flatMap({ try? JSONDecoder().decode(Release.self, from: $0) }) else {
@@ -27,13 +27,13 @@ enum Updater {
         }
         if isNewer(release.tag_name, than: current) {
             let a = NSAlert()
-            a.messageText = "Lumen \(release.tag_name) is available"
+            a.messageText = "Kinora \(release.tag_name) is available"
             a.informativeText = "You have \(current). Download the new version from GitHub and replace the app in Applications."
             a.addButton(withTitle: "Download")
             a.addButton(withTitle: "Later")
             if a.runModal() == .alertFirstButtonReturn, let u = URL(string: release.html_url) { NSWorkspace.shared.open(u) }
         } else if !silent {
-            alert("You are up to date", "Lumen \(current) is the latest version.")
+            alert("You are up to date", "Kinora \(current) is the latest version.")
         }
     }
 

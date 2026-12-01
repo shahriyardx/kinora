@@ -2,17 +2,17 @@
 import PackageDescription
 
 let package = Package(
-    name: "Lumen",
+    name: "Kinora",
     platforms: [.macOS(.v26)],
     targets: [
         .systemLibrary(name: "CMPV"),
         .executableTarget(
-            name: "Lumen",
+            name: "Kinora",
             dependencies: ["CMPV"],
             swiftSettings: [.unsafeFlags(["-Xcc", "-I/opt/homebrew/include"])],
             linkerSettings: [.unsafeFlags(["-L/opt/homebrew/lib", "-lmpv", "-Xlinker", "-rpath", "-Xlinker", "/opt/homebrew/lib"])]
         ),
-        .testTarget(name: "LumenTests", dependencies: ["Lumen"]),
+        .testTarget(name: "KinoraTests", dependencies: ["Kinora"]),
     ],
     swiftLanguageModes: [.v5]
 )

@@ -58,7 +58,7 @@ final class MPVLayer: CAOpenGLLayer {
                     mpv_render_param(type: MPV_RENDER_PARAM_OPENGL_INIT_PARAMS, data: glp),
                     mpv_render_param(type: MPV_RENDER_PARAM_INVALID, data: nil)]
                 let rc = mpv_render_context_create(&render, player.handle, &params)
-                if rc < 0 { NSLog("Lumen: mpv_render_context_create failed: %s", mpv_error_string(rc)) }
+                if rc < 0 { NSLog("Kinora: mpv_render_context_create failed: %s", mpv_error_string(rc)) }
             }
         }
         guard render != nil else { return }

@@ -5,17 +5,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 @main
-struct LumenApp: App {
+struct KinoraApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var app = AppModel()
     @AppStorage("appearance") private var appearance = "system"
     private var scheme: ColorScheme? { appearance == "dark" ? .dark : appearance == "light" ? .light : nil }
 
-    init() { Pref.register() }
+    init() { Self.migrateLumenFolders(); Pref.register() }
+
+    /// The app was called Lumen until 0.2.0. Move its data folders once, before anything reads them; on failure the app starts fresh.
+    private static func migrateLumenFolders() {
+        let fm = FileManager.default
+        for dir in [FileManager.SearchPathDirectory.applicationSupportDirectory, .cachesDirectory, .picturesDirectory] {
+            let base = fm.urls(for: dir, in: .userDomainMask)[0]
+            let old = base.appendingPathComponent("Lumen"), new = base.appendingPathComponent("Kinora")
+            guard fm.fileExists(atPath: old.path), !fm.fileExists(atPath: new.path) else { continue }
+            do { try fm.moveItem(at: old, to: new) } catch { NSLog("%@", "Kinora: could not move \(old.path): \(error.localizedDescription)") }
+        }
+    }
 
     var body: some Scene {
-        // A single window: opening a file from Finder while Lumen runs reuses it instead of making a second one.
-        Window("Lumen", id: "main") {
+        // A single window: opening a file from Finder while Kinora runs reuses it instead of making a second one.
+        Window("Kinora", id: "main") {
             RootView()
                 .environmentObject(app)
                 .environmentObject(app.library)

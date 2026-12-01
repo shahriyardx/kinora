@@ -1,4 +1,4 @@
-module lumen-torrent
+module kinora-torrent
 
 go 1.27.0
 

@@ -3,6 +3,7 @@ import Security
 
 /// Minimal Keychain wrapper for the OpenSubtitles password.
 enum Keychain {
+    // The service id app.lumen.player is kept from the Lumen days so existing users keep their saved password.
     private static func query(_ account: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "app.lumen.player", kSecAttrAccount as String: account]
     }
@@ -41,7 +42,7 @@ struct OpenSubtitles {
         var req = URLRequest(url: URL(string: base + path)!)
         req.httpMethod = method
         req.setValue(apiKey, forHTTPHeaderField: "Api-Key")
-        req.setValue("Lumen \(Updater.current)", forHTTPHeaderField: "User-Agent")
+        req.setValue("Kinora \(Updater.current)", forHTTPHeaderField: "User-Agent")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         if let body { req.httpBody = try JSONSerialization.data(withJSONObject: body) }
@@ -67,7 +68,7 @@ struct OpenSubtitles {
         let token = try JSONDecoder().decode(Login.self, from: try await request("/login", method: "POST", body: ["username": user, "password": password])).token
         let link = try JSONDecoder().decode(Link.self, from: try await request("/download", method: "POST", body: ["file_id": fileID], token: token)).link
         let (data, _) = try await URLSession.shared.data(from: URL(string: link)!)
-        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("Lumen/subtitles", isDirectory: true)
+        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("Kinora/subtitles", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let safe = name.replacingOccurrences(of: "/", with: "-")
         let url = dir.appendingPathComponent(safe.hasSuffix(".srt") ? safe : safe + ".srt")

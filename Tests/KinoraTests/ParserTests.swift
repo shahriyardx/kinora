@@ -1,6 +1,6 @@
 import Testing
 import Foundation
-@testable import Lumen
+@testable import Kinora
 
 @Suite struct ParserTests {
     @Test(arguments: [

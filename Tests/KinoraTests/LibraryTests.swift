@@ -1,12 +1,12 @@
 import Testing
 import Foundation
 import SwiftUI
-@testable import Lumen
+@testable import Kinora
 
 @MainActor
 @Suite struct LibraryTests {
     private func makeLibrary() throws -> (Library, URL) {
-        let dir = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("lumen-test-\(UUID().uuidString)")
+        let dir = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("kinora-test-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return (Library(file: dir.appendingPathComponent("library.json"), autoEnrich: false), dir)
     }

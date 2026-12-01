@@ -90,7 +90,7 @@ struct TMDBClient {
 enum ImageStore {
     static let dir: URL = {
         let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Lumen/images", isDirectory: true)
+            .appendingPathComponent("Kinora/images", isDirectory: true)
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
         return d
     }()

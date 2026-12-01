@@ -103,9 +103,9 @@ final class MPVPlayer: ObservableObject {
     func setSubDelay(_ s: Double) { setString("sub-delay", String(s)) }
     func setAudioDelay(_ s: Double) { setString("audio-delay", String(s)) }
     func frameStep() { command(["frame-step"]) }
-    /// Saves the current frame (without subtitles/UI) to ~/Pictures/Lumen. Returns nil if mpv could not write it.
+    /// Saves the current frame (without subtitles/UI) to ~/Pictures/Kinora. Returns nil if mpv could not write it.
     func screenshot(name: String) -> URL? {
-        let dir = FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask)[0].appendingPathComponent("Lumen", isDirectory: true)
+        let dir = FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask)[0].appendingPathComponent("Kinora", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH.mm.ss"
         let stamp = f.string(from: .now)
