@@ -150,11 +150,29 @@ final class Library: ObservableObject {
     // MARK: metadata
 
     func enrichAll() async {
-        guard hasKey, !enriching else { return }
-        enriching = true
-        defer { enriching = false }
-        for id in titles.filter({ $0.status == .pending }).map(\.id) {
-            if await !enrich(id) { break }   // stop on network/key errors, retry later
+        if hasKey, !enriching {
+            enriching = true
+            defer { enriching = false }
+            for id in titles.filter({ $0.status == .pending }).map(\.id) {
+                if await !enrich(id) { break }   // stop on network/key errors, retry later
+            }
+        }
+        await grabFrames()
+    }
+
+    private var grabbing = false
+    private var failedFrames = Set<String>()   // this session only, so an offline drive is tried again next launch
+
+    /// Series episodes with no picture get one frame from the video itself, one file at a time.
+    private func grabFrames() async {
+        guard !grabbing else { return }
+        grabbing = true; defer { grabbing = false }
+        let todo = titles.filter { $0.kind == .series }.flatMap { t in t.items.filter { $0.stillFile == nil }.map { (t.id, $0.path) } }
+        for (id, path) in todo where !failedFrames.contains(path) {
+            let name = await Task.detached(priority: .utility) { FrameGrabber.grab(path: path, into: ImageStore.dir) }.value
+            guard let name else { failedFrames.insert(path); continue }
+            guard let i = titles.firstIndex(where: { $0.id == id }), let j = titles[i].items.firstIndex(where: { $0.path == path }) else { continue }
+            if titles[i].items[j].stillFile == nil { titles[i].items[j].stillFile = name; save() }
         }
     }
 
@@ -228,7 +246,7 @@ final class Library: ObservableObject {
                       let j = titles[i].items.firstIndex(where: { $0.season == s && $0.episode == ep.episode_number }) else { continue }
                 titles[i].items[j].name = ep.name
                 titles[i].items[j].overview = ep.overview
-                titles[i].items[j].stillFile = still
+                if still != nil { titles[i].items[j].stillFile = still }   // keep a grabbed frame when TMDB has no still
             }
             save()
         }

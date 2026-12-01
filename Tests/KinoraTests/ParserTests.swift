@@ -74,3 +74,21 @@ import Foundation
         #expect(TMDBDetail.season(for: 5, in: s) == nil)
     }
 }
+
+@Suite struct FrameGrabberTests {
+    @Test func nameIsStableAndGrabWorks() throws {
+        #expect(FrameGrabber.frameName("/a/b.mkv") == FrameGrabber.frameName("/a/b.mkv"))
+        #expect(FrameGrabber.frameName("/a/b.mkv").count == "frame_".count + 16 + ".jpg".count)
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("kinora-frames-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let video = dir.appendingPathComponent("v.mp4").path
+        let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        p.arguments = ["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=d=3:s=320x180:r=10", "-pix_fmt", "yuv420p", video]
+        try p.run(); p.waitUntilExit()
+        guard p.terminationStatus == 0 else { return }   // no ffmpeg on this machine
+        let name = try #require(FrameGrabber.grab(path: video, into: dir))
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent(name).path))
+        #expect(FrameGrabber.grab(path: dir.appendingPathComponent("missing.mkv").path, into: dir) == nil)
+    }
+}
