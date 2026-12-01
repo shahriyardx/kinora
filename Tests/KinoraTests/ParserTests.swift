@@ -94,3 +94,40 @@ import Foundation
         #expect(FrameGrabber.grab(path: dir.appendingPathComponent("missing.mkv").path, into: dir) == nil)
     }
 }
+
+@Suite struct SkipTests {
+    private func chapters(_ t: [(Double, String)]) -> [Chapter] { t.enumerated().map { Chapter(id: $0, time: $1.0, title: $1.1) } }
+
+    @Test func chapterKinds() {
+        for t in ["Intro", "Opening", "OP", "OP1", "Opening Song", "Recap", "Previously on…"] { #expect(Chapter(id: 0, time: 0, title: t).kind == "intro", "\(t)") }
+        for t in ["Credits", "End Credits", "Ending", "ED", "ED2 - Song", "Outro"] { #expect(Chapter(id: 0, time: 0, title: t).kind == "credits", "\(t)") }
+        for t in ["", "Chapter 1", "Ed's Story", "Operation", "Introduction to Algebra", "The End", "Episode"] { #expect(Chapter(id: 0, time: 0, title: t).kind == "", "\(t)") }
+    }
+
+    @Test func learnsEarlyForwardJumpsPerSeason() {
+        #expect(Intros.learned(before: 45, after: 135)! == (45, 135))
+        #expect(Intros.learned(before: 45, after: 55) == nil)
+        #expect(Intros.learned(before: 45, after: 600) == nil)
+        #expect(Intros.learned(before: 1500, after: 1590) == nil)
+        #expect(Intros.learned(before: 135, after: 45) == nil)
+        #expect(Intros.key("/tv/Lupin/Lupin.S04E02.1080p.mkv") == "/tv/Lupin|S4")
+        #expect(Intros.key("/films/Inception.2010.mkv") == nil)
+        let f = FileManager.default.temporaryDirectory.appendingPathComponent("intros-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: f) }
+        Intros(file: f).set("/tv/Lupin|S4", (45, 135))
+        #expect(Intros(file: f).get("/tv/Lupin|S4")! == (45, 135))
+    }
+
+    @Test func offers() {
+        let c = chapters([(0, "Intro"), (15, "Episode"), (50, "Credits")])
+        #expect(SkipOffer.make(chapters: c, position: 5, duration: 60, hasNext: true, learned: nil)?.title == "Skip Intro")
+        #expect(SkipOffer.make(chapters: c, position: 5, duration: 60, hasNext: true, learned: nil)?.seekTo == 15)
+        #expect(SkipOffer.make(chapters: c, position: 30, duration: 60, hasNext: true, learned: nil) == nil)
+        #expect(SkipOffer.make(chapters: c, position: 55, duration: 60, hasNext: true, learned: nil)?.title == "Next Episode")
+        #expect(SkipOffer.make(chapters: c, position: 55, duration: 60, hasNext: false, learned: nil)?.title == "Skip Credits")
+        #expect(SkipOffer.make(chapters: [], position: 50, duration: 1400, hasNext: true, learned: (45, 135))?.seekTo == 135)
+        #expect(SkipOffer.make(chapters: [], position: 140, duration: 1400, hasNext: true, learned: (45, 135)) == nil)
+        #expect(SkipOffer.make(chapters: [], position: 1380, duration: 1400, hasNext: true, learned: nil)?.title == "Next Episode")
+        #expect(SkipOffer.make(chapters: [], position: 1380, duration: 1400, hasNext: false, learned: nil) == nil)
+    }
+}

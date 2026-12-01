@@ -88,6 +88,20 @@ struct PlayerView: View {
                     if !Task.isCancelled { withAnimation(.spring(duration: 0.4)) { app.resumeOffer = nil } }
                 }
             }
+            if let skip {
+                VStack {
+                    Spacer()
+                    HStack {
+                        Spacer()
+                        Button { doSkip(skip) } label: {
+                            Label(skip.title, systemImage: skip.symbol).font(.callout.weight(.semibold)).padding(.horizontal, 18).frame(height: 40).contentShape(Capsule())
+                        }
+                        .buttonStyle(PressStyle()).glassEffect(.regular.interactive(), in: .capsule)
+                        .padding(.trailing, 28).padding(.bottom, visible ? 190 : 48)
+                    }
+                }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
             if showQueue && app.queue.count > 1 {
                 HStack { Spacer(); QueuePanel(close: { showQueue = false }).padding(.top, fullscreen ? 56 : 80).padding(.trailing, 20).padding(.bottom, 130) }
                     .transition(.move(edge: .trailing).combined(with: .opacity))
@@ -112,6 +126,7 @@ struct PlayerView: View {
         .animation(.spring(duration: 0.45, bounce: 0.12), value: showControls || p.paused)
         .animation(.spring(duration: 0.3, bounce: 0.25), value: hud)
         .animation(.spring(duration: 0.4, bounce: 0.15), value: showQueue)
+        .animation(.spring(duration: 0.35, bounce: 0.15), value: skip)
         .onContinuousHover { phase in if case .active = phase { poke() } }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { _ in fullscreen = true; transitioning = false; poke() }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { _ in fullscreen = false; transitioning = false; poke() }
@@ -123,6 +138,14 @@ struct PlayerView: View {
             monitor = nil; scrollMonitor = nil; rightMonitor = nil
         }
     }
+
+    private var skip: SkipOffer? {
+        guard !app.mini, app.queue.indices.contains(app.queueIndex), !app.queue[app.queueIndex].live else { return nil }
+        return SkipOffer.make(chapters: p.chapters, position: p.position, duration: p.duration, hasNext: app.queueIndex + 1 < app.queue.count,
+                              learned: p.introEnd > 0 ? (p.introStart, p.introEnd) : nil)
+    }
+
+    private func doSkip(_ s: SkipOffer) { if let t = s.seekTo { p.seek(to: t) } else { app.playNext() } }
 
     private var controlsVisible: Bool { (showControls || p.paused) && !transitioning }
 
@@ -410,6 +433,7 @@ struct PlayerView: View {
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
             guard !e.modifierFlags.contains(.command), NSApp.keyWindow?.firstResponder is NSText == false else { return e }
             poke()
+            if e.keyCode == 36 || e.keyCode == 76, let skip { doSkip(skip); return nil }   // Return / Enter, like the pill's tooltip on Windows and Linux
             guard let name = Keymap.name(for: e), let action = Keymap.action(for: name) else {
                 // Plugins (mpv scripts) register their own key bindings; pass the key on to them.
                 if !Plugins.enabledPaths().isEmpty, let k = e.charactersIgnoringModifiers, k.count == 1 { p.command(["keypress", e.modifierFlags.contains(.shift) ? k.uppercased() : k]) }

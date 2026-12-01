@@ -10,7 +10,20 @@ struct Track: Identifiable, Hashable {
     var label: String { [title, lang].filter { !$0.isEmpty }.joined(separator: " · ").nonEmpty ?? "Track \(id)" }
 }
 
-struct Chapter: Identifiable { let id: Int; let time: Double; let title: String }
+struct Chapter: Identifiable {
+    let id: Int; let time: Double; let title: String
+
+    /// "intro", "credits" or "" (same rules as the Windows/Linux app). "OP"/"ED" count only in capitals, so "Ed's Story" stays a normal chapter.
+    var kind: String {
+        let words = title.split { !$0.isLetter && !$0.isNumber }.map(String.init)
+        func has(_ names: [String], _ short: String) -> Bool {
+            words.contains { names.contains($0.lowercased()) || $0.trimmingCharacters(in: .decimalDigits) == short }
+        }
+        if has(["intro", "opening", "recap", "previously"], "OP") { return "intro" }
+        if has(["credits", "ending", "outro", "endcredits"], "ED") { return "credits" }
+        return ""
+    }
+}
 
 private extension String { var nonEmpty: String? { isEmpty ? nil : self } }
 
@@ -26,6 +39,9 @@ final class MPVPlayer: ObservableObject {
     @Published var speed = 1.0
     @Published var tracks: [Track] = []
     @Published var chapters: [Chapter] = []
+    /// This season's learned intro (Skip Intro over [introStart, introEnd)); introEnd is 0 when there is none.
+    @Published var introStart = 0.0
+    @Published var introEnd = 0.0
     @Published var mediaInfo = ""
     /// Title / artist / album from the file tags, for audio-only playback.
     @Published var tags: (title: String, artist: String, album: String) = ("", "", "")
@@ -38,6 +54,10 @@ final class MPVPlayer: ObservableObject {
     private var lastSaved = 0.0
     /// True once mpv has started playing (after the resume seek). Earlier time-pos values are not real progress.
     private(set) var fileReady = false
+    private let intros = Intros()
+    private var introKey: String?
+    private var seekFrom: Double?     // position when a seek started while playing
+    private var seekLanded = false    // playback restarted after that seek: the next time-pos is where it landed
 
     init() {
         handle = mpv_create()
@@ -87,6 +107,10 @@ final class MPVPlayer: ObservableObject {
         ended = false
         failure = nil
         fileReady = false
+        introKey = Intros.key(target)
+        let intro = introKey.flatMap { intros.get($0) }
+        introStart = intro?.start ?? 0; introEnd = intro?.end ?? 0
+        seekFrom = nil; seekLanded = false
         duration = 0
         position = start
         lastSaved = start
@@ -190,7 +214,8 @@ final class MPVPlayer: ObservableObject {
             case MPV_EVENT_END_FILE:
                 let e = ev.pointee.data.assumingMemoryBound(to: mpv_event_end_file.self).pointee
                 if e.reason == MPV_END_FILE_REASON_ERROR { failure = String(cString: mpv_error_string(e.error)) }
-            case MPV_EVENT_PLAYBACK_RESTART: fileReady = true
+            case MPV_EVENT_PLAYBACK_RESTART: fileReady = true; seekLanded = seekFrom != nil
+            case MPV_EVENT_SEEK: if fileReady, seekFrom == nil { seekFrom = position }   // not the resume seek while loading
             case MPV_EVENT_FILE_LOADED: setFlag("pause", false); setString("speed", String(UserDefaults.standard.double(forKey: "defaultSpeed"))); refreshTracks(); refreshChapters(); refreshInfo(); refreshTags()
             default: break
             }
@@ -208,6 +233,7 @@ final class MPVPlayer: ObservableObject {
         switch name {
         case "time-pos":
             let t = data.load(as: Double.self)
+            if seekLanded { learnIntro(landedAt: t) }
             // Publishing every frame re-renders the whole glass UI on the thread that also draws video. 4 Hz is plenty.
             if abs(t - position) >= 0.25 { position = t }
             if fileReady, abs(t - lastSaved) > 5 { lastSaved = t; onPosition?(t, duration) }
@@ -238,6 +264,15 @@ final class MPVPlayer: ObservableObject {
             return Track(id: Int(string(k + "id")) ?? 0, type: string(k + "type"), title: string(k + "title"),
                          lang: string(k + "lang"), selected: string(k + "selected") == "yes")
         }
+    }
+
+    /// After a seek lands at `t`: an early forward jump of an intro's length becomes this season's intro (Skip Intro in its other episodes).
+    private func learnIntro(landedAt t: Double) {
+        guard let from = seekFrom else { return }
+        seekFrom = nil; seekLanded = false
+        guard let key = introKey, let intro = Intros.learned(before: from, after: t) else { return }
+        intros.set(key, intro)
+        introStart = intro.start; introEnd = intro.end
     }
 
     private func refreshChapters() {
