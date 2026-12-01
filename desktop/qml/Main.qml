@@ -13,7 +13,10 @@ Window {
     visible: true
     title: "Kinora"
     color: Theme.bg
-    flags: Qt.Window | Qt.FramelessWindowHint | (onTop ? Qt.WindowStaysOnTopHint : 0)
+    // Windows: startSystemMove/Resize only work with a system menu (WS_SYSMENU), and the
+    // min/max hints keep taskbar-click minimize and Win+arrow snapping. No frame is drawn.
+    flags: Qt.Window | Qt.FramelessWindowHint | Qt.WindowSystemMenuHint | Qt.WindowMinimizeButtonHint
+           | Qt.WindowMaximizeButtonHint | (onTop ? Qt.WindowStaysOnTopHint : 0)
 
     // Wayland apps cannot move their window or keep it on top; there the mini player only resizes.
     readonly property bool wayland: Qt.platform.pluginName.startsWith("wayland")
