@@ -62,8 +62,11 @@ $QtArch = 'win64_msvc2022_64'
 $Qt = "$Deps\Qt\$QtVersion\$($QtArch -replace '^win64_', '')"
 if (-not (Test-Path "$Qt\bin\qmake.exe")) {
     Run $python -m venv "$Deps\aqt"
-    # Pinned; aqt itself checks every Qt archive against Qt's published hashes.
-    Run "$Deps\aqt\Scripts\pip.exe" install --quiet aqtinstall==3.3.0
+    # Pinned to an exact commit (immutable): Qt 6.12 moved its Windows packages
+    # into one folder per compiler, and only aqtinstall after 3.3.0 (PR #1048)
+    # reads that layout. Switch back to a release (aqtinstall==3.4 or newer) once
+    # one is out. aqt itself checks every Qt archive against Qt's published hashes.
+    Run "$Deps\aqt\Scripts\pip.exe" install --quiet "aqtinstall @ git+https://github.com/miurahr/aqtinstall@4c759852b1108cc801d8e24979136b895b5155d4"
     # The base package holds qtbase, qtdeclarative and qtsvg: all the app uses.
     Run "$Deps\aqt\Scripts\aqt.exe" install-qt -O "$Deps\Qt" windows desktop $QtVersion $QtArch
 }

@@ -75,7 +75,7 @@ Intel Macs are not supported yet.
 
 ### Linux
 
-Works on any x86_64 distro with glibc 2.41 or newer: Debian 13, Ubuntu 25.04, Fedora 42 and later, Arch, openSUSE Tumbleweed and others (not yet Ubuntu 24.04 or Linux Mint 22). No root needed:
+Works on any x86_64 distro with glibc 2.36 or newer: Debian 12, Ubuntu 24.04, Linux Mint 22, Fedora, Arch, openSUSE and others. No root needed:
 
 ```sh
 curl -fsSL https://github.com/shahriyardx/kinora/releases/latest/download/install.sh | sh
@@ -125,7 +125,7 @@ sh desktop/packaging/linux/test-install.sh dist/kinora-<version>-linux-x86_64.ta
 sh desktop/packaging/linux/install.sh --from dist/kinora-<version>-linux-x86_64.tar.gz
 ```
 
-`--container` builds inside Debian 13 so the result runs on glibc 2.41 and newer. Without it the script uses your own Rust, Go, `patchelf` and Qt 6, and the result only runs on your glibc or newer. Upload the versioned tarball, `dist/kinora-linux-x86_64.tar.gz` and `dist/install.sh` to the release; `install.sh` downloads the fixed-name copy.
+`--container` builds inside Debian 12 so the result runs on glibc 2.36 and newer. Without it the script uses your own Rust, Go, `patchelf` and Qt 6, and the result only runs on your glibc or newer. Upload the versioned tarball, `dist/kinora-linux-x86_64.tar.gz` and `dist/install.sh` to the release; `install.sh` downloads the fixed-name copy.
 
 **Windows** (PowerShell, from the repo folder):
 
