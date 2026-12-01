@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+kinora-core = { path = "core" }
 cxx = "1.0.205"
 cxx-qt = "0.10.0"
 cxx-qt-lib = { version = "0.10.0", features = ["qt_full"] }
@@ -11,3 +12,6 @@ libmpv2 = "7.0.1"
 
 [build-dependencies]
 cxx-qt-build = "0.10.0"
+
+[workspace]
+members = ["core"]

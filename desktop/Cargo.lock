@@ -320,8 +320,13 @@ dependencies = [
  "cxx-qt",
  "cxx-qt-build",
  "cxx-qt-lib",
+ "kinora-core",
  "libmpv2",
 ]
+
+[[package]]
+name = "kinora-core"
+version = "0.1.0"
 
 [[package]]
 name = "libc"
