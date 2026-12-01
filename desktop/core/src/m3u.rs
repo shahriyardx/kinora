@@ -34,45 +34,52 @@ pub fn allowed_channel(url: &str, remote_playlist: bool) -> bool {
         "http://", "https://", "rtmp://", "rtmps://", "rtsp://", "rtsps://", "rtp://", "udp://",
         "mms://", "mmsh://", "srt://",
     ];
-    let l = url.trim().to_ascii_lowercase();
-    if NETWORK.iter().any(|s| l.starts_with(s)) {
+    let l = url.trim();
+    if NETWORK.iter().any(|s| l.to_ascii_lowercase().starts_with(s)) {
         return true;
     }
-    !remote_playlist && !names_other_computer(&l) && (l.starts_with("file://") || !l.contains("://"))
+    !remote_playlist && local_entry_ok(l, cfg!(windows))
 }
 
-/// A path or file URL on another computer: `\\server\share`, `//server/share`, `\\?\UNC\…`,
-/// `file://server/share`, `file:////server/share`. Opening one makes Windows connect over SMB and
-/// send the user's NTLM credentials to that server, so no playlist may name one, not even a
-/// playlist file on this disk (it may have been downloaded).
-pub fn names_other_computer(url: &str) -> bool {
-    // Slashes and backslashes may come percent-encoded; mpv decodes them in file URLs.
-    let mut u = url.trim().to_string();
-    for code in ["%2f", "%2F", "%5c", "%5C"] {
-        u = u.replace(code, "/");
-    }
-    let u = u.replace('\\', "/");
-    if u.starts_with("//") {
-        return true;
-    }
-    // Read as written: URL parsers normalise `file:////server` into a local-looking path.
-    if u.get(..5).is_some_and(|p| p.eq_ignore_ascii_case("file:")) {
-        let Some(authority) = u.get(5..).and_then(|r| r.strip_prefix("//")) else { return false }; // file:/path
-        if authority.starts_with("//") {
-            return true; // file:////server/share
+/// A local entry of a playlist from this disk, by allow-list. On Windows only a drive path
+/// (`C:\…`, `C:/…`, `file:///C:/…`) or a plain relative path: anything else (`\\server\share`,
+/// `//server`, `\\?\UNC\…`, `file://server/…`, percent-encoded forms) could make Windows connect
+/// to another computer over SMB and send the user's NTLM credentials. A blocklist of those forms
+/// kept missing variants, so only known-safe shapes pass. Elsewhere: paths and `file:///` URLs.
+fn local_entry_ok(entry: &str, windows: bool) -> bool {
+    let lower = entry.to_ascii_lowercase();
+    let path = if lower.starts_with("file:") {
+        if entry.contains('%') {
+            return false; // no encoded separators or hosts
         }
-        let host = authority.split('/').next().unwrap_or("");
-        return !host.is_empty() && !host.eq_ignore_ascii_case("localhost");
+        let rest = ["file:///", "file://localhost/"]
+            .iter()
+            .find(|p| lower.starts_with(*p))
+            .map(|p| &entry[p.len()..]);
+        match rest {
+            Some(r) if windows => r,
+            Some(r) => return !r.starts_with('/') && !r.starts_with('\\'),
+            None => return false,
+        }
+    } else {
+        entry
+    };
+    if !windows {
+        return !path.contains("://");
     }
-    false
+    let b = path.as_bytes();
+    let drive = b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'\\' || b[2] == b'/');
+    let relative = !path.starts_with(['/', '\\']) && !path.contains(':');
+    drive || relative
 }
 
-/// Whether any entry of a playlist (any non-comment line) names another computer. Checked before
-/// a playlist is handed to mpv as is, since mpv would open every entry.
-pub fn lists_other_computer(text: &str) -> bool {
+/// Whether every entry of a playlist file from this disk (non-comment lines) may be opened. Checked
+/// before such a playlist is handed to mpv as is, since mpv opens every entry itself.
+pub fn local_playlist_ok(text: &str) -> bool {
     text.lines()
         .map(str::trim)
-        .any(|l| !l.is_empty() && !l.starts_with('#') && names_other_computer(l))
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .all(|l| allowed_channel(l, false))
 }
 
 pub fn parse(text: &str) -> Vec<Channel> {
@@ -369,24 +376,29 @@ mod tests {
         assert!(!allowed_channel("/home/me/secret.mkv", true));
         assert!(!allowed_channel("edl://%10%/etc/passwd", true));
         assert!(!allowed_channel("lavfi://sine", true));
-        // Never another computer, even from a playlist file on this disk (NTLM leak on Windows).
+        // Windows: only drive paths and relative paths, never another computer (NTLM leak).
         for other in [
-            "\\\\evil\\share\\a.mkv", "//evil/share/a.mkv", "\\\\?\\UNC\\evil\\share\\a.mkv",
-            "file://evil/share/a.mkv", "FILE://Evil/share/a.mkv", "file:////evil/share/a.mkv", "file:\\\\evil\\s\\a.mkv",
-            "file:///%5C%5Cevil%5Cshare%5Ca.mkv", "file:///%2F%2Fevil/share/a.mkv", "file:%2F%2Fevil/share/a.mkv",
-            "%5c%5cevil%5cshare%5ca.mkv",
+            "\\\\evil\\share\\a.mkv", "//evil/share/a.mkv", "\\\\?\\UNC\\evil\\share\\a.mkv", "\\\\.\\UNC\\evil\\s\\a",
+            "/\\evil\\share\\a.mkv", "\\evil\\a.mkv", "file://evil/share/a.mkv", "FILE://Evil/share/a.mkv",
+            "file:////evil/share/a.mkv", "file:\\\\evil\\s\\a.mkv", "file:///%5C%5Cevil%5Cshare%5Ca.mkv",
+            "file:///%2F%2Fevil/share/a.mkv", "file:%2F%2Fevil/share/a.mkv", "file:///\\\\evil\\s\\a.mkv",
+            "smb:\\\\evil\\s", "C:evil", "edl://x", "lavfi://sine",
         ] {
-            assert!(!allowed_channel(other, false), "{other}");
+            assert!(!local_entry_ok(other, true), "{other}");
         }
-        assert!(allowed_channel("file:///home/me/a.mkv", false));
-        assert!(allowed_channel("file://localhost/home/me/a.mkv", false));
-        assert!(allowed_channel("/home/me/a.mkv", false));
-        assert!(allowed_channel("C:\\Videos\\a.mkv", false));
-        assert!(allowed_channel("relative/a.mkv", false));
-        assert!(allowed_channel("fé/vidéo.mkv", false)); // multi-byte text near the start must not panic
-        assert!(lists_other_computer("#EXTM3U\n/home/me/a.mkv\n\\\\evil\\share\\b.mkv\n"));
-        assert!(!lists_other_computer("#EXTM3U\n# \\\\comment\n/home/me/a.mkv\nhttps://x/b.mkv\n"));
-        assert!(allowed_channel("/home/me/video.mkv", false));
+        for ok in ["C:\\Videos\\a.mkv", "d:/films/a.mkv", "file:///C:/Videos/a.mkv", "Season 1\\a.mkv", "a.mkv", "fé/vidéo.mkv"] {
+            assert!(local_entry_ok(ok, true), "{ok}");
+        }
+        // Linux and Mac: paths and file:/// URLs; no other scheme.
+        for ok in ["/home/me/a.mkv", "relative/a.mkv", "file:///home/me/a.mkv", "file://localhost/home/me/a.mkv"] {
+            assert!(local_entry_ok(ok, false), "{ok}");
+        }
+        for bad in ["file://evil/share/a.mkv", "file:////evil/a", "edl://x", "file:///%2F%2Fevil/a"] {
+            assert!(!local_entry_ok(bad, false), "{bad}");
+        }
+        assert!(!local_playlist_ok("#EXTM3U\n/home/me/a.mkv\nedl://x\n"));
+        assert!(local_playlist_ok("#EXTM3U\n# edl://comment\nvideos/a.mkv\nhttps://x/b.mkv\n"));
+        assert!(allowed_channel("videos/a.mkv", false));
         assert!(allowed_channel("file:///home/me/video.mkv", false));
         assert!(!allowed_channel("edl://x", false));
     }
@@ -399,7 +411,7 @@ mod tests {
             id: Uuid::new_v4(),
             name: "P".into(),
             source: source.into(),
-            channels: parse("#EXTM3U\n#EXTINF:-1,A\nhttp://a/1\n#EXTINF:-1,B\nedl://x\n#EXTINF:-1,C\n/home/me/c.mkv\n"),
+            channels: parse("#EXTM3U\n#EXTINF:-1,A\nhttp://a/1\n#EXTINF:-1,B\nedl://x\n#EXTINF:-1,C\nvideos/c.mkv\n"),
             updated: Utc::now(),
         };
         crate::save_json(&file, &[mk("https://x/tv.m3u"), mk("/home/me/tv.m3u")]).unwrap();
