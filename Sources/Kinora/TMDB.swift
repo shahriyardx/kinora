@@ -29,6 +29,20 @@ struct TMDBDetail: Decodable {
     let first_air_date: String?
     let genres: [Genre]?
     let credits: Credits?
+    struct SeasonInfo: Decodable { let season_number: Int; let name: String? }
+    let seasons: [SeasonInfo]?
+
+    /// TMDB's season for the files' season number. Release names follow the streaming service, TMDB does not:
+    /// "Lupin S04" is TMDB's season 3, named "Part 4". A season named "<part|volume|vol.|season|book|chapter> <n>" wins, then the same number.
+    static func season(for n: Int, in seasons: [SeasonInfo]) -> Int? {
+        let words = ["part", "volume", "vol.", "season", "book", "chapter"]
+        let named = seasons.first { s in
+            let parts = (s.name ?? "").lowercased().split(separator: " ")
+            return parts.count == 2 && words.contains(String(parts[0])) && Int(parts[1]) == n
+        }
+        if let named { return named.season_number }
+        return seasons.contains { $0.season_number == n } ? n : nil
+    }
 }
 
 struct TMDBSeason: Decodable {

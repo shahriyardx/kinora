@@ -213,13 +213,15 @@ final class Library: ObservableObject {
         titles[i].backdropFile = backdrop
         titles[i].status = .matched
         save()
-        if kind == .series { await applyEpisodes(tmdbID: d.id, to: id, client: client) }
+        if kind == .series { await applyEpisodes(tmdbID: d.id, seasons: d.seasons ?? [], to: id, client: client) }
     }
 
-    private func applyEpisodes(tmdbID: Int, to id: UUID, client: TMDBClient) async {
+    private func applyEpisodes(tmdbID: Int, seasons info: [TMDBDetail.SeasonInfo], to id: UUID, client: TMDBClient) async {
         let seasons = Set(title(id)?.items.compactMap(\.season) ?? [])
         for s in seasons.sorted() {
-            guard let data = try? await client.season(tmdbID, s) else { continue }
+            // Without a seasons list (older cache) fall back to the same number.
+            guard let tmdbSeason = info.isEmpty ? s : TMDBDetail.season(for: s, in: info),
+                  let data = try? await client.season(tmdbID, tmdbSeason) else { continue }
             for ep in data.episodes {
                 let still = await ImageStore.download(ep.still_path, size: "w300")
                 guard let i = titles.firstIndex(where: { $0.id == id }),

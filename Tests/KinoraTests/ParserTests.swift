@@ -64,3 +64,13 @@ import Foundation
         #expect(safeFileName(".hidden") == "hidden")
     }
 }
+
+@Suite struct SeasonMatchTests {
+    @Test func partsMapByName() {
+        let s: [TMDBDetail.SeasonInfo] = [.init(season_number: 1, name: "Season 1"), .init(season_number: 2, name: "Part 3"), .init(season_number: 3, name: "Part 4")]
+        #expect(TMDBDetail.season(for: 1, in: s) == 1)
+        #expect(TMDBDetail.season(for: 3, in: s) == 2)
+        #expect(TMDBDetail.season(for: 4, in: s) == 3)
+        #expect(TMDBDetail.season(for: 5, in: s) == nil)
+    }
+}
