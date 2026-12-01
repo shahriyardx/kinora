@@ -59,8 +59,12 @@ in_container() { # image, install command
 in_container docker.io/library/fedora:latest "dnf install -y -q tar gzip findutils \
     mesa-libGL mesa-libEGL libX11 libX11-xcb libXext libxcb libwayland-client libwayland-cursor \
     libwayland-egl alsa-lib fontconfig harfbuzz vulkan-loader pipewire-libs libva libvdpau"
-in_container docker.io/library/ubuntu:latest "apt-get update -qq && apt-get install -y -qq \
-    libgl1 libegl1 libx11-6 libx11-xcb1 libxext6 libwayland-client0 libwayland-cursor0 \
+ubuntu_libs="libgl1 libegl1 libx11-6 libx11-xcb1 libxext6 libwayland-client0 libwayland-cursor0 \
     libwayland-egl1 libasound2t64 libfontconfig1 libharfbuzz0b libpipewire-0.3-0t64 \
     libva2 libva-drm2 libva-x11-2 libva-wayland2 libvdpau1 libp11-kit0 libusb-1.0-0 libxcb-render0 \
     libxcb-shape0 libxcb-xkb1"
+in_container docker.io/library/ubuntu:latest "apt-get update -qq && apt-get install -y -qq $ubuntu_libs"
+# The oldest bases the Debian 12 build targets (glibc 2.36 and 2.39).
+in_container docker.io/library/ubuntu:24.04 "apt-get update -qq && apt-get install -y -qq $ubuntu_libs"
+in_container docker.io/library/debian:12 "apt-get update -qq && apt-get install -y -qq \
+    $(echo "$ubuntu_libs" | sed 's/t64//g')"

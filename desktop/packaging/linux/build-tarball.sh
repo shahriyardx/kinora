@@ -4,12 +4,12 @@
 # (fixed name for the releases/latest/download URL install.sh uses) and
 # dist/install.sh.
 #
-#   sh build-tarball.sh --container   release build, runs on glibc 2.41+ (needs podman or docker)
+#   sh build-tarball.sh --container   release build, runs on glibc 2.36+ (needs podman or docker)
 #   sh build-tarball.sh               build with this machine's tools; runs on its glibc or newer
 #
 # The tarball only runs on the build machine's glibc or newer. The container is
-# Debian 13, the oldest Debian with mpv 0.38+ (the app uses the newer loadfile
-# syntax; Debian 12's mpv 0.35 cannot play files with it).
+# Debian 12 (glibc 2.36, mpv 0.35): the oldest base whose libmpv has client
+# API 2, which the libmpv2 crate needs (Ubuntu 22.04's mpv 0.34 does not).
 # Without --container it needs cargo, go, patchelf, and Qt 6 via $QMAKE or
 # qmake6/qmake on PATH.
 set -eu
@@ -31,31 +31,31 @@ if [ "${1:-}" = --container ]; then
     # The libxcb*/wayland/xkbcommon/glib packages are what the official Qt
     # binaries link to; they must be present so they can be found and bundled.
     cat >"$ctx/Dockerfile" <<EOF
-FROM docker.io/library/debian:13
+FROM docker.io/library/debian:12
 ENV DEBIAN_FRONTEND=noninteractive RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo \
     QMAKE=/opt/Qt/$qt_version/gcc_64/bin/qmake \
     PATH=/opt/cargo/bin:/usr/local/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential pkg-config curl ca-certificates git file patchelf python3-venv \
-    libmpv-dev libgl-dev libegl-dev libfontconfig1 libfreetype6 libdbus-1-3 libglib2.0-0t64 \
+    libmpv-dev libgl-dev libegl-dev libfontconfig1 libfreetype6 libdbus-1-3 libglib2.0-0 \
     libxkbcommon0 libxkbcommon-x11-0 libwayland-client0 libwayland-cursor0 libwayland-egl1 \
     libx11-xcb1 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
     libxcb-render-util0 libxcb-shape0 libxcb-shm0 libxcb-sync1 libxcb-xfixes0 \
     libxcb-xinerama0 libxcb-xinput0 libxcb-xkb1
-RUN python3 -m venv /opt/aqt && /opt/aqt/bin/pip install --quiet aqtinstall \
+RUN python3 -m venv /opt/aqt && /opt/aqt/bin/pip install --quiet aqtinstall==3.3.0 \
     && /opt/aqt/bin/aqt install-qt -O /opt/Qt linux desktop $qt_version linux_gcc_64
 RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal
 RUN curl -fsSL https://go.dev/dl/go$go_version.linux-amd64.tar.gz | tar -C /usr/local -xz
 EOF
-    "$engine" build -t kinora-build:debian13 "$ctx"
+    "$engine" build -t kinora-build:debian12 "$ctx"
     # Docker runs as real root, so hand the files back to the caller afterwards
     # (rootless podman's root already is the caller).
     own=true
-    case $engine in */docker) own="chown -R $(id -u):$(id -g) /src/dist /src/desktop/target/debian13" ;; esac
+    case $engine in */docker) own="chown -R $(id -u):$(id -g) /src/dist /src/desktop/target/debian12" ;; esac
     # Separate target dir: objects built against Debian's glibc must not mix
     # with the host's. Caches live in named volumes.
     "$engine" run --rm -v "$repo:/src" -v kinora-cargo:/opt/cargo/registry -v kinora-go:/root/go \
-        -e CARGO_TARGET_DIR=/src/desktop/target/debian13 kinora-build:debian13 \
+        -e CARGO_TARGET_DIR=/src/desktop/target/debian12 kinora-build:debian12 \
         sh -c "sh /src/desktop/packaging/linux/build-tarball.sh; s=\$?; $own 2>/dev/null; exit \$s"
     exit
 fi
