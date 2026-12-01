@@ -1,4 +1,5 @@
 //! The mpv player exposed to QML (port of MPVPlayer.swift plus the queue and stop logic of AppModel.swift).
+use std::ffi::CString;
 use super::settings::{plugin_paths, settings, update, update_quiet};
 use super::thumbs::Thumbnailer;
 use crate::platform::keep_awake::KeepAwake;
@@ -83,6 +84,9 @@ pub mod qobject {
         fn previous(self: Pin<&mut Player>);
         #[qinvokable]
         fn stop(self: Pin<&mut Player>);
+        /// On quit: saves the position and volume and sends mpv nothing (see `shutdown`).
+        #[qinvokable]
+        fn shutdown(self: Pin<&mut Player>);
         #[qinvokable]
         #[cxx_name = "togglePause"]
         fn toggle_pause(self: Pin<&mut Player>);
@@ -316,26 +320,72 @@ impl cxx_qt::Initialize for qobject::Player {
     }
 }
 
+/// mpv's string value of property `name` ("" when unset). Blocks until mpv's core answers, so it
+/// must not run on the GUI thread during playback (see `Player::set_str`).
+fn read_string(ctx: usize, name: &str) -> String {
+    let Ok(n) = CString::new(name) else { return String::new() };
+    // SAFETY: `ctx` is a live mpv handle (see `read_later`); the returned string is freed by mpv_free.
+    unsafe {
+        let p = libmpv2_sys::mpv_get_property_string(ctx as *mut libmpv2_sys::mpv_handle, n.as_ptr());
+        if p.is_null() {
+            return String::new();
+        }
+        let s = std::ffi::CStr::from_ptr(p).to_string_lossy().into_owned();
+        libmpv2_sys::mpv_free(p.cast());
+        s
+    }
+}
+
 impl qobject::Player {
     fn mpv(&self) -> Option<&Mpv> {
         self.rust().mpv.as_ref()
     }
 
+    // Never wait for mpv's core on this (GUI) thread: the core can be waiting for the video output,
+    // which waits for Qt's render thread, which waits for this thread to request the next frame
+    // (MpvItem's update callback). So writes are asynchronous and the automatic reads run on a
+    // worker thread (`read_later`). Only reads the user triggers from a menu stay synchronous.
+
     fn set_str(&self, name: &str, value: &str) {
-        if let Some(m) = self.mpv() {
-            let _ = m.set_property(name, value);
+        let Some(m) = self.mpv() else { return };
+        let (Ok(n), Ok(v)) = (CString::new(name), CString::new(value)) else { return };
+        let mut p = v.as_ptr();
+        // SAFETY: mpv copies the name and the string before returning.
+        unsafe {
+            libmpv2_sys::mpv_set_property_async(
+                m.ctx.as_ptr(), 0, n.as_ptr(), libmpv2_sys::mpv_format_MPV_FORMAT_STRING,
+                (&mut p as *mut *const std::ffi::c_char).cast(),
+            );
         }
     }
 
     fn string(&self, name: &str) -> String {
-        self.mpv().and_then(|m| m.get_property::<String>(name).ok()).unwrap_or_default()
+        self.mpv().map(|m| read_string(m.ctx.as_ptr() as usize, name)).unwrap_or_default()
     }
 
+    /// Queues an mpv command; false only when the arguments are invalid.
     fn cmd(&self, args: &[&str]) -> bool {
-        match (self.mpv(), args.split_first()) {
-            (Some(m), Some((name, rest))) => m.command(name, rest).is_ok(),
-            _ => false,
+        let Some(m) = self.mpv() else { return false };
+        let Ok(owned) = args.iter().map(|a| CString::new(*a)).collect::<Result<Vec<_>, _>>() else { return false };
+        if owned.is_empty() {
+            return false;
         }
+        let mut ptrs: Vec<*const std::ffi::c_char> = owned.iter().map(|a| a.as_ptr()).collect();
+        ptrs.push(std::ptr::null());
+        // SAFETY: mpv copies the arguments before returning.
+        unsafe { libmpv2_sys::mpv_command_async(m.ctx.as_ptr(), 0, ptrs.as_mut_ptr()) >= 0 }
+    }
+
+    /// Reads `names` on a worker thread and hands the values (same order) to `done` on this thread.
+    fn read_later(&self, names: &'static [&'static str], done: impl FnOnce(Pin<&mut Self>, Vec<String>) + Send + 'static) {
+        let Some(m) = self.mpv() else { return };
+        // The handle stays valid: mpv lives until the process ends (`main` exits without tearing it down).
+        let ctx = m.ctx.as_ptr() as usize;
+        let thread = self.qt_thread();
+        std::thread::spawn(move || {
+            let values = names.iter().map(|n| read_string(ctx, n)).collect();
+            let _ = thread.queue(move |p| done(p, values));
+        });
     }
 
     /// Pushes the settings into mpv (MPVPlayer.applyPrefs), skipping options that did not change.
@@ -519,33 +569,35 @@ impl qobject::Player {
         }
     }
 
-    fn refresh_tags(mut self: Pin<&mut Self>) {
-        let mut title = self.string("metadata/by-key/title");
-        if title.is_empty() {
-            title = self.string("media-title");
-        }
-        let (artist, album) = (self.string("metadata/by-key/artist"), self.string("metadata/by-key/album"));
-        self.as_mut().set_tag_title(QString::from(&title));
-        self.as_mut().set_tag_artist(QString::from(&artist));
-        self.set_tag_album(QString::from(&album));
+    fn refresh_tags(self: Pin<&mut Self>) {
+        const NAMES: &[&str] = &["metadata/by-key/title", "media-title", "metadata/by-key/artist", "metadata/by-key/album"];
+        self.read_later(NAMES, |mut p, v| {
+            let title = if v[0].is_empty() { &v[1] } else { &v[0] };
+            p.as_mut().set_tag_title(QString::from(title));
+            p.as_mut().set_tag_artist(QString::from(&v[2]));
+            p.set_tag_album(QString::from(&v[3]));
+        });
     }
 
     fn refresh_info(self: Pin<&mut Self>) {
-        let mut parts = Vec::new();
-        if let Ok(h) = self.string("video-params/h").parse::<i64>() {
-            parts.push(if h >= 2000 { "4K".to_owned() } else { format!("{h}p") });
-        }
-        if let Some(c) = self.string("video-codec").split(' ').next().filter(|c| !c.is_empty()) {
-            parts.push(c.to_uppercase());
-        }
-        if self.string("video-params/colormatrix") == "bt.2020-ncl" || self.string("video-params/gamma") == "pq" {
-            parts.push("HDR".to_owned());
-        }
-        let ch = self.string("audio-params/hr-channels");
-        if !ch.is_empty() {
-            parts.push(ch);
-        }
-        self.set_media_info(QString::from(&parts.join(" · ")));
+        const NAMES: &[&str] =
+            &["video-params/h", "video-codec", "video-params/colormatrix", "video-params/gamma", "audio-params/hr-channels"];
+        self.read_later(NAMES, |p, v| {
+            let mut parts = Vec::new();
+            if let Ok(h) = v[0].parse::<i64>() {
+                parts.push(if h >= 2000 { "4K".to_owned() } else { format!("{h}p") });
+            }
+            if let Some(c) = v[1].split(' ').next().filter(|c| !c.is_empty()) {
+                parts.push(c.to_uppercase());
+            }
+            if v[2] == "bt.2020-ncl" || v[3] == "pq" {
+                parts.push("HDR".to_owned());
+            }
+            if !v[4].is_empty() {
+                parts.push(v[4].clone());
+            }
+            p.set_media_info(QString::from(&parts.join(" · ")));
+        });
     }
 
     fn load(mut self: Pin<&mut Self>, target: String, start: f64) {
@@ -655,6 +707,17 @@ impl qobject::Player {
             self.next();
         } else {
             self.stop();
+        }
+    }
+
+    /// Quit while playing. Every mpv command waits for mpv's core; while it stops playback the core
+    /// waits for the video thread, which waits for Qt's render thread, which during quit waits for
+    /// this (GUI) thread: a deadlock. So only save; the process ends right after (`main`).
+    pub fn shutdown(mut self: Pin<&mut Self>) {
+        self.save_volume();
+        if self.rust().file_ready && *self.duration() > 0.0 {
+            let (target, p, d) = (self.target().clone(), *self.position(), *self.duration());
+            self.as_mut().progress(&target, p, d);
         }
     }
 

@@ -131,7 +131,7 @@ Window {
     Connections {
         target: Qt.application
         function onAboutToQuit() {
-            if (Player.active) Player.stop()
+            if (Player.active) Player.shutdown()
             Torrents.stop()
         }
     }

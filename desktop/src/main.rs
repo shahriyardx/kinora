@@ -68,7 +68,12 @@ fn main() {
         engine.load(&QUrl::from("qrc:/qt/qml/app/kinora/qml/Main.qml"));
     }
     let code = app.as_mut().map(|a| a.exec()).unwrap_or(1);
-    // Exit without running destructors: mpv must not be torn down while the
-    // render thread may still hold its render context.
-    std::process::exit(code);
+    // End the process here, without destructors or C/C++ exit handlers: mpv and Qt's render thread
+    // are still running, and tearing either down (or Qt's global objects) can wait on the other.
+    // Everything that must be kept was saved in aboutToQuit (Player.shutdown, Library, settings).
+    unsafe extern "C" {
+        fn _exit(code: i32) -> !;
+    }
+    // SAFETY: plain libc/CRT call; nothing runs after it.
+    unsafe { _exit(code) }
 }

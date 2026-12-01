@@ -237,8 +237,8 @@ Item {
         case "back": if (fullscreen) toggleFullscreen(); else Player.stop(); break
         case "fullscreen": toggleFullscreen(); break
         case "mute": {
+            const m = !Player.muted   // the state after this toggle (the command is asynchronous)
             Player.command(["cycle", "mute"])
-            const m = Player.get("mute") === "yes"
             flash(m ? "volume-x" : "volume-2", m ? "Muted" : "Sound on")
             break
         }
