@@ -8,6 +8,7 @@
 - Episodes without a TMDB picture get a frame from the video itself, and show "Episode 3" instead of a file name
 - Skip Intro, Skip Credits and Next Episode button (also on Return): from chapter names, from an intro you skipped in another episode of the season, and at the end of an episode with no credits chapter
 - Discover rows and Streams group chips wrap to the window width instead of scrolling sideways
+- Settings: "Check and save" for the TMDB and OpenSubtitles keys tells you whether they work (and how many subtitles you can download a day) instead of saving silently
 
 ## 0.2.0 - 2026-12-01
 - Watched folders: new videos in a watched folder are added automatically (FSEvents plus a periodic rescan). Deleted files can be removed from the library; offline folders are never cleaned

@@ -149,9 +149,12 @@ private struct SubtitlesTab: View {
     @AppStorage("subBackground") private var subBackground = false
     @AppStorage("subBold") private var subBold = false
     @AppStorage("subOverrideASS") private var subOverrideASS = false
-    @AppStorage("osKey") private var osKey = ""
-    @AppStorage("osUser") private var osUser = ""
+    // Not @AppStorage: the fields are saved by "Check and save" only.
+    @State private var osKey = UserDefaults.standard.string(forKey: "osKey") ?? ""
+    @State private var osUser = UserDefaults.standard.string(forKey: "osUser") ?? ""
     @State private var osPass = Keychain.get("opensubtitles-password") ?? ""
+    @State private var osBusy = false
+    @State private var osStatus: KeyCheck?
     private let fonts = NSFontManager.shared.availableFontFamilies
 
     var body: some View {
@@ -159,7 +162,8 @@ private struct SubtitlesTab: View {
             Section {
                 TextField("API key", text: $osKey)
                 TextField("Username", text: $osUser)
-                SecureField("Password", text: $osPass).onChange(of: osPass) { _, v in Keychain.set(v, for: "opensubtitles-password") }
+                SecureField("Password", text: $osPass).onSubmit(checkOpenSubtitles)
+                CheckLine(status: osStatus, busy: osBusy, action: checkOpenSubtitles)
             } header: { Text("OpenSubtitles (online search)") } footer: {
                 Text("Create a free account and API consumer at opensubtitles.com. The password is kept in your Keychain.").font(.caption)
             }
@@ -195,13 +199,46 @@ private struct SubtitlesTab: View {
             }
         }.formStyle(.grouped)
     }
+
+    private func checkOpenSubtitles() {
+        guard !osBusy else { return }
+        let key = osKey.trimmingCharacters(in: .whitespaces), user = osUser.trimmingCharacters(in: .whitespaces), pass = osPass
+        UserDefaults.standard.set(key, forKey: "osKey")
+        UserDefaults.standard.set(user, forKey: "osUser")
+        if pass != (Keychain.get("opensubtitles-password") ?? "") { Keychain.set(pass, for: "opensubtitles-password") }
+        osBusy = true
+        Task {
+            osStatus = key.isEmpty ? KeyCheck(ok: false, text: "Paste your API key first.")
+                : await KeyCheck.run("OpenSubtitles") { try await OpenSubtitles(apiKey: key).check(user: user, password: pass) }
+            osBusy = false
+        }
+    }
+}
+
+/// "Check and save" under a key's fields, with the result (or "Checking…") beside it.
+private struct CheckLine: View {
+    let status: KeyCheck?
+    let busy: Bool
+    let action: () -> Void
+
+    var body: some View {
+        HStack {
+            if busy { Text("Checking…").foregroundStyle(.secondary) }
+            else if let status { Text(status.text).foregroundStyle(status.ok ? Color.green : Color.red).textSelection(.enabled) }
+            Spacer()
+            Button("Check and save", action: action).disabled(busy)
+        }
+        .font(.callout)
+    }
 }
 
 private struct LibraryTab: View {
     @EnvironmentObject var library: Library
     @EnvironmentObject var app: AppModel
     @AppStorage("syncRemoveMissing") private var removeMissing = true
-    @AppStorage("tmdbKey") private var key = ""
+    @State private var key = UserDefaults.standard.string(forKey: "tmdbKey") ?? ""   // saved by "Check and save" only
+    @State private var keyBusy = false
+    @State private var keyStatus: KeyCheck?
     @AppStorage("tmdbLanguage") private var language = "en-US"
     @State private var confirm: String?
     private let languages = [("English (US)", "en-US"), ("English (UK)", "en-GB"), ("Hindi", "hi-IN"), ("Malayalam", "ml-IN"), ("Tamil", "ta-IN"), ("Telugu", "te-IN"),
@@ -211,7 +248,8 @@ private struct LibraryTab: View {
     var body: some View {
         Form {
             Section("TMDB") {
-                SecureField("API key or read access token", text: $key).onSubmit { Task { await library.enrichAll() } }
+                SecureField("API key or read access token", text: $key).onSubmit(checkTMDB)
+                CheckLine(status: keyStatus, busy: keyBusy, action: checkTMDB)
                 Link("Get a free key at themoviedb.org", destination: URL(string: "https://www.themoviedb.org/settings/api")!)
                 Picker("Metadata language", selection: $language) { ForEach(languages, id: \.1) { Text($0.0).tag($0.1) } }
                 Text("Posters and details download once and are kept on this Mac, so your library works offline.").font(.callout).foregroundStyle(.secondary)
@@ -250,6 +288,19 @@ private struct LibraryTab: View {
             }
             Section { Text("This product uses the TMDB API but is not endorsed or certified by TMDB.").font(.footnote).foregroundStyle(.secondary) }
         }.formStyle(.grouped)
+    }
+
+    private func checkTMDB() {
+        guard !keyBusy else { return }
+        let k = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        UserDefaults.standard.set(k, forKey: "tmdbKey")
+        keyBusy = true
+        Task {
+            let r = k.isEmpty ? KeyCheck(ok: false, text: "Paste a key first.")
+                : await KeyCheck.run("TMDB") { try await TMDBClient(key: k).check(); return "The key works." }
+            keyStatus = r; keyBusy = false
+            if r.ok { await library.enrichAll() }   // look up what was waiting for a key
+        }
     }
 }
 

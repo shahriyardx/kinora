@@ -195,7 +195,7 @@ final class Library: ObservableObject {
             try await apply(tmdbID: best.id, to: id)
             notice = nil
             return true
-        } catch let e as URLError where [.notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotFindHost].contains(e.code) {
+        } catch let e as URLError where e.offline {
             notice = "Offline. Posters and details will load when you reconnect."
             return false
         } catch {

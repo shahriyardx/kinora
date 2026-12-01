@@ -69,6 +69,24 @@ struct OpenSubtitles {
         return try JSONDecoder().decode(R.self, from: try await request(path)).data
     }
 
+    /// Settings' "Check and save": the key alone (no username yet), or a full login. Returns what to tell the user.
+    func check(user: String, password: String) async throws -> String {
+        let user = user.trimmingCharacters(in: .whitespaces)
+        if user.isEmpty {
+            _ = try await request("/infos/formats")
+            return "The key works. Add your username and password to download subtitles."
+        }
+        return Self.signedIn(try await request("/login", method: "POST", body: ["username": user, "password": password]))
+    }
+
+    /// The login answer as a sentence, with the daily download allowance when OpenSubtitles sends it.
+    static func signedIn(_ login: Data) -> String {
+        struct User: Decodable { let allowed_downloads: Int? }
+        struct Login: Decodable { let user: User? }
+        guard let n = (try? JSONDecoder().decode(Login.self, from: login))?.user?.allowed_downloads else { return "Signed in." }
+        return "Signed in. You can download \(n) subtitles a day."
+    }
+
     /// Logs in, asks for a download link and saves the subtitle into the caches folder.
     func download(fileID: Int, name: String, user: String, password: String) async throws -> URL {
         struct Login: Decodable { let token: String }
