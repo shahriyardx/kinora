@@ -33,6 +33,14 @@ struct SubtitleHit: Identifiable, Decodable {
     let attributes: Attributes
 }
 
+/// A file name safe on any filesystem: no path separators, reserved or control characters, no leading dots.
+func safeFileName(_ name: String, fallback: String = "subtitle") -> String {
+    let bad = CharacterSet(charactersIn: "/\\:?*\"<>|").union(.controlCharacters)
+    let clean = name.unicodeScalars.map { bad.contains($0) ? "-" : String($0) }.joined()
+    let trimmed = String(clean.drop { $0 == "." }).trimmingCharacters(in: .whitespaces)
+    return trimmed.isEmpty ? fallback : trimmed
+}
+
 /// OpenSubtitles.com REST API. Needs the user's own API key; downloading also needs their account login.
 struct OpenSubtitles {
     let apiKey: String
@@ -47,7 +55,7 @@ struct OpenSubtitles {
         if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         if let body { req.httpBody = try JSONSerialization.data(withJSONObject: body) }
         let (data, resp) = try await URLSession.shared.data(for: req)
-        if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
+        if let h = resp as? HTTPURLResponse, !(200..<300).contains(h.statusCode) {
             let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["message"] as? String
             throw StreamError(h.statusCode == 401 ? "OpenSubtitles rejected the key or login. Check Settings → Subtitles." : (msg ?? "OpenSubtitles error \(h.statusCode)"))
         }
@@ -67,10 +75,12 @@ struct OpenSubtitles {
         struct Link: Decodable { let link: String }
         let token = try JSONDecoder().decode(Login.self, from: try await request("/login", method: "POST", body: ["username": user, "password": password])).token
         let link = try JSONDecoder().decode(Link.self, from: try await request("/download", method: "POST", body: ["file_id": fileID], token: token)).link
-        let (data, _) = try await URLSession.shared.data(from: URL(string: link)!)
+        guard let linkURL = URL(string: link), linkURL.scheme == "https" else { throw StreamError("OpenSubtitles sent a download link Kinora cannot use.") }
+        let (data, resp) = try await URLSession.shared.data(from: linkURL)
+        if let h = resp as? HTTPURLResponse, !(200..<300).contains(h.statusCode) { throw StreamError("Subtitle download failed (\(h.statusCode)).") }
         let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("Kinora/subtitles", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let safe = name.replacingOccurrences(of: "/", with: "-")
+        let safe = safeFileName(name)
         let url = dir.appendingPathComponent(safe.hasSuffix(".srt") ? safe : safe + ".srt")
         try data.write(to: url)
         return url

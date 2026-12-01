@@ -142,8 +142,13 @@ final class AppModel: ObservableObject {
         if t.lowercased().hasPrefix("magnet:") { torrents.start(t); return }
         if t.lowercased().hasSuffix(".torrent"), let u = URL(string: t), u.scheme?.hasPrefix("http") == true {
             Task {
-                guard let (data, _) = try? await URLSession.shared.data(from: u) else { errorMessage = "Could not download that .torrent file."; return }
-                let f = FileManager.default.temporaryDirectory.appendingPathComponent(u.lastPathComponent)
+                // Torrent files are small; refuse anything bigger than 10 MB.
+                guard let (data, resp) = try? await URLSession.shared.data(from: u), data.count <= 10_000_000, resp.expectedContentLength <= 10_000_000 else {
+                    errorMessage = "Could not download that .torrent file (missing, or larger than 10 MB)."; return
+                }
+                let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("Kinora/downloads", isDirectory: true)
+                try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                let f = dir.appendingPathComponent(safeFileName(u.lastPathComponent, fallback: "download.torrent"))
                 try? data.write(to: f); torrents.start(f.path)
             }
             return

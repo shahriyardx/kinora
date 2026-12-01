@@ -56,3 +56,11 @@ import Foundation
         #expect(M3U.isChannelList("#EXTM3U\n#EXTINF:-1,Ch\nhttp://a/b"))
     }
 }
+
+@Suite struct SafeNameTests {
+    @Test func cleansNames() {
+        #expect(safeFileName("../a:b?.srt") == "-a-b-.srt")
+        #expect(safeFileName("...") == "subtitle")
+        #expect(safeFileName(".hidden") == "hidden")
+    }
+}
