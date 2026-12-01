@@ -1,7 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 - 2026-12-01
 - Renamed to Kinora. Your library, settings and plugins move over automatically on first launch.
+- Playlists downloaded from the web can only list network streams, never files on your Mac
+- Subtitle and .torrent downloads no longer crash on a bad link, report server errors, and save under a clean file name; .torrent files over 10 MB are refused
+- Series whose TMDB seasons are named differently from your files (for example "Lupin S04" is TMDB's "Part 4") now get their titles and pictures
+- Episodes without a TMDB picture get a frame from the video itself, and show "Episode 3" instead of a file name
+- Discover rows and Streams group chips wrap to the window width instead of scrolling sideways
 
 ## 0.2.0 - 2026-12-01
 - Watched folders: new videos in a watched folder are added automatically (FSEvents plus a periodic rescan). Deleted files can be removed from the library; offline folders are never cleaned
