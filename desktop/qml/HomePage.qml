@@ -216,28 +216,22 @@ Flickable {
             font.family: Theme.display; font.pixelSize: 19; font.weight: Font.Bold
             textFormat: Text.PlainText
         }
-        ListView {
-            id: lv
-            acceptedButtons: Qt.NoButton // desktop app: wheel, touchpad and scrollbar scroll; a mouse drag does not
-            // Extends 16 px left of the heading (x/leftMargin) and puts the cards 14 px down (a horizontal
-            // list ignores topMargin), so the hover zoom of a card is not cut off by clip.
-            x: -16
-            width: parent.width + 16
-            height: 234 + 60 + 8
-            orientation: ListView.Horizontal
-            spacing: 18
-            clip: true
-            model: row.list
-            RowArrows { view: lv }
-            leftMargin: 16
-            rightMargin: 24
-            delegate: Item {
-                required property var modelData
-                width: card.width; height: ListView.view.height
+        // As many cards as fit the width, then the next row (no sideways scrolling).
+        Grid {
+            id: g
+            width: parent.width - 24
+            topPadding: 14
+            readonly property int gap: 18
+            columns: Math.max(1, Math.floor((width + gap) / (156 + gap)))
+            readonly property int cardWidth: Math.min(200, Math.floor((width + gap) / columns - gap))
+            columnSpacing: gap
+            rowSpacing: 26
+            Repeater {
+                model: row.list
                 PosterCard {
-                    id: card
-                    y: 14
-                    title: parent.modelData
+                    required property var modelData
+                    title: modelData
+                    posterWidth: g.cardWidth
                     onClicked: row.shell.activate(title)
                     onMenu: row.shell.titleMenu(title)
                 }
