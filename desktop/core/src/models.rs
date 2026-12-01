@@ -1,0 +1,230 @@
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Movie,
+    Series,
+}
+
+impl Kind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Kind::Movie => "movie",
+            Kind::Series => "series",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MatchStatus {
+    #[default]
+    Pending,
+    Matched,
+    NotFound,
+}
+
+/// One playable file: a movie file, or one episode.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Item {
+    pub path: String,
+    pub season: Option<i32>,
+    pub episode: Option<i32>,
+    pub name: Option<String>,
+    pub overview: Option<String>,
+    pub still_file: Option<String>,
+    #[serde(default)]
+    pub position: f64,
+    #[serde(default)]
+    pub duration: f64,
+    pub last_played: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub watched: bool,
+}
+
+impl Item {
+    pub fn fraction(&self) -> f64 {
+        if self.duration > 0.0 {
+            (self.position / self.duration).min(1.0)
+        } else {
+            0.0
+        }
+    }
+    pub fn in_progress(&self) -> bool {
+        self.position > 30.0 && self.fraction() < 0.92
+    }
+    /// "S1E2" (no zero padding, as on Mac).
+    pub fn code(&self) -> Option<String> {
+        Some(format!("S{}E{}", self.season?, self.episode?))
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Title {
+    pub id: Uuid,
+    pub kind: Kind,
+    pub name: String,
+    pub year: Option<i32>,
+    #[serde(rename = "tmdbID")]
+    pub tmdb_id: Option<i64>,
+    #[serde(default)]
+    pub status: MatchStatus,
+    #[serde(default)]
+    pub overview: String,
+    pub rating: Option<f64>,
+    #[serde(default)]
+    pub genres: Vec<String>,
+    #[serde(default)]
+    pub cast: Vec<String>,
+    pub poster_file: Option<String>,
+    pub backdrop_file: Option<String>,
+    pub items: Vec<Item>,
+}
+
+impl Title {
+    pub fn new(kind: Kind, name: String, year: Option<i32>, items: Vec<Item>) -> Self {
+        Title {
+            id: Uuid::new_v4(),
+            kind,
+            name,
+            year,
+            tmdb_id: None,
+            status: MatchStatus::Pending,
+            overview: String::new(),
+            rating: None,
+            genres: vec![],
+            cast: vec![],
+            poster_file: None,
+            backdrop_file: None,
+            items,
+        }
+    }
+
+    pub fn last_played(&self) -> Option<DateTime<Utc>> {
+        self.items.iter().filter_map(|i| i.last_played).max()
+    }
+
+    pub fn all_watched(&self) -> bool {
+        !self.items.is_empty() && self.items.iter().all(|i| i.watched)
+    }
+
+    /// Item to play when the card is clicked: in-progress first (most recent), then first unwatched, then the first.
+    pub fn resume_item(&self) -> Option<&Item> {
+        self.items
+            .iter()
+            .filter(|i| i.in_progress())
+            .max_by_key(|i| i.last_played.unwrap_or(DateTime::<Utc>::MIN_UTC))
+            .or_else(|| self.items.iter().find(|i| !i.watched))
+            .or(self.items.first())
+    }
+}
+
+/// A movie or series saved from TMDB to watch later. Poster is stored on disk so the wishlist works offline.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WishItem {
+    #[serde(rename = "tmdbID")]
+    pub tmdb_id: i64,
+    pub kind: Kind,
+    pub name: String,
+    pub year: Option<i32>,
+    #[serde(default)]
+    pub overview: String,
+    pub rating: Option<f64>,
+    pub poster_file: Option<String>,
+    pub added: DateTime<Utc>,
+}
+
+impl WishItem {
+    /// "movie-603".
+    pub fn id(&self) -> String {
+        format!("{}-{}", self.kind.as_str(), self.tmdb_id)
+    }
+}
+
+/// One playable entry from an M3U playlist (an IPTV channel or a VOD file).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Channel {
+    pub id: Uuid,
+    pub name: String,
+    pub url: String,
+    pub logo: Option<String>,
+    pub group: Option<String>,
+    /// #EXTINF duration of -1 (or 0) means a live stream.
+    #[serde(default = "yes")]
+    pub live: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Playlist {
+    pub id: Uuid,
+    pub name: String,
+    /// Where it came from, so it can be refreshed: an http(s) URL or a file path.
+    pub source: String,
+    #[serde(default)]
+    pub channels: Vec<Channel>,
+    pub updated: DateTime<Utc>,
+}
+
+impl Playlist {
+    /// Distinct group names, sorted.
+    pub fn groups(&self) -> Vec<String> {
+        let mut g: Vec<String> = self
+            .channels
+            .iter()
+            .filter_map(|c| c.group.clone())
+            .collect();
+        g.sort();
+        g.dedup();
+        g
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn item_helpers() {
+        let mut i = Item {
+            position: 600.0,
+            duration: 6000.0,
+            season: Some(1),
+            episode: Some(2),
+            ..Default::default()
+        };
+        assert!(i.in_progress());
+        assert_eq!(i.code().as_deref(), Some("S1E2"));
+        i.position = 20.0;
+        assert!(!i.in_progress());
+        i.position = 5600.0;
+        assert!(!i.in_progress());
+        assert_eq!(Item::default().fraction(), 0.0);
+    }
+
+    #[test]
+    fn title_round_trips_as_json() {
+        let mut t = Title::new(
+            Kind::Series,
+            "X".into(),
+            None,
+            vec![Item {
+                path: "/a".into(),
+                ..Default::default()
+            }],
+        );
+        t.items[0].last_played = Some(Utc::now());
+        let s = serde_json::to_string(&t).unwrap();
+        assert!(s.contains("\"kind\":\"series\"") && s.contains("\"status\":\"pending\""));
+        assert_eq!(serde_json::from_str::<Title>(&s).unwrap(), t);
+    }
+}

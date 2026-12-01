@@ -1,0 +1,64 @@
+use std::cmp::Ordering;
+
+/// Finder-style order: case-insensitive, digit runs compared as numbers ("Ep 2" < "Ep 10").
+pub fn natural_cmp(a: &str, b: &str) -> Ordering {
+    let (mut x, mut y) = (a.chars().peekable(), b.chars().peekable());
+    loop {
+        match (x.peek().copied(), y.peek().copied()) {
+            (None, None) => return a.cmp(b),
+            (None, _) => return Ordering::Less,
+            (_, None) => return Ordering::Greater,
+            (Some(c), Some(d)) if c.is_ascii_digit() && d.is_ascii_digit() => {
+                let n: String = std::iter::from_fn(|| x.next_if(char::is_ascii_digit)).collect();
+                let m: String = std::iter::from_fn(|| y.next_if(char::is_ascii_digit)).collect();
+                let (n, m) = (n.trim_start_matches('0'), m.trim_start_matches('0'));
+                let o = n.len().cmp(&m.len()).then_with(|| n.cmp(m));
+                if o != Ordering::Equal {
+                    return o;
+                }
+            }
+            (Some(c), Some(d)) => {
+                let o = c.to_lowercase().cmp(d.to_lowercase());
+                if o != Ordering::Equal {
+                    return o;
+                }
+                x.next();
+                y.next();
+            }
+        }
+    }
+}
+
+/// 0:00, 1:05, 1:02:05.
+pub fn format_time(t: f64) -> String {
+    if !t.is_finite() || t < 0.0 {
+        return "0:00".into();
+    }
+    let s = t as i64;
+    let (h, m, sec) = (s / 3600, s % 3600 / 60, s % 60);
+    if h > 0 {
+        format!("{h}:{m:02}:{sec:02}")
+    } else {
+        format!("{m}:{sec:02}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn time_formatting() {
+        assert_eq!(format_time(0.0), "0:00");
+        assert_eq!(format_time(65.0), "1:05");
+        assert_eq!(format_time(3725.0), "1:02:05");
+        assert_eq!(format_time(f64::NAN), "0:00");
+    }
+
+    #[test]
+    fn natural_order() {
+        let mut v = vec!["Ep 10.mkv", "ep 2.mkv", "Ep 1.mkv", "Alpha.mkv"];
+        v.sort_by(|a, b| natural_cmp(a, b));
+        assert_eq!(v, ["Alpha.mkv", "Ep 1.mkv", "ep 2.mkv", "Ep 10.mkv"]);
+    }
+}

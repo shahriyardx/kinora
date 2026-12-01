@@ -1,0 +1,551 @@
+//! The user's collection, saved as `library.json` (port of Library.swift).
+//!
+//! Metadata lookup: the UI runs, in a tokio task, `next_pending()` → `enrich_title()` → `apply_enriched()`
+//! (saves) until `next_pending()` is None or `enrich_title` errors (stop the run and show the error text;
+//! `Error::Offline` displays the offline notice). `enrich_pending()` does that loop in one call for callers
+//! that can lend `&mut Library` across awaits. Retry on launch, on "Refresh Metadata" and every 10 minutes
+//! while titles are pending.
+
+use crate::models::{Item, Kind, MatchStatus, Title};
+use crate::tmdb::{Tmdb, year_of};
+use crate::util::natural_cmp;
+use crate::{Result, parser};
+use chrono::Utc;
+use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
+use uuid::Uuid;
+
+pub struct Library {
+    titles: Vec<Title>,
+    file: PathBuf,
+}
+
+impl Library {
+    /// Loads `file` (usually `paths::library_file()`); a missing or broken file gives an empty library.
+    pub fn load(file: PathBuf) -> Self {
+        Library {
+            titles: crate::load_json(&file),
+            file,
+        }
+    }
+
+    pub fn titles(&self) -> &[Title] {
+        &self.titles
+    }
+    pub fn title(&self, id: Uuid) -> Option<&Title> {
+        self.titles.iter().find(|t| t.id == id)
+    }
+    pub fn title_containing(&self, path: &str) -> Option<&Title> {
+        self.titles
+            .iter()
+            .find(|t| t.items.iter().any(|i| i.path == path))
+    }
+
+    /// Atomic write (temp file + rename).
+    pub fn save(&self) -> Result<()> {
+        crate::save_json(&self.file, &self.titles)
+    }
+
+    /// Adds files and folders (recursively); known paths are skipped. Returns every video file found.
+    pub fn add(&mut self, paths: &[PathBuf]) -> Vec<PathBuf> {
+        let files: Vec<PathBuf> = paths.iter().flat_map(|p| expand(p)).collect();
+        for f in &files {
+            if self.title_containing(&path_str(f)).is_none() {
+                self.insert(f);
+            }
+        }
+        crate::log_err(self.save());
+        files
+    }
+
+    /// Brings the library in line with watched folders: new videos are added, and (optionally) items whose files
+    /// were deleted are dropped. A folder that is not there right now (an unmounted drive) is skipped, so its titles
+    /// are never pruned by mistake. Returns (added, removed).
+    pub fn sync(&mut self, folders: &[String], remove_missing: bool) -> (usize, usize) {
+        let (mut added, mut removed) = (0, 0);
+        for folder in folders.iter().filter(|f| Path::new(f).exists()) {
+            let new: Vec<PathBuf> = expand(Path::new(folder))
+                .into_iter()
+                .filter(|f| self.title_containing(&path_str(f)).is_none())
+                .collect();
+            if !new.is_empty() {
+                added += new.len();
+                self.add(&new);
+            }
+            if !remove_missing {
+                continue;
+            }
+            // Stored paths may be symlink-resolved, so accept either spelling of the folder.
+            let real = std::fs::canonicalize(folder)
+                .map(|p| path_str(&p))
+                .unwrap_or_else(|_| folder.clone());
+            let prefixes: Vec<String> = [folder.clone(), real]
+                .into_iter()
+                .map(|p| {
+                    if p.ends_with(MAIN_SEPARATOR_STR) {
+                        p
+                    } else {
+                        p + MAIN_SEPARATOR_STR
+                    }
+                })
+                .collect();
+            for t in &mut self.titles {
+                let before = t.items.len();
+                t.items.retain(|i| {
+                    !(prefixes.iter().any(|p| i.path.starts_with(p))
+                        && !Path::new(&i.path).exists())
+                });
+                removed += before - t.items.len();
+            }
+        }
+        if removed > 0 {
+            self.titles.retain(|t| !t.items.is_empty());
+            crate::log_err(self.save());
+        }
+        (added, removed)
+    }
+
+    fn insert(&mut self, path: &Path) {
+        let p = parser::parse(path);
+        let kind = p.kind();
+        let item = Item {
+            path: path_str(path),
+            season: p.season,
+            episode: p.episode,
+            ..Default::default()
+        };
+        let found = self.titles.iter_mut().find(|t| {
+            t.kind == kind
+                && t.name.to_lowercase() == p.name.to_lowercase()
+                && (kind == Kind::Series || t.year == p.year)
+        });
+        match found {
+            Some(t) => {
+                t.items.push(item);
+                t.items.sort_by(|a, b| {
+                    (a.season.unwrap_or(0), a.episode.unwrap_or(0), &a.path).cmp(&(
+                        b.season.unwrap_or(0),
+                        b.episode.unwrap_or(0),
+                        &b.path,
+                    ))
+                });
+            }
+            None => self
+                .titles
+                .push(Title::new(kind, p.name, p.year, vec![item])),
+        }
+    }
+
+    pub fn remove(&mut self, id: Uuid) {
+        self.titles.retain(|t| t.id != id);
+        crate::log_err(self.save());
+    }
+
+    /// Marks every item; un-watching also clears the position.
+    pub fn set_watched(&mut self, id: Uuid, watched: bool) {
+        let Some(t) = self.titles.iter_mut().find(|t| t.id == id) else {
+            return;
+        };
+        for i in &mut t.items {
+            i.watched = watched;
+            if !watched {
+                i.position = 0.0;
+            }
+        }
+        crate::log_err(self.save());
+    }
+
+    /// Past 92% the item is watched and its position resets; playing past 30 s of a watched item un-watches it.
+    pub fn update_progress(&mut self, path: &str, position: f64, duration: f64) {
+        if duration <= 0.0 {
+            return;
+        }
+        let Some(i) = self
+            .titles
+            .iter_mut()
+            .flat_map(|t| t.items.iter_mut())
+            .find(|i| i.path == path)
+        else {
+            return;
+        };
+        i.position = position;
+        i.duration = duration;
+        i.last_played = Some(Utc::now());
+        if position / duration > 0.92 {
+            i.watched = true;
+            i.position = 0.0;
+        } else if position > 30.0 {
+            i.watched = false; // rewatching a finished title
+        }
+        crate::log_err(self.save());
+    }
+
+    /// "Clear Watch History".
+    pub fn reset_progress(&mut self) {
+        for i in self.titles.iter_mut().flat_map(|t| t.items.iter_mut()) {
+            i.position = 0.0;
+            i.watched = false;
+            i.last_played = None;
+        }
+        crate::log_err(self.save());
+    }
+
+    /// "Refresh Metadata": every title is looked up again. Start an enrichment run afterwards.
+    pub fn refresh_all(&mut self) {
+        self.titles
+            .iter_mut()
+            .for_each(|t| t.status = MatchStatus::Pending);
+        crate::log_err(self.save());
+    }
+
+    /// Not-found titles get another try. Start an enrichment run afterwards.
+    pub fn retry_unmatched(&mut self) {
+        self.titles
+            .iter_mut()
+            .filter(|t| t.status == MatchStatus::NotFound)
+            .for_each(|t| t.status = MatchStatus::Pending);
+    }
+
+    /// The next title waiting for metadata.
+    pub fn next_pending(&self) -> Option<Title> {
+        self.titles
+            .iter()
+            .find(|t| t.status == MatchStatus::Pending)
+            .cloned()
+    }
+
+    /// Copies metadata from an `enrich_title`/`rematch` result onto the current title (matched by id; items by path),
+    /// keeping progress made meanwhile, then saves.
+    pub fn apply_enriched(&mut self, e: &Title) {
+        let Some(t) = self.titles.iter_mut().find(|t| t.id == e.id) else {
+            return;
+        };
+        t.tmdb_id = e.tmdb_id;
+        t.name.clone_from(&e.name);
+        t.year = e.year;
+        t.status = e.status;
+        t.overview.clone_from(&e.overview);
+        t.rating = e.rating;
+        t.genres.clone_from(&e.genres);
+        t.cast.clone_from(&e.cast);
+        t.poster_file.clone_from(&e.poster_file);
+        t.backdrop_file.clone_from(&e.backdrop_file);
+        for i in &mut t.items {
+            if let Some(n) = e.items.iter().find(|n| n.path == i.path) {
+                i.name.clone_from(&n.name);
+                i.overview.clone_from(&n.overview);
+                i.still_file.clone_from(&n.still_file);
+            }
+        }
+        crate::log_err(self.save());
+    }
+
+    /// Looks up every pending title, saving after each. Stops at the first error (offline, bad key) and returns it.
+    /// Does nothing without a key.
+    pub async fn enrich_pending(&mut self, tmdb: &Tmdb) -> Result<()> {
+        if !tmdb.has_key() {
+            return Ok(());
+        }
+        while let Some(t) = self.next_pending() {
+            let e = enrich_title(tmdb, &t).await?;
+            self.apply_enriched(&e);
+        }
+        Ok(())
+    }
+}
+
+/// Finds a title on TMDB: search with the year, then without; prefer an exact normalized name (and year) match
+/// over TMDB's popularity-ranked first hit. Returns the title updated with status `Matched` or `NotFound`.
+pub async fn enrich_title(tmdb: &Tmdb, t: &Title) -> Result<Title> {
+    let mut hits = tmdb.search(&t.name, t.kind, t.year).await?;
+    if hits.is_empty() && t.year.is_some() {
+        hits = tmdb.search(&t.name, t.kind, None).await?;
+    }
+    let norm = |s: &str| {
+        s.chars()
+            .filter(|c| c.is_alphanumeric())
+            .flat_map(char::to_lowercase)
+            .collect::<String>()
+    };
+    let exact = hits.iter().find(|h| {
+        norm(h.display_name()) == norm(&t.name) && (t.year.is_none() || h.year() == t.year)
+    });
+    match exact.or(hits.first()) {
+        Some(best) => rematch(tmdb, t, best.id).await,
+        None => Ok(Title {
+            status: MatchStatus::NotFound,
+            ..t.clone()
+        }),
+    }
+}
+
+/// Applies TMDB entry `tmdb_id` (also used by "Fix Match"): details, poster (w500), backdrop (w1280) and,
+/// for series, episode names, overviews and stills (w300) for the seasons in the library.
+pub async fn rematch(tmdb: &Tmdb, t: &Title, tmdb_id: i64) -> Result<Title> {
+    let d = tmdb.detail(tmdb_id, t.kind).await?;
+    let mut t = t.clone();
+    t.poster_file = tmdb.download_image(d.poster_path.as_deref(), "w500").await;
+    t.backdrop_file = tmdb
+        .download_image(d.backdrop_path.as_deref(), "w1280")
+        .await;
+    t.tmdb_id = Some(d.id);
+    if let Some(n) = d.title.or(d.name) {
+        t.name = n;
+    }
+    t.year = year_of(d.release_date.as_deref().or(d.first_air_date.as_deref())).or(t.year);
+    t.overview = d.overview.unwrap_or_default();
+    t.rating = d.vote_average.filter(|v| *v > 0.0);
+    t.genres = d
+        .genres
+        .unwrap_or_default()
+        .into_iter()
+        .map(|g| g.name)
+        .collect();
+    t.cast = d
+        .credits
+        .map(|c| c.cast.into_iter().take(8).map(|p| p.name).collect())
+        .unwrap_or_default();
+    t.status = MatchStatus::Matched;
+    if t.kind == Kind::Series {
+        let mut seasons: Vec<i32> = t.items.iter().filter_map(|i| i.season).collect();
+        seasons.sort();
+        seasons.dedup();
+        for s in seasons {
+            let Ok(data) = tmdb.season(d.id, s).await else {
+                continue;
+            };
+            for ep in data.episodes {
+                let Some(i) = t
+                    .items
+                    .iter_mut()
+                    .find(|i| i.season == Some(s) && i.episode == Some(ep.episode_number))
+                else {
+                    continue;
+                };
+                i.still_file = tmdb.download_image(ep.still_path.as_deref(), "w300").await;
+                i.name = ep.name;
+                i.overview = ep.overview;
+            }
+        }
+    }
+    Ok(t)
+}
+
+/// A file → itself if it is a video; a folder → its videos (recursive, hidden entries skipped), natural order.
+pub fn expand(path: &Path) -> Vec<PathBuf> {
+    if !path.exists() {
+        return vec![];
+    }
+    if !path.is_dir() {
+        return if parser::is_video(path) {
+            vec![path.to_path_buf()]
+        } else {
+            vec![]
+        };
+    }
+    let mut out = vec![];
+    walk(path, &mut out);
+    out.sort_by(|a, b| natural_cmp(&path_str(a), &path_str(b)));
+    out
+}
+
+fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        if e.file_name().to_string_lossy().starts_with('.') {
+            continue;
+        }
+        let p = e.path();
+        if e.file_type().is_ok_and(|t| t.is_dir()) {
+            walk(&p, out);
+        } else if parser::is_video(&p) {
+            out.push(p);
+        }
+    }
+}
+
+fn path_str(p: &Path) -> String {
+    p.to_string_lossy().into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::TempDir;
+
+    fn make() -> (Library, TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        (Library::load(dir.path().join("library.json")), dir)
+    }
+
+    fn touch(dir: &Path, rel: &str) -> PathBuf {
+        let p = dir.join(rel);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(&p, b"").unwrap();
+        p
+    }
+
+    #[test]
+    fn groups_episodes_into_one_sorted_series() {
+        let (mut lib, dir) = make();
+        for n in [3, 1, 2] {
+            touch(dir.path(), &format!("Show/Season 1/Some.Show.S01E0{n}.mkv"));
+        }
+        lib.add(&[dir.path().join("Show")]);
+        assert_eq!(lib.titles().len(), 1);
+        assert_eq!(lib.titles()[0].kind, Kind::Series);
+        assert_eq!(
+            lib.titles()[0]
+                .items
+                .iter()
+                .map(|i| i.episode.unwrap())
+                .collect::<Vec<_>>(),
+            [1, 2, 3]
+        );
+    }
+
+    #[test]
+    fn movie_and_duplicate_adds() {
+        let (mut lib, dir) = make();
+        let f = touch(dir.path(), "The.Matrix.1999.1080p.mkv");
+        lib.add(std::slice::from_ref(&f));
+        lib.add(&[f]);
+        assert_eq!(lib.titles().len(), 1);
+        assert_eq!(
+            (lib.titles()[0].name.as_str(), lib.titles()[0].year),
+            ("The Matrix", Some(1999))
+        );
+    }
+
+    #[test]
+    fn progress_resume_finish_and_rewatch() {
+        let (mut lib, dir) = make();
+        let f = touch(dir.path(), "Movie.2020.mkv");
+        lib.add(std::slice::from_ref(&f));
+        let path = path_str(&f);
+        lib.update_progress(&path, 600.0, 6000.0);
+        assert!(lib.titles()[0].items[0].in_progress());
+        lib.update_progress(&path, 5900.0, 6000.0);
+        let i = &lib.titles()[0].items[0];
+        assert!(i.watched && i.position == 0.0);
+        lib.update_progress(&path, 1200.0, 6000.0); // rewatch
+        let i = &lib.titles()[0].items[0];
+        assert!(!i.watched && i.in_progress());
+    }
+
+    #[test]
+    fn resume_item_picks_in_progress_then_first_unwatched() {
+        let (mut lib, dir) = make();
+        for n in 1..=3 {
+            touch(dir.path(), &format!("S/Show.S01E0{n}.mkv"));
+        }
+        lib.add(&[dir.path().join("S")]);
+        let paths: Vec<String> = lib.titles()[0]
+            .items
+            .iter()
+            .map(|i| i.path.clone())
+            .collect();
+        lib.update_progress(&paths[0], 99.0, 100.0); // E1 finished
+        assert_eq!(lib.titles()[0].resume_item().unwrap().episode, Some(2));
+        lib.update_progress(&paths[2], 300.0, 1000.0); // E3 in progress
+        assert_eq!(lib.titles()[0].resume_item().unwrap().episode, Some(3));
+    }
+
+    #[test]
+    fn persists_to_disk() {
+        let (mut lib, dir) = make();
+        touch(dir.path(), "Film.2018.mkv");
+        lib.add(&[dir.path().join("Film.2018.mkv")]);
+        assert_eq!(
+            Library::load(dir.path().join("library.json"))
+                .titles()
+                .len(),
+            1
+        );
+    }
+
+    #[test]
+    fn watched_remove_reset_and_apply_enriched() {
+        let (mut lib, dir) = make();
+        let f = touch(dir.path(), "Heat (1995).mkv");
+        lib.add(std::slice::from_ref(&f));
+        let id = lib.titles()[0].id;
+        lib.update_progress(&path_str(&f), 600.0, 6000.0);
+        lib.set_watched(id, false);
+        assert_eq!(lib.titles()[0].items[0].position, 0.0);
+        lib.set_watched(id, true);
+        assert!(lib.titles()[0].all_watched());
+        lib.reset_progress();
+        assert!(!lib.titles()[0].items[0].watched && lib.titles()[0].last_played().is_none());
+
+        let mut e = lib.next_pending().unwrap();
+        e.status = MatchStatus::Matched;
+        e.overview = "Cops and robbers".into();
+        e.items[0].name = Some("Heat".into());
+        lib.update_progress(&path_str(&f), 700.0, 6000.0); // progress made while the lookup ran is kept
+        lib.apply_enriched(&e);
+        let t = &lib.titles()[0];
+        assert_eq!(
+            (t.status, t.overview.as_str(), t.items[0].position),
+            (MatchStatus::Matched, "Cops and robbers", 700.0)
+        );
+        assert!(lib.next_pending().is_none());
+        lib.refresh_all();
+        assert!(lib.next_pending().is_some());
+        lib.remove(id);
+        assert!(lib.titles().is_empty());
+    }
+
+    #[test]
+    fn expand_skips_hidden_and_non_video() {
+        let dir = tempfile::tempdir().unwrap();
+        touch(dir.path(), "a/Ep 10.mkv");
+        touch(dir.path(), "a/Ep 2.mp4");
+        touch(dir.path(), "a/notes.txt");
+        touch(dir.path(), "a/.hidden.mkv");
+        touch(dir.path(), ".cache/x.mkv");
+        let names: Vec<String> = expand(dir.path())
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, ["Ep 2.mp4", "Ep 10.mkv"]);
+    }
+
+    // FolderSyncTests
+
+    #[test]
+    fn adds_new_files_and_prunes_deleted_ones() {
+        let (mut lib, dir) = make();
+        let folder = dir.path().join("watched");
+        let a = touch(&folder, "Heat (1995).mkv");
+        let folders = [path_str(&folder)];
+        assert_eq!(lib.sync(&folders, true).0, 1);
+        touch(&folder, "Alien (1979).mp4");
+        assert_eq!(lib.sync(&folders, true), (1, 0)); // only the new file counts
+        std::fs::remove_file(a).unwrap();
+        assert_eq!(lib.sync(&folders, true), (0, 1));
+        assert_eq!(lib.titles().len(), 1);
+    }
+
+    #[test]
+    fn offline_folder_is_never_pruned() {
+        let (mut lib, dir) = make();
+        let folder = dir.path().join("watched");
+        touch(&folder, "Heat (1995).mkv");
+        let folders = [path_str(&folder)];
+        lib.sync(&folders, true);
+        std::fs::remove_dir_all(&folder).unwrap(); // like unplugging a drive
+        assert_eq!(lib.sync(&folders, true), (0, 0));
+        assert_eq!(lib.titles().len(), 1);
+    }
+
+    #[test]
+    fn keeps_missing_files_when_toggle_is_off() {
+        let (mut lib, dir) = make();
+        let folder = dir.path().join("watched");
+        let f = touch(&folder, "Heat (1995).mkv");
+        let folders = [path_str(&folder)];
+        lib.sync(&folders, false);
+        std::fs::remove_file(f).unwrap();
+        assert_eq!(lib.sync(&folders, false), (0, 0));
+        assert_eq!(lib.titles().len(), 1);
+    }
+}
