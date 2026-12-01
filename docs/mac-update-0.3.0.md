@@ -13,14 +13,15 @@ Ground rules:
 
 ## Required
 
-### 1. Version 0.3.0 and changelog
-All three apps ship together as **0.3.0** in one GitHub release. The desktop updater reads
-`releases/latest`, so the Mac release must not be a separate, newer-numbered release.
-- Build with `KINORA_VERSION=0.3.0` (`scripts/bundle.sh:26` reads it; the default there is 0.1.0, so
-  change the default to 0.3.0 as well).
-- `CHANGELOG.md`: turn "Unreleased" into `## 0.3.0 - <date>` and list what tasks 2–8 changed, in user words.
-- The Mac DMG goes into the same `v0.3.0` release as `kinora-linux-x86_64.tar.gz`,
-  `kinora-0.3.0-linux-x86_64.tar.gz`, `install.sh` and `kinora-0.3.0-windows-x64-setup.exe`.
+### 1. Version and changelog
+Windows and Linux shipped first, as **v0.0.1** (the old Lumen releases were deleted). Mac users
+already run 0.2.0, so the next Mac version must be higher than that (for example 0.3.0) or their
+update check will not offer it.
+- Build with `KINORA_VERSION=<version>` (`scripts/bundle.sh:26` reads it; also raise its default).
+- `CHANGELOG.md`: turn "Unreleased" into `## <version> - <date>` and list what tasks 2–8 changed, in user words.
+- Ask the owner how to publish: the Windows/Linux updaters read `releases/latest` too, so a
+  Mac-only release becomes "latest" for them as well (they then link to the release page).
+  Best is one release with all files, built together.
 
 ### 2. Security: web playlists may only point at web streams
 `Sources/Kinora/Streams.swift:32` (`M3U.parse`) accepts any line as a channel URL. A playlist
