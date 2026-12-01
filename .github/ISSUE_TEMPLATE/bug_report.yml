@@ -1,0 +1,23 @@
+name: Bug report
+description: Something in Lumen is broken
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes: { label: Lumen version, placeholder: "0.0.1" }
+    validations: { required: true }
+  - type: input
+    id: macos
+    attributes: { label: macOS version, placeholder: "26.1" }
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, what happened instead. Screenshots help.
+    validations: { required: true }
+  - type: textarea
+    id: media
+    attributes:
+      label: Video details
+      description: For playback problems, the container and codecs (output of `ffprobe` or `mediainfo` helps).

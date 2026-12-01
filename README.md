@@ -3,6 +3,13 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/shahriyardx/lumen/releases/latest"><img src="https://img.shields.io/github/v/release/shahriyardx/lumen?label=release" alt="Latest release"></a>
+  <a href="https://github.com/shahriyardx/lumen/actions/workflows/ci.yml"><img src="https://github.com/shahriyardx/lumen/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/macOS-26%2B-blue" alt="macOS 26+">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-green" alt="GPL-3.0"></a>
+</p>
+
+<p align="center">
   <a href="https://github.com/shahriyardx/lumen/releases/latest"><b>Download</b></a>
   &nbsp;·&nbsp; macOS 26 or later &nbsp;·&nbsp; Apple Silicon &nbsp;·&nbsp; GPL-3.0
 </p>
