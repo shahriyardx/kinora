@@ -93,6 +93,28 @@ impl OpenSubtitles {
 
     /// Logs in (every time), asks for a download link and saves the subtitle to `dir`
     /// (`paths::cache_dir().join("subtitles")`). Returns the saved file.
+    /// Settings' "Check and save": the key alone (no username yet), or a full login. Returns what to tell the user.
+    pub async fn check(&self, user: &str, password: &str) -> Result<String> {
+        if user.trim().is_empty() {
+            let _: serde_json::Value = self.send(self.http.get(format!("{BASE}/infos/formats")), None).await?;
+            return Ok("The key works. Add your username and password to download subtitles.".into());
+        }
+        #[derive(Deserialize)]
+        struct User {
+            allowed_downloads: Option<i64>,
+        }
+        #[derive(Deserialize)]
+        struct Login {
+            user: Option<User>,
+        }
+        let body = serde_json::json!({ "username": user.trim(), "password": password });
+        let login: Login = self.send(self.http.post(format!("{BASE}/login")).json(&body), None).await?;
+        Ok(match login.user.and_then(|u| u.allowed_downloads) {
+            Some(n) => format!("Signed in. You can download {n} subtitles a day."),
+            None => "Signed in.".into(),
+        })
+    }
+
     pub async fn download(
         &self,
         file_id: i64,

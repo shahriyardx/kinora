@@ -181,6 +181,12 @@ impl Tmdb {
             .results)
     }
 
+    /// Settings' "Check and save": whether TMDB accepts the key.
+    pub async fn check(&self) -> Result<()> {
+        let _: serde_json::Value = self.get("authentication", &[]).await?;
+        Ok(())
+    }
+
     pub async fn trending(&self, kind: Kind) -> Result<Vec<SearchResult>> {
         Ok(self
             .get::<Page>(&format!("trending/{}/week", kind_path(kind)), &[])

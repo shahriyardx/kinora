@@ -81,6 +81,10 @@ pub mod qobject {
         #[qsignal]
         #[cxx_name = "updateChecked"]
         fn update_checked(self: Pin<&mut Prefs>, title: &QString, text: &QString, url: &QString, installable: bool);
+        /// Result of `checkTmdb` / `checkOpenSubtitles`: `service` is "tmdb" or "opensubtitles".
+        #[qsignal]
+        #[cxx_name = "keyChecked"]
+        fn key_checked(self: Pin<&mut Prefs>, service: &QString, ok: bool, message: &QString);
         /// The new version is installed and starts once this one quits.
         #[qsignal]
         #[cxx_name = "updateInstalled"]
@@ -125,6 +129,14 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "checkUpdates"]
         fn check_updates(self: Pin<&mut Prefs>, silent: bool);
+        /// Asks TMDB whether `key` works (the caller has saved it); answers with `keyChecked`.
+        #[qinvokable]
+        #[cxx_name = "checkTmdb"]
+        fn check_tmdb(self: Pin<&mut Prefs>, key: &QString);
+        /// Checks the saved OpenSubtitles key, and the login when a username is set; answers with `keyChecked`.
+        #[qinvokable]
+        #[cxx_name = "checkOpenSubtitles"]
+        fn check_open_subtitles(self: Pin<&mut Prefs>);
         /// Downloads, checks and installs the release found by the last `checkUpdates`.
         #[qinvokable]
         #[cxx_name = "installUpdate"]
@@ -306,6 +318,41 @@ impl qobject::Prefs {
                 };
                 p.update_checked(&QString::from(&title), &QString::from(&text), &QString::from(&url), installable);
             });
+        });
+    }
+
+    pub fn check_tmdb(self: Pin<&mut Self>, key: &QString) {
+        let s = settings();
+        let tmdb = kinora_core::tmdb::Tmdb::new(&key.to_string(), &s.tmdb_language, paths::images_dir());
+        let thread = self.qt_thread();
+        crate::RT.spawn(async move {
+            let r = if tmdb.has_key() { tmdb.check().await } else { Err(kinora_core::Error::Message("Paste a key first.".into())) };
+            let (ok, text) = match r {
+                Ok(()) => (true, "The key works.".to_string()),
+                Err(kinora_core::Error::Offline) => (false, "Saved, but TMDB could not be reached to check it.".into()),
+                Err(e) => (false, e.to_string()),
+            };
+            let _ = thread.queue(move |p| p.key_checked(&QString::from("tmdb"), ok, &QString::from(&text)));
+        });
+    }
+
+    pub fn check_open_subtitles(self: Pin<&mut Self>) {
+        let s = settings();
+        let (key, user) = (s.os_key.trim().to_string(), s.os_user.clone());
+        let password = os_password();
+        let thread = self.qt_thread();
+        crate::RT.spawn(async move {
+            let r = if key.is_empty() {
+                Err(kinora_core::Error::Message("Paste your API key first.".into()))
+            } else {
+                kinora_core::opensubs::OpenSubtitles::new(&key).check(&user, &password).await
+            };
+            let (ok, text) = match r {
+                Ok(t) => (true, t),
+                Err(kinora_core::Error::Offline) => (false, "Saved, but OpenSubtitles could not be reached to check it.".into()),
+                Err(e) => (false, e.to_string()),
+            };
+            let _ = thread.queue(move |p| p.key_checked(&QString::from("opensubtitles"), ok, &QString::from(&text)));
         });
     }
 

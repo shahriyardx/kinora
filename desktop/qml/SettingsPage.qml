@@ -18,6 +18,35 @@ Flickable {
 
     property string recording: ""        // action id waiting for a key (Shortcuts)
     property var osPass: null            // OpenSubtitles password, read from the keyring when needed
+    // "Check and save" results per service: { busy, ok, text }.
+    property var keyStatus: ({})
+    function setStatus(service, st) { const k = Object.assign({}, keyStatus); k[service] = st; keyStatus = k }
+    Connections {
+        target: Prefs
+        function onKeyChecked(service, ok, message) {
+            page.setStatus(service, { busy: false, ok: ok, text: message })
+            if (ok && service === "tmdb") Library.enrich()
+        }
+    }
+    // Status text and the "Check and save" button, under a key's fields.
+    component CheckLine: Line {
+        id: cl
+        property string service
+        signal check()
+        readonly property var st: page.keyStatus[service] || {}
+        KText {
+            anchors.verticalCenter: parent.verticalCenter
+            text: cl.st.busy ? "Checking…" : (cl.st.text || "")
+            color: cl.st.busy ? Theme.muted : cl.st.ok ? "#5bd49a" : "#f08080"
+            font.pixelSize: 13
+            width: Math.min(implicitWidth, 360); elide: Text.ElideRight
+        }
+        KButton {
+            text: "Check and save"
+            enabled: !cl.st.busy
+            onClicked: { page.setStatus(cl.service, { busy: true }); cl.check() }
+        }
+    }
     property var plugins: JSON.parse(Prefs.pluginList())
     property bool pluginsChanged: false
     property string confirm: ""          // Library maintenance result
@@ -138,13 +167,10 @@ Flickable {
         id: tl
         property string key
         property string hint
-        property bool secret: false
-        signal saved()
         Field {
             placeholderText: tl.hint
-            echoMode: tl.secret ? TextInput.Password : TextInput.Normal
             text: Config.s[tl.key]
-            onEditingFinished: if (text !== Config.s[tl.key]) { Config.set(tl.key, text); tl.saved() }
+            onEditingFinished: if (text !== Config.s[tl.key]) Config.set(tl.key, text)
         }
     }
     component Colour: Line {
@@ -267,14 +293,16 @@ Flickable {
         Section {
             visible: page.tab === "Subtitles"; title: "OpenSubtitles (online search)"
             footer: "Create a free account and API consumer at opensubtitles.com. The password is kept in your system keyring."
-            TextLine { label: "API key"; key: "osKey" }
-            TextLine { label: "Username"; key: "osUser" }
-            Line {
-                label: "Password"
-                Field {
-                    echoMode: TextInput.Password
-                    text: page.osPass || ""
-                    onEditingFinished: if (text !== (page.osPass || "")) { Prefs.setOsPassword(text); page.osPass = text }
+            Line { label: "API key"; Field { id: osKeyField; text: Config.s.osKey } }
+            Line { label: "Username"; Field { id: osUserField; text: Config.s.osUser } }
+            Line { label: "Password"; Field { id: osPassField; echoMode: TextInput.Password; text: page.osPass || "" } }
+            CheckLine {
+                service: "opensubtitles"
+                onCheck: {
+                    Config.set("osKey", osKeyField.text.trim())
+                    Config.set("osUser", osUserField.text.trim())
+                    if (osPassField.text !== (page.osPass || "")) { Prefs.setOsPassword(osPassField.text); page.osPass = osPassField.text }
+                    Prefs.checkOpenSubtitles()
                 }
             }
         }
@@ -330,7 +358,11 @@ Flickable {
         // ---- Library ----
         Section {
             visible: page.tab === "Library"; title: "TMDB"
-            TextLine { label: "API key or read access token"; key: "tmdbKey"; secret: true; onSaved: Library.enrich() }
+            Line { label: "API key or read access token"; Field { id: tmdbField; echoMode: TextInput.Password; text: Config.s.tmdbKey } }
+            CheckLine {
+                service: "tmdb"
+                onCheck: { Config.set("tmdbKey", tmdbField.text.trim()); Prefs.checkTmdb(tmdbField.text.trim()) }
+            }
             Line { label: ""; KButton { text: "Get a free key at themoviedb.org"; onClicked: Qt.openUrlExternally("https://www.themoviedb.org/settings/api") } }
             Choice {
                 label: "Metadata language"; key: "tmdbLanguage"
