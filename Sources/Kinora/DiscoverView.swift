@@ -57,15 +57,13 @@ struct DiscoverView: View {
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 Text(title).font(.title3.weight(.semibold)).padding(.horizontal, 28)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 18) {
-                        ForEach(items) { d in
-                            DiscoverCard(item: d, saved: wishlist.contains(d.result.id, d.kind), owned: owns(d))
-                                .onTapGesture { selected = d }
-                        }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 200), spacing: 18)], alignment: .leading, spacing: 18) {
+                    ForEach(items) { d in
+                        DiscoverCard(item: d, saved: wishlist.contains(d.result.id, d.kind), owned: owns(d))
+                            .onTapGesture { selected = d }
                     }
-                    .padding(.horizontal, 28).padding(.vertical, 10)
                 }
+                .padding(.horizontal, 28).padding(.vertical, 10)
             }
         }
     }
@@ -95,7 +93,7 @@ struct DiscoverCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             RemotePoster(path: item.result.poster_path, name: item.result.displayName)
-                .frame(width: 150, height: 225)
+                .aspectRatio(2 / 3, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .overlay(alignment: .topTrailing) {
                     if saved || owned {
@@ -103,7 +101,7 @@ struct DiscoverCard: View {
                     }
                 }
                 .shadow(color: .black.opacity(hover ? 0.45 : 0.25), radius: hover ? 16 : 8, y: hover ? 8 : 4)
-            Text(item.result.displayName).font(.callout.weight(.medium)).lineLimit(1).frame(width: 150, alignment: .leading)
+            Text(item.result.displayName).font(.callout.weight(.medium)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             Text(item.result.year.map(String.init) ?? "").font(.caption).foregroundStyle(.secondary)
         }
         .contentShape(Rectangle())

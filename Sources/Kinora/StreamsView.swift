@@ -57,6 +57,7 @@ struct PlaylistView: View {
     let id: UUID
     let search: String
     @State private var group: String?
+    @State private var chipsHeight: CGFloat = 52
 
     var body: some View {
         if let p = streams.playlist(id) {
@@ -81,17 +82,20 @@ struct PlaylistView: View {
             .navigationTitle(p.name)
             .safeAreaInset(edge: .top, spacing: 0) {
                 if !p.groups.isEmpty {
-                    ScrollView(.horizontal, showsIndicators: false) {
+                    // Chips wrap onto more lines; past about three lines the area scrolls vertically.
+                    ScrollView(.vertical, showsIndicators: false) {
                         GlassEffectContainer(spacing: 8) {
-                            HStack(spacing: 8) {
+                            FlowLayout(spacing: 8) {
                                 chip("All", count: p.channels.count, selected: group == nil) { group = nil }
                                 ForEach(p.groups, id: \.self) { g in
                                     chip(g, count: p.channels.filter { $0.group == g }.count, selected: group == g) { group = g }
                                 }
                             }
                             .padding(.horizontal, 20).padding(.vertical, 10)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { chipsHeight = $0 }
                         }
                     }
+                    .frame(height: min(chipsHeight, 3 * 40 + 20))
                 }
             }
             .toolbar {
@@ -186,4 +190,30 @@ struct OpenURLSheet: View {
     }
 
     private func go() { app.openLink(link); dismiss() }
+}
+
+/// Lays children out left to right and wraps to a new line when the row is full.
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        arrange(subviews, width: proposal.width ?? .infinity).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let (frames, _) = arrange(subviews, width: bounds.width)
+        for (v, f) in zip(subviews, frames) { v.place(at: CGPoint(x: bounds.minX + f.minX, y: bounds.minY + f.minY), proposal: .unspecified) }
+    }
+
+    private func arrange(_ subviews: Subviews, width: CGFloat) -> (frames: [CGRect], size: CGSize) {
+        var frames: [CGRect] = []
+        var x: CGFloat = 0, y: CGFloat = 0, rowH: CGFloat = 0, maxX: CGFloat = 0
+        for v in subviews {
+            let s = v.sizeThatFits(.unspecified)
+            if x > 0, x + s.width > width { x = 0; y += rowH + spacing; rowH = 0 }
+            frames.append(CGRect(origin: CGPoint(x: x, y: y), size: s))
+            x += s.width + spacing; rowH = max(rowH, s.height); maxX = max(maxX, x - spacing)
+        }
+        return (frames, CGSize(width: maxX, height: y + rowH))
+    }
 }

@@ -68,6 +68,14 @@ struct EpisodeRow: View {
     let item: Item
     let play: () -> Void
 
+    private var heading: String {
+        switch (item.episode, item.name) {
+        case let (e?, n?): "\(e). \(n)"
+        case let (e?, nil): "Episode \(e)"
+        default: item.name ?? URL(fileURLWithPath: item.path).lastPathComponent
+        }
+    }
+
     var body: some View {
         Button(action: play) {
             HStack(spacing: 14) {
@@ -79,7 +87,7 @@ struct EpisodeRow: View {
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay(alignment: .bottom) { if item.inProgress { ProgressView(value: item.fraction).tint(.white).padding(6) } }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("\(item.episode.map { "\($0). " } ?? "")\(item.name ?? URL(fileURLWithPath: item.path).lastPathComponent)").font(.headline)
+                    Text(heading).font(.headline)
                     if let o = item.overview, !o.isEmpty { Text(o).font(.callout).foregroundStyle(.secondary).lineLimit(2) }
                 }
                 Spacer()
