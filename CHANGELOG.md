@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 - 2026-12-01
 - Open URL (`⌘U`), YouTube and other sites via yt-dlp, M3U playlists with groups and logos
 - Magnet links and .torrent files that play while downloading (bundled Go helper)
 - Discover (trending and TMDB search) and a Wishlist
