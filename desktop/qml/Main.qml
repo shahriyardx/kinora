@@ -138,11 +138,30 @@ Window {
     Connections {
         target: Prefs
         function onValuesChanged() { applyPrefs.restart() }
-        function onUpdateChecked(title, text, url) {
-            ask.show(title, text, url ? [{ text: "Later" }, { text: "Download", accent: true, action: () => Qt.openUrlExternally(url) }] : null)
+        function onUpdateChecked(title, text, url, installable) {
+            const go = installable ? { text: "Install and Restart", accent: true, action: () => Prefs.installUpdate() }
+                                   : { text: "Download", accent: true, action: () => Qt.openUrlExternally(url) }
+            ask.show(title, text, url ? [{ text: "Later" }, go] : null)
         }
+        // aboutToQuit saves the playback position first.
+        function onUpdateInstalled() { Qt.quit() }
     }
     Ask { id: ask }
+
+    // Self-install progress.
+    Rectangle {
+        visible: Prefs.updateProgress >= 0
+        z: 1000
+        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 24 }
+        width: status.implicitWidth + 40; height: 40; radius: 20
+        color: Theme.side; border.color: Theme.line
+        KText {
+            id: status
+            anchors.centerIn: parent
+            text: Prefs.updateProgress >= 1 ? "Installing the update…"
+                                            : "Downloading the update… " + Math.round(Prefs.updateProgress * 100) + " %"
+        }
+    }
 
     Connections {
         target: Library

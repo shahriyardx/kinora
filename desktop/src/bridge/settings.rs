@@ -1,10 +1,10 @@
 //! The user's settings (`settings.json`, kinora_core::prefs) and the `Prefs` QML singleton.
 //! Rust code reads them with [`settings`] and changes them with [`update`], which saves and refreshes QML.
 use core::pin::Pin;
-use cxx_qt::{CxxQtThread, Threading};
+use cxx_qt::{CxxQtType, CxxQtThread, Threading};
 use cxx_qt_lib::QString;
 use kinora_core::keymap::{self, Action};
-use kinora_core::{paths, plugins, prefs::Settings};
+use kinora_core::{paths, plugins, prefs::Settings, updater};
 use std::sync::{LazyLock, Mutex, OnceLock};
 
 static SETTINGS: LazyLock<Mutex<Settings>> = LazyLock::new(|| Mutex::new(Settings::load(&paths::settings_file())));
@@ -72,12 +72,19 @@ pub mod qobject {
         /// A tiling compositor (Hyprland, Sway) manages the window; hide our window buttons.
         #[qproperty(bool, tiling, READ, CONSTANT)]
         #[qproperty(QString, version, READ, CONSTANT)]
+        /// Self-install: -1 idle, 0..1 downloading, 1 installing.
+        #[qproperty(f64, update_progress, cxx_name = "updateProgress")]
         type Prefs = super::PrefsRust;
 
-        /// Result of "Check for Updates": `url` is the release page when a newer version exists.
+        /// Result of "Check for Updates": `url` is the release page when a newer version exists;
+        /// `installable` when `installUpdate` can install it. Also reports a failed install.
         #[qsignal]
         #[cxx_name = "updateChecked"]
-        fn update_checked(self: Pin<&mut Prefs>, title: &QString, text: &QString, url: &QString);
+        fn update_checked(self: Pin<&mut Prefs>, title: &QString, text: &QString, url: &QString, installable: bool);
+        /// The new version is installed and starts once this one quits.
+        #[qsignal]
+        #[cxx_name = "updateInstalled"]
+        fn update_installed(self: Pin<&mut Prefs>);
 
         /// Sets one setting; `json` is the JSON-encoded value (e.g. `true`, `"auto-safe"`, `10`).
         #[qinvokable]
@@ -118,6 +125,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "checkUpdates"]
         fn check_updates(self: Pin<&mut Prefs>, silent: bool);
+        /// Downloads, checks and installs the release found by the last `checkUpdates`.
+        #[qinvokable]
+        #[cxx_name = "installUpdate"]
+        fn install_update(self: Pin<&mut Prefs>);
     }
 
     impl cxx_qt::Threading for Prefs {}
@@ -135,6 +146,9 @@ pub struct PrefsRust {
     plugins: bool,
     tiling: bool,
     version: QString,
+    update_progress: f64,
+    /// The installer asset and its SHA-256 from the last check, plus the release page.
+    pending: Option<(updater::Asset, String, String)>,
 }
 
 impl Default for PrefsRust {
@@ -151,6 +165,8 @@ impl Default for PrefsRust {
             plugins: !plugin_paths().is_empty(),
             tiling: env("HYPRLAND_INSTANCE_SIGNATURE") || env("SWAYSOCK"),
             version: QString::from(env!("CARGO_PKG_VERSION")),
+            update_progress: -1.0,
+            pending: None,
         }
     }
 }
@@ -264,24 +280,69 @@ impl qobject::Prefs {
     pub fn check_updates(self: Pin<&mut Self>, silent: bool) {
         let thread = self.qt_thread();
         crate::RT.spawn(async move {
-            let r = kinora_core::updater::latest().await;
-            let _ = thread.queue(move |p| {
+            let r = updater::latest().await;
+            let _ = thread.queue(move |mut p| {
                 let current = env!("CARGO_PKG_VERSION");
-                let (title, text, url) = match r {
-                    Ok(rel) if kinora_core::updater::is_newer(&rel.tag_name, current) => (
-                        format!("Kinora {} is available", rel.tag_name),
-                        format!("You have {current}. Download the new version from the release page."),
-                        rel.html_url,
-                    ),
+                let (title, text, url, installable) = match r {
+                    Ok(rel) if updater::is_newer(&rel.tag_name, current) => {
+                        let found = updater::installer(&rel).filter(|_| updater::can_install());
+                        let text = if found.is_some() {
+                            format!("You have {current}. Kinora downloads the new version, installs it and restarts.")
+                        } else {
+                            format!("You have {current}. Download the new version from the release page.")
+                        };
+                        let installable = found.is_some();
+                        p.as_mut().rust_mut().pending = found.map(|(a, sha)| (a, sha, rel.html_url.clone()));
+                        (format!("Kinora {} is available", rel.tag_name), text, rel.html_url, installable)
+                    }
                     _ if silent => return,
-                    Ok(_) => ("You are up to date".into(), format!("Kinora {current} is the latest version."), String::new()),
+                    Ok(_) => ("You are up to date".into(), format!("Kinora {current} is the latest version."), String::new(), false),
                     Err(_) => (
                         "Could not check for updates".into(),
                         "Check your internet connection and try again.".into(),
                         String::new(),
+                        false,
                     ),
                 };
-                p.update_checked(&QString::from(&title), &QString::from(&text), &QString::from(&url));
+                p.update_checked(&QString::from(&title), &QString::from(&text), &QString::from(&url), installable);
+            });
+        });
+    }
+
+    pub fn install_update(mut self: Pin<&mut Self>) {
+        if self.update_progress >= 0.0 {
+            return;
+        }
+        let Some((asset, sha, page)) = self.as_mut().rust_mut().pending.take() else { return };
+        self.as_mut().set_update_progress(0.0);
+        let thread = self.qt_thread();
+        crate::RT.spawn(async move {
+            let mut shown = 0u64;
+            let progress = |done: u64, total: u64| {
+                // Whole percents only: a queue call per network chunk would flood the UI thread.
+                let pct = done * 100 / total.max(1);
+                if pct != shown {
+                    shown = pct;
+                    let _ = thread.queue(move |p| p.set_update_progress(pct.min(99) as f64 / 100.0));
+                }
+            };
+            let r = match updater::download(&asset, &sha, progress).await {
+                Ok(file) => {
+                    let _ = thread.queue(|p| p.set_update_progress(1.0));
+                    // Unpacking and copying the app takes a few seconds: keep it off the runtime.
+                    tokio::task::spawn_blocking(move || updater::install(&file))
+                        .await
+                        .unwrap_or_else(|e| Err(kinora_core::Error::Message(e.to_string())))
+                }
+                Err(e) => Err(e),
+            };
+            let _ = thread.queue(move |mut p| match r {
+                Ok(()) => p.update_installed(),
+                Err(e) => {
+                    p.as_mut().set_update_progress(-1.0);
+                    let text = format!("{e} You can download it from the release page instead.");
+                    p.update_checked(&QString::from("Could not install the update"), &QString::from(&text), &QString::from(&page), false);
+                }
             });
         });
     }

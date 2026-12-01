@@ -87,3 +87,11 @@ Root: HKA; Subkey: "Software\Classes\magnet\shell\open\command"; ValueType: stri
 
 [Run]
 Filename: "{app}\kinora.exe"; Description: "{cm:LaunchProgram,Kinora}"; Flags: nowait postinstall skipifsilent
+; Kinora's own updater runs this setup with /SILENT /RELAUNCH=1 and has quit: start the new version.
+Filename: "{app}\kinora.exe"; Flags: nowait; Check: Relaunch
+
+[Code]
+function Relaunch: Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+end;

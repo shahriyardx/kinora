@@ -81,7 +81,7 @@ Works on any x86_64 distro with glibc 2.36 or newer: Debian 12, Ubuntu 24.04, Li
 curl -fsSL https://github.com/shahriyardx/kinora/releases/latest/download/install.sh | sh
 ```
 
-This puts Kinora in `~/.local/share/kinora/app`, links `~/.local/bin/kinora`, and adds it to your app menu. Kinora appears under "Open with" for videos (your default player stays) and opens magnet links and `.torrent` files. Run the same line again to update. To remove it:
+This puts Kinora in `~/.local/share/kinora/app`, links `~/.local/bin/kinora`, and adds it to your app menu. Kinora appears under "Open with" for videos (your default player stays) and opens magnet links and `.torrent` files. Kinora tells you about new versions and installs them with one click (Settings → General → Updates); running the same line again also updates. To remove it:
 
 ```sh
 curl -fsSL https://github.com/shahriyardx/kinora/releases/latest/download/install.sh | sh -s -- --uninstall
@@ -103,7 +103,7 @@ windowrule = match:class kinora, pin on
 1. Download `kinora-x.y.z-windows-x64-setup.exe` from the [latest release](https://github.com/shahriyardx/kinora/releases/latest) and run it. It installs for your user only; no admin rights needed.
 2. The setup is not code-signed yet, so Windows SmartScreen may say "Windows protected your PC". Click **More info**, then **Run anyway**.
 
-Kinora is added to the Start menu, appears under "Open with" for videos and `.torrent` files, and opens magnet links. Remove it from Settings → Apps.
+Kinora is added to the Start menu, appears under "Open with" for videos and `.torrent` files, and opens magnet links. It tells you about new versions and installs them with one click. Remove it from Settings → Apps.
 
 ### Links from YouTube and other sites
 
@@ -133,7 +133,9 @@ sh desktop/packaging/linux/install.sh --from dist/kinora-<version>-linux-x86_64.
 powershell -ExecutionPolicy Bypass -File desktop\packaging\windows\build.ps1
 ```
 
-It checks for Visual Studio Build Tools, Rust (MSVC), Go, Python, 7-Zip and Inno Setup and prints the `winget` command for anything missing. It downloads Qt and libmpv into `build\windows-deps`, runs the tests, and writes `dist\kinora-<version>-windows-x64-setup.exe`.
+It checks for Visual Studio Build Tools, Rust (MSVC), Go, Python, 7-Zip and Inno Setup and prints the `winget` command for anything missing. It downloads Qt and libmpv into `build\windows-deps`, runs the tests, and writes `dist\kinora-<version>-windows-x64-setup.exe`. Upload it to the release under that name.
+
+In-app updates install `kinora-linux-x86_64.tar.gz` and `kinora-<version>-windows-x64-setup.exe` from the latest release, after checking each file against the SHA-256 digest GitHub lists for it. They only replace copies installed by `install.sh` or the setup; any other copy gets a link to the release page.
 
 ## Get posters and details (free)
 
