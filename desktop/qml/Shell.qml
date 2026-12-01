@@ -128,7 +128,6 @@ Rectangle {
                     saturation: -0.2
                 }
                 Rectangle { anchors.fill: parent; color: Theme.alpha(Theme.bg, 0.7) }
-                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Qt.rgba(1, 1, 1, 0.07) }
             }
             // Handlers are not Items: the attached Window must come from their parent.
             DragHandler { target: null; onActiveChanged: if (active) parent.Window.window.startSystemMove() }
