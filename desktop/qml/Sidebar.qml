@@ -122,21 +122,11 @@ Rectangle {
                 font.pixelSize: 13
             }
         }
-        // With window buttons in the corner, settings and refresh live here (see Shell's search box).
+        // With window buttons in the corner, settings live here (see Shell's search box).
         Nav {
             visible: !Prefs.tiling
             icon: "settings"; label: "Settings"
             onActivated: side.openSettings()
-            IconButton {
-                id: refresh
-                anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
-                size: 32
-                iconName: "refresh-cw"; tip: "Refresh Metadata"
-                enabled: !Library.enriching
-                onClicked: Library.refresh()
-                RotationAnimation on rotation { running: Library.enriching; from: 0; to: 360; duration: 1200; loops: Animation.Infinite
-                                                onStopped: refresh.rotation = 0 }
-            }
         }
     }
 }

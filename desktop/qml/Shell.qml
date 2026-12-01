@@ -112,8 +112,8 @@ Rectangle {
                 id: searchBox
                 x: back.visible ? 80 : 40; y: 22
                 // With window buttons (Windows, floating Linux desktops) the corner holds only those:
-                // add and open-link move into the search box, settings and refresh into the sidebar.
-                width: Math.min(Prefs.tiling ? 360 : 460, parent.width - x - (Prefs.tiling ? 240 : 170)); height: 40
+                // add and open-link move into the search box, refresh beside it, settings into the sidebar.
+                width: Math.min(Prefs.tiling ? 360 : 460, parent.width - x - (Prefs.tiling ? 240 : 220)); height: 40
                 radius: 10
                 color: Qt.rgba(0.04, 0.08, 0.1, 0.55)
                 border.color: field.activeFocus ? Theme.alpha(Theme.accent, 0.6) : Qt.rgba(1, 1, 1, 0.09)
@@ -144,6 +144,16 @@ Rectangle {
                         onClicked: ui.section === "streams" ? ui.addPlaylist() : addMenu.popup(inlineAdd, 0, inlineAdd.height + 8)
                     }
                 }
+            }
+            IconButton {
+                id: sideRefresh
+                visible: !Prefs.tiling
+                x: searchBox.x + searchBox.width + 8; y: 22
+                iconName: "refresh-cw"; tip: "Refresh Metadata"
+                enabled: !Library.enriching
+                onClicked: Library.refresh()
+                RotationAnimation on rotation { running: Library.enriching; from: 0; to: 360; duration: 1200; loops: Animation.Infinite
+                                                onStopped: sideRefresh.rotation = 0 }
             }
             Row {
                 visible: Prefs.tiling

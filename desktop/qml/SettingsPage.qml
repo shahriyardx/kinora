@@ -182,8 +182,11 @@ Flickable {
         // ---- General ----
         Section {
             visible: page.tab === "General"; title: "Updates"
+            Line {
+                label: "Kinora " + Prefs.version
+                KButton { text: "Check Now"; enabled: Prefs.updateProgress < 0; onClicked: Prefs.checkUpdates(false) }
+            }
             Toggle { label: "Check for new versions on launch"; key: "autoCheckUpdates" }
-            Line { label: ""; KButton { text: "Check Now"; onClicked: Prefs.checkUpdates(false) } }
         }
         // No "Interface" section: "Appearance" is left out because the desktop design is dark only, and "Quit Kinora
         // when the last window closes" because without a dock or menu bar on Linux/Windows closing the window always quits.
