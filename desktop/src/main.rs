@@ -1,3 +1,6 @@
+// Release builds are a GUI app on Windows: no console window next to Kinora.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod bridge {
     pub mod discover;
     pub mod library;
