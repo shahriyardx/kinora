@@ -72,6 +72,23 @@ void MpvItem::setHandle(quint64 h) {
     update();
 }
 
+void MpvItem::itemChange(ItemChange change, const ItemChangeData &data) {
+    if (change == ItemSceneChange) {
+        if (m_window) m_window->removeEventFilter(this);
+        m_window = data.window;
+        if (m_window) m_window->installEventFilter(this);
+    }
+    QQuickFramebufferObject::itemChange(change, data);
+}
+
+bool MpvItem::eventFilter(QObject *watched, QEvent *event) {
+    if (watched == m_window && event->type() == QEvent::Expose && m_window->isExposed() != m_exposed) {
+        m_exposed = m_window->isExposed();
+        emit exposedChanged();
+    }
+    return QQuickFramebufferObject::eventFilter(watched, event);
+}
+
 void MpvItem::markReady() {
     if (m_ready) return;
     m_ready = true;

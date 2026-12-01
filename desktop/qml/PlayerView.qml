@@ -33,13 +33,25 @@ Item {
     readonly property bool overBars: topHover.hovered || bottomHover.hovered || miniHover.hovered
     signal settingsWanted(string tab)
     signal shortcutsWanted()
-    // Skip Intro / Skip Credits for chapters named like that; credits become "Next Episode" when the queue goes on.
-    readonly property string skipKind: !Player.live && Player.duration > 0 && Player.chapter >= 0 && Player.chapter < chapters.length
-                                       ? Player.chapterKind(chapters[Player.chapter].title || "") : ""
-    readonly property bool skipToNext: skipKind === "credits" && Player.queueIndex + 1 < queue.length
+    // The bottom-right Skip Intro / Skip Credits / Next Episode button, from (first match wins):
+    // 1. chapters named like that ("Intro", "Credits"); credits become "Next Episode" when the queue goes on;
+    // 2. the season's learned intro (Player.introStart/introEnd: the user skipped it in another episode);
+    // 3. the last moments of an episode without a credits chapter, when a next episode is queued.
+    // A post-credits scene still plays: the button only offers the jump.
+    readonly property string chapterSkip: !Player.live && Player.duration > 0 && Player.chapter >= 0 && Player.chapter < chapters.length
+                                          ? Player.chapterKind(chapters[Player.chapter].title || "") : ""
+    readonly property bool hasNext: Player.queueIndex + 1 < queue.length
+    readonly property bool learnedIntro: !Player.live && Player.introEnd > 0
+                                         && Player.position >= Player.introStart - 1 && Player.position < Player.introEnd - 3
+    readonly property bool creditsChapter: chapters.some(c => Player.chapterKind(c.title || "") === "credits")
+    readonly property bool nearEnd: !Player.live && hasNext && !creditsChapter && Player.duration > 300
+                                    && Player.duration - Player.position < Math.max(45, Player.duration * 0.025)
+    readonly property string skipKind: chapterSkip || (learnedIntro ? "intro" : nearEnd ? "credits" : "")
+    readonly property bool skipToNext: skipKind === "credits" && hasNext
     function skipChapter() {
         if (skipToNext) Player.next()
-        else Player.seek(Player.chapter + 1 < chapters.length ? chapters[Player.chapter + 1].time : Player.duration)
+        else if (chapterSkip) Player.seek(Player.chapter + 1 < chapters.length ? chapters[Player.chapter + 1].time : Player.duration)
+        else if (learnedIntro) Player.seek(Player.introEnd)
     }
     readonly property bool controlsVisible: showControls || Player.paused || menusOpen > 0 || adjust.opened
 
@@ -296,6 +308,20 @@ Item {
         anchors.fill: parent
         handle: Player.handle
         onReadyChanged: if (ready) Player.videoReady()
+        // Window not shown (minimized, another X11 workspace): Qt draws nothing and mpv would wait
+        // for each frame, so playback stalls. Switch the picture off until it is back; the sound plays on.
+        // The video track comes from the observed track list: no mpv call that waits here.
+        property string hiddenVid: ""
+        onExposedChanged: {
+            if (!exposed && Player.active && hiddenVid === "") {
+                const v = JSON.parse(Player.tracks || "[]").find(t => t.type === "video" && t.selected)
+                hiddenVid = v ? String(v.id) : "auto"
+                Player.set("vid", "no")
+            } else if (exposed && hiddenVid !== "") {
+                Player.set("vid", hiddenVid)
+                hiddenVid = ""
+            }
+        }
     }
 
     MusicBackdrop { anchors.fill: parent; visible: view.music; compact: view.mini }
@@ -632,7 +658,7 @@ Item {
         opacity: shown ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 200 } }
         anchors { right: parent.right; rightMargin: 32 }
-        y: parent.height - height - (view.controlsVisible && !view.mini ? 190 : 40)
+        y: parent.height - height - (view.controlsVisible && !view.mini ? 112 : 40)   // level with the title line, right side
         Behavior on y { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
         implicitHeight: 44
         iconName: view.skipToNext ? "skip-forward" : "chevron-right"

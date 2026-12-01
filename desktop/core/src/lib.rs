@@ -5,6 +5,7 @@
 //! a plain struct the UI owns.
 
 pub mod folders;
+pub mod intros;
 pub mod keymap;
 pub mod library;
 pub mod m3u;

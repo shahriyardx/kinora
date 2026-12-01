@@ -11,6 +11,9 @@ class MpvItem : public QQuickFramebufferObject {
     Q_PROPERTY(quint64 handle READ handle WRITE setHandle NOTIFY handleChanged)
     // True once mpv can draw here. Files must not load before this, or mpv drops the video.
     Q_PROPERTY(bool ready READ ready NOTIFY readyChanged)
+    // False while the window is not shown at all (minimized, or on another X11 workspace): Qt then
+    // draws nothing, and mpv, waiting for each frame, would stall playback (audio drops out).
+    Q_PROPERTY(bool exposed READ exposed NOTIFY exposedChanged)
 public:
     explicit MpvItem(QQuickItem *parent = nullptr);
     Renderer *createRenderer() const override;
@@ -18,13 +21,20 @@ public:
     void setHandle(quint64 h);
     mpv_handle *mpv() const { return reinterpret_cast<mpv_handle *>(m_handle); }
     bool ready() const { return m_ready; }
+    bool exposed() const { return m_exposed; }
     Q_INVOKABLE void markReady();
 signals:
     void handleChanged();
     void readyChanged();
+    void exposedChanged();
+protected:
+    void itemChange(ItemChange change, const ItemChangeData &data) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
 private:
     quint64 m_handle = 0;
     bool m_ready = false;
+    bool m_exposed = true;
+    QQuickWindow *m_window = nullptr;
 };
 
 // Called from Rust before the QGuiApplication exists.

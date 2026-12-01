@@ -55,6 +55,10 @@ pub mod qobject {
         #[qproperty(bool, live)]
         /// Position we resumed from (> 0): the player offers "Start Over". QML sets it to 0 to hide.
         #[qproperty(f64, resume_offer, cxx_name = "resumeOffer")]
+        /// A learned intro for this file's season (kinora_core::intros): Skip Intro over
+        /// [introStart, introEnd). introEnd is 0 when there is none.
+        #[qproperty(f64, intro_start, cxx_name = "introStart")]
+        #[qproperty(f64, intro_end, cxx_name = "introEnd")]
         /// Changes when a new scrub preview is ready at image://thumbs/<thumb>; 0 = none.
         #[qproperty(i32, thumb)]
         #[qproperty(QString, eq_preset, cxx_name = "eqPreset")]
@@ -206,6 +210,15 @@ pub struct PlayerRust {
     awake_for: (bool, bool),
     /// Bumped on every volume change; the save runs once it has been quiet for 500 ms.
     volume_changes: u64,
+    intro_start: f64,
+    intro_end: f64,
+    /// Learned intros (loaded on first use) and this file's season key.
+    intros: Option<kinora_core::intros::Intros>,
+    intro_key: Option<String>,
+    /// Position when a user seek started, and whether playback has restarted since: the next
+    /// time-pos is where it landed (see `learn_intro`).
+    seek_from: Option<f64>,
+    seek_landed: bool,
 }
 
 enum Ev {
@@ -213,6 +226,7 @@ enum Ev {
     FileLoaded,
     VideoReconfig,
     PlaybackRestart,
+    Seek,
     Failed(i32),
     Error(String),
 }
@@ -424,6 +438,7 @@ impl qobject::Player {
                     Ok(Event::FileLoaded) => Ev::FileLoaded,
                     Ok(Event::VideoReconfig) => Ev::VideoReconfig,
                     Ok(Event::PlaybackRestart) => Ev::PlaybackRestart,
+                    Ok(Event::Seek) => Ev::Seek,
                     // libmpv2 reports an end-file error as Err.
                     Err(libmpv2::Error::Raw(code)) => Ev::Failed(code),
                     _ => continue,
@@ -437,6 +452,14 @@ impl qobject::Player {
                 Ev::PlaybackRestart => {
                     let mut r = self.as_mut().rust_mut();
                     r.file_ready = !r.loading;
+                    r.seek_landed = r.seek_from.is_some();
+                }
+                Ev::Seek => {
+                    // Only seeks while a file plays (not the resume seek while loading).
+                    if self.rust().file_ready && !self.rust().loading && self.rust().seek_from.is_none() {
+                        let from = *self.position();
+                        self.as_mut().rust_mut().seek_from = Some(from);
+                    }
                 }
                 Ev::FileLoaded => {
                     self.as_mut().rust_mut().loading = false;
@@ -509,10 +532,31 @@ impl qobject::Player {
         }
     }
 
+    fn intros(self: Pin<&mut Self>) -> &mut kinora_core::intros::Intros {
+        self.rust_mut()
+            .get_mut()
+            .intros
+            .get_or_insert_with(|| kinora_core::intros::Intros::load(kinora_core::paths::data_dir().join("intros.json")))
+    }
+
+    /// After a user seek lands at `t`: an early forward jump of an intro's length becomes this
+    /// season's learned intro (Skip Intro in its other episodes).
+    fn learn_intro(mut self: Pin<&mut Self>, t: f64) {
+        let Some(from) = self.as_mut().rust_mut().seek_from.take() else { return };
+        self.as_mut().rust_mut().seek_landed = false;
+        let (Some(key), Some(intro)) = (self.rust().intro_key.clone(), kinora_core::intros::learned(from, t)) else { return };
+        self.as_mut().intros().set(&key, intro);
+        self.as_mut().set_intro_start(intro.0);
+        self.set_intro_end(intro.1);
+    }
+
     fn property(mut self: Pin<&mut Self>, name: &str, v: Val) {
         match (name, v) {
             ("time-pos", Val::Double(_)) if self.rust().loading => {}
             ("time-pos", Val::Double(t)) => {
+                if self.rust().seek_landed {
+                    self.as_mut().learn_intro(t);
+                }
                 // Publishing every frame re-renders the whole UI. 4 Hz is plenty.
                 if (t - self.position()).abs() >= 0.25 {
                     self.as_mut().set_position(t);
@@ -620,6 +664,16 @@ impl qobject::Player {
         // It is reset on FILE_LOADED so later files do not inherit it.
         self.set_str("start", &if start > 5.0 { start.to_string() } else { "0".into() });
         self.cmd(&["loadfile", &target, "replace"]);
+        let key = kinora_core::intros::key(&target);
+        let intro = key.as_deref().and_then(|k| self.as_mut().intros().get(k));
+        {
+            let mut r = self.as_mut().rust_mut();
+            r.intro_key = key;
+            r.seek_from = None;
+            r.seek_landed = false;
+        }
+        self.as_mut().set_intro_start(intro.map_or(0.0, |i| i.0));
+        self.as_mut().set_intro_end(intro.map_or(0.0, |i| i.1));
     }
 
     /// Plays entry `index` of `entries` from `start` seconds (AppModel.play / playStream).
