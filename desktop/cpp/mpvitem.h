@@ -1,0 +1,32 @@
+#pragma once
+#include <QtQuick/QQuickFramebufferObject>
+
+struct mpv_handle;
+
+// Draws mpv's video inside Qt Quick. The mpv core is owned by the Rust Player;
+// QML passes its raw handle in through the `handle` property.
+class MpvItem : public QQuickFramebufferObject {
+    Q_OBJECT
+    Q_PROPERTY(quint64 handle READ handle WRITE setHandle NOTIFY handleChanged)
+    // True once mpv can draw here. Files must not load before this, or mpv drops the video.
+    Q_PROPERTY(bool ready READ ready NOTIFY readyChanged)
+public:
+    explicit MpvItem(QQuickItem *parent = nullptr);
+    Renderer *createRenderer() const override;
+    quint64 handle() const { return m_handle; }
+    void setHandle(quint64 h);
+    mpv_handle *mpv() const { return reinterpret_cast<mpv_handle *>(m_handle); }
+    bool ready() const { return m_ready; }
+    Q_INVOKABLE void markReady();
+signals:
+    void handleChanged();
+    void readyChanged();
+private:
+    quint64 m_handle = 0;
+    bool m_ready = false;
+};
+
+// Called from Rust before the QGuiApplication exists.
+void kinora_init_graphics();
+// mpv refuses to start unless numbers use "C" formatting; Qt changes it on startup.
+void kinora_fix_locale();
