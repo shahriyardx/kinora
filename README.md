@@ -39,7 +39,7 @@ Kinora is a video player built for macOS with a modern Liquid Glass interface. I
 - Save what you want to watch later. The wishlist works offline and shows what you already own
 
 **Streams, links and torrents**
-- **Open URL** (`⌘U`): direct links, HLS, and YouTube and many other sites (needs [yt-dlp](https://github.com/yt-dlp/yt-dlp): `brew install yt-dlp`)
+- **Open URL** (`⌘U`): direct links, HLS, and YouTube and many other sites (needs [yt-dlp](https://github.com/yt-dlp/yt-dlp), see [below](#links-from-youtube-and-other-sites))
 - **M3U playlists** for live TV and channel lists, with groups, logos and search
 - **Magnet links and .torrent files** start playing while they download
 - An **Up Next** queue for episodes, playlists and torrent files
@@ -59,6 +59,8 @@ Kinora is a video player built for macOS with a modern Liquid Glass interface. I
 
 ## Install
 
+### Mac
+
 1. Download `Kinora-x.y.z-macos-arm64.dmg` from the [latest release](https://github.com/shahriyardx/kinora/releases/latest).
 2. Open the disk image and drag **Kinora** onto the Applications folder.
 3. The first time, right-click Kinora and choose **Open**. macOS asks because the app is not yet notarized by Apple.
@@ -70,6 +72,68 @@ xattr -dr com.apple.quarantine /Applications/Kinora.app
 ```
 
 Intel Macs are not supported yet.
+
+### Linux
+
+Works on any x86_64 distro with glibc 2.41 or newer: Debian 13, Ubuntu 25.04, Fedora 42 and later, Arch, openSUSE Tumbleweed and others (not yet Ubuntu 24.04 or Linux Mint 22). No root needed:
+
+```sh
+curl -fsSL https://github.com/shahriyardx/kinora/releases/latest/download/install.sh | sh
+```
+
+This puts Kinora in `~/.local/share/kinora/app`, links `~/.local/bin/kinora`, and adds it to your app menu. Kinora appears under "Open with" for videos (your default player stays) and opens magnet links and `.torrent` files. Run the same line again to update. To remove it:
+
+```sh
+curl -fsSL https://github.com/shahriyardx/kinora/releases/latest/download/install.sh | sh -s -- --uninstall
+```
+
+Your library and settings stay in `~/.local/share/kinora`, the cache in `~/.cache/kinora`.
+
+**Hyprland and other Wayland compositors:** apps cannot move their own window or keep it on top there, so the mini player only shrinks the window. To float and pin it, use your compositor's keys or a window rule for the class `kinora`, for example in `hyprland.conf`:
+
+```ini
+windowrule = match:class kinora, float on
+windowrule = match:class kinora, pin on
+```
+
+(This floats the main window too; leave the rules out if you prefer it tiled.)
+
+### Windows
+
+1. Download `kinora-x.y.z-windows-x64-setup.exe` from the [latest release](https://github.com/shahriyardx/kinora/releases/latest) and run it. It installs for your user only; no admin rights needed.
+2. The setup is not code-signed yet, so Windows SmartScreen may say "Windows protected your PC". Click **More info**, then **Run anyway**.
+
+Kinora is added to the Start menu, appears under "Open with" for videos and `.torrent` files, and opens magnet links. Remove it from Settings → Apps.
+
+### Links from YouTube and other sites
+
+Playing YouTube and similar links needs [yt-dlp](https://github.com/yt-dlp/yt-dlp) on your `PATH`. Kinora does not bundle it:
+
+- Mac: `brew install yt-dlp`
+- Linux: `sudo pacman -S yt-dlp`, `sudo dnf install yt-dlp`, `sudo apt install yt-dlp` (or `pipx install yt-dlp` for the newest version)
+- Windows: `winget install yt-dlp.yt-dlp`
+
+## Build the Linux and Windows apps
+
+The Linux and Windows apps live in [`desktop/`](desktop) (Rust + Qt Quick + libmpv). Release builds are made on a developer machine, not in CI.
+
+**Linux** (needs podman or docker):
+
+```sh
+sh desktop/packaging/linux/build-tarball.sh --container   # dist/kinora-<version>-linux-x86_64.tar.gz
+sh desktop/packaging/linux/test-install.sh dist/kinora-<version>-linux-x86_64.tar.gz
+sh desktop/packaging/linux/install.sh --from dist/kinora-<version>-linux-x86_64.tar.gz
+```
+
+`--container` builds inside Debian 13 so the result runs on glibc 2.41 and newer. Without it the script uses your own Rust, Go, `patchelf` and Qt 6, and the result only runs on your glibc or newer. Upload the versioned tarball, `dist/kinora-linux-x86_64.tar.gz` and `dist/install.sh` to the release; `install.sh` downloads the fixed-name copy.
+
+**Windows** (PowerShell, from the repo folder):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File desktop\packaging\windows\build.ps1
+```
+
+It checks for Visual Studio Build Tools, Rust (MSVC), Go, Python, 7-Zip and Inno Setup and prints the `winget` command for anything missing. It downloads Qt and libmpv into `build\windows-deps`, runs the tests, and writes `dist\kinora-<version>-windows-x64-setup.exe`.
 
 ## Get posters and details (free)
 

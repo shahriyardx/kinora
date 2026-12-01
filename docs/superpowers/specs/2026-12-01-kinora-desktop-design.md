@@ -148,9 +148,9 @@ yt-dlp is not bundled. As on Mac, mpv's ytdl hook uses it when it is on `PATH`; 
 
 ### Linux install (`install.sh`)
 
-Must work on any x86_64 distro with glibc 2.35 or newer, without root.
+Must work on any x86_64 distro with glibc 2.41 or newer, without root.
 
-- **Release artifact:** `kinora-<version>-linux-x86_64.tar.gz`, a self-contained folder: the `kinora` binary, `kinora-torrent`, Qt libraries and QML modules, libmpv and its libraries, fonts, icon, a launcher script that sets `LD_LIBRARY_PATH` and the Qt plugin/QML paths. Built in CI on Ubuntu 22.04 (glibc 2.35) so it runs on newer systems.
+- **Release artifact:** `kinora-<version>-linux-x86_64.tar.gz` (plus a fixed-name copy `kinora-linux-x86_64.tar.gz` for the `releases/latest/download/` URL), a self-contained folder: the `kinora` binary, `kinora-torrent`, Qt libraries, plugins and QML modules, libmpv and its libraries (graphics drivers, glibc, X11/Wayland client libs, ALSA, fonts and OpenSSL come from the host, as in AppImage's excludelist), icon, and a launcher script. Libraries are found through RUNPATH (`patchelf`) and Qt's paths through `bin/qt.conf` rather than `LD_LIBRARY_PATH`/`QT_PLUGIN_PATH`, so they do not leak into programs Kinora starts (browser, file manager, yt-dlp). Built locally with `desktop/packaging/linux/build-tarball.sh --container` inside Debian 13 (glibc 2.41). Older bases do not work: Ubuntu 22.04 (glibc 2.35) ships mpv 0.34 with libmpv client API 1 (the `libmpv2` crate needs API 2); Debian 12 (2.36, mpv 0.35) and Ubuntu 24.04 (2.39, mpv 0.37) predate mpv 0.38's `loadfile <url> <flags> <index> <options>` syntax the player uses. If the player switches to the named-argument form of `loadfile` (works on 0.35+), the container can move to Debian 12 and the baseline to glibc 2.36. Qt is the official 6.12 build from aqtinstall.
 - **`install.sh`** (POSIX `sh`), run as `curl -fsSL https://github.com/shahriyardx/kinora/releases/latest/download/install.sh | sh` or from a checkout:
   1. Check the CPU is x86_64 and that `curl` or `wget` and `tar` exist; stop with a clear message if not.
   2. Download the latest release tarball from GitHub (or use `--from <dir|tarball>` for a local build).
@@ -164,7 +164,7 @@ Must work on any x86_64 distro with glibc 2.35 or newer, without root.
 
 ### Windows install
 
-- `kinora-<version>-windows-x64-setup.exe` built with Inno Setup in CI: per-user install to `%LOCALAPPDATA%\Programs\Kinora`, Start menu shortcut, file associations (video types, `.torrent`), `magnet:` protocol, uninstaller. Qt is deployed with `windeployqt`, libmpv from the shinchiro `mpv-winbuild-cmake` dev build (`libmpv-2.dll`).
+- `kinora-<version>-windows-x64-setup.exe` built with Inno Setup by `desktop/packaging/windows/build.ps1` on a Windows PC: per-user install to `%LOCALAPPDATA%\Programs\Kinora`, Start menu shortcut, file associations (video types, `.torrent`), `magnet:` protocol, uninstaller. Qt is deployed with `windeployqt`, libmpv from the shinchiro `mpv-winbuild-cmake` dev build (`libmpv-2.dll`).
 - Not code-signed in v1; SmartScreen will warn. The README says so.
 
 ### Updates
@@ -180,8 +180,8 @@ The update check reads `shahriyardx/kinora` releases (same logic as Mac). One Gi
 ### Testing
 
 - `cargo test` covers `core`: ports of every Mac test (parser cases, M3U parsing, library grouping/dedupe/progress thresholds/resumeItem/reload, wishlist, keymap rebinding, folder sync incl. offline folder) plus palette extraction and settings defaults/round-trip.
-- `install.sh` gets a CI job: install from the freshly built tarball into a temp `HOME`, check the files exist, run `kinora --version`, uninstall, check they are gone. Runs on Ubuntu; a second run in a Fedora container checks "any distro".
-- CI: Linux (build, test, tarball) and Windows (build, test, installer) on every push; macOS job stays as is.
+- `desktop/packaging/linux/test-install.sh <tarball>`: install from the freshly built tarball into a temp `HOME`, check the files exist, run `kinora --version`, uninstall, check they are gone and user data is kept. Run locally, also in Fedora and Ubuntu containers to check "any distro".
+- Linux and Windows apps are built and tested locally (`build-tarball.sh --container`; `desktop/packaging/windows/build.ps1` runs `cargo test --workspace` and makes the installer), not in CI; the macOS CI job stays as is.
 - Manual checks per build step on Hyprland, and on Windows before release.
 
 ### Out of scope for v1
@@ -194,4 +194,4 @@ ARM builds, Flatpak/Snap/AUR packages, code signing, auto-install of updates, re
 1. **Player:** window, frameless chrome, mpv rendering, open file / drag and drop / command line, controls, keys, scroll, menus, tracks, toasts, previews, resume, settings that affect playback, single instance.
 2. **Library:** parser, add/group, TMDB enrichment, images, palette, Home/Movies/Series/Title detail/Fix Match, progress, watched folders, Library settings.
 3. **Online:** Open URL routing, M3U streams, torrents via `kinora-torrent`, Discover, Wishlist, subtitle search with keyring.
-4. **Extras and release:** media keys, keep awake, mini player, music mode, plugins, keymap editor, updater, `install.sh` + tarball, Windows installer, CI, README.
+4. **Extras and release:** media keys, keep awake, mini player, music mode, plugins, keymap editor, updater, `install.sh` + tarball, Windows installer, local build scripts, README.
