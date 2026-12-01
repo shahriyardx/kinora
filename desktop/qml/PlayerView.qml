@@ -172,21 +172,6 @@ Item {
         return items
     }
 
-    function keyName(e) {
-        switch (e.key) {
-        case Qt.Key_Space: return "space"
-        case Qt.Key_Left: return "left"
-        case Qt.Key_Right: return "right"
-        case Qt.Key_Up: return "up"
-        case Qt.Key_Down: return "down"
-        case Qt.Key_Escape: return "esc"
-        case Qt.Key_Return: case Qt.Key_Enter: return "return"
-        case Qt.Key_Tab: return "tab"
-        case Qt.Key_Backspace: return "delete"
-        }
-        return e.text.length === 1 ? e.text.toLowerCase() : ""
-    }
-
     Keys.onPressed: e => {
         if (e.modifiers & Qt.ControlModifier) {   // the Mac app's Command shortcuts
             const alt = e.modifiers & Qt.AltModifier
@@ -196,12 +181,13 @@ Item {
             else if (e.key === Qt.Key_BracketLeft) setSpeed(Math.max(0.25, Player.speed - 0.25))
             else if (e.key === Qt.Key_0) setSpeed(1)
             else if (e.key === Qt.Key_M && alt) win.toggleMini()
+            else if (e.key === Qt.Key_L) Player.stop()
             else return
             e.accepted = true
             return
         }
         poke()
-        const action = keymap[keyName(e)]
+        const action = keymap[Theme.keyName(e)]
         if (!action) {
             // Plugins (mpv scripts) register their own key bindings; pass the key on to them.
             if (Prefs.plugins && e.text.length === 1) Player.command(["keypress", e.text])

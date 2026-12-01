@@ -16,13 +16,14 @@ fn main() {
     let qml = [files("qml", "qml"), files("qml/components", "qml")]
         .concat()
         .into_iter()
-        .map(|f| QmlFile::from(f.as_str()).singleton(f.ends_with("/Theme.qml")));
+        .map(|f| QmlFile::from(f.as_str()).singleton(f.ends_with("/Theme.qml") || f.ends_with("/Config.qml")));
     let resources = [files("qml/icons", "svg"), files("fonts", "ttf")].concat();
     CxxQtBuilder::new_qml_module(QmlModule::new("app.kinora").qml_files(qml))
         .qt_module("Quick")
         .qt_module("OpenGL")
         .qt_module("Network")
         .files([
+            "src/bridge/library.rs",
             "src/bridge/player.rs",
             "src/bridge/settings.rs",
             "src/bridge/native.rs",

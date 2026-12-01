@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Dialogs
 import app.kinora
 
 Window {
@@ -59,14 +58,14 @@ Window {
     }
 
     function openUrls(urls) {
-        Player.openFiles(urls.map(u => u.toString()))
+        Library.open(urls.map(u => u.toString()))
     }
 
-    Home {
+    Shell {
+        id: shell
         anchors.fill: parent
         visible: !Player.active
         dropping: drop.containsDrag
-        onOpenRequested: fileDialog.open()
     }
 
     PlayerView {
@@ -80,21 +79,29 @@ Window {
         anchors.fill: parent
         onDropped: d => {
             if (d.hasUrls) win.openUrls(d.urls)
-            else if (d.hasText) Player.openFiles([d.text.trim()])
+            else if (d.hasText) Library.open([d.text.trim()])
         }
     }
 
     ResizeHandles { visible: !Prefs.tiling }
 
-    FileDialog {
-        id: fileDialog
-        title: "Open"
-        fileMode: FileDialog.OpenFiles
-        onAccepted: win.openUrls(selectedFiles)
+    Shortcut { sequence: "Ctrl+O"; onActivated: shell.addFiles() }
+    Shortcut { sequence: "Ctrl+L"; onActivated: Player.stop() }
+
+    // Settings reach mpv 300 ms after the last change.
+    Timer { id: applyPrefs; interval: 300; onTriggered: Player.applyPrefs() }
+    Connections {
+        target: Prefs
+        function onValuesChanged() { applyPrefs.restart() }
+        function onUpdateChecked(title, text, url) {
+            ask.show(title, text, url ? [{ text: "Later" }, { text: "Download", accent: true, action: () => Qt.openUrlExternally(url) }] : null)
+        }
     }
+    Ask { id: ask }
 
     Connections {
         target: Player
+        function onProgress(target, position, duration) { Library.updateProgress(target, position, duration) }
         function onStopped() {
             if (win.mini) win.toggleMini()
             if (win.visibility === Window.FullScreen) win.showNormal()
@@ -103,6 +110,7 @@ Window {
 
     Component.onCompleted: {
         const files = Qt.application.arguments.slice(1).filter(a => !a.startsWith("-"))
-        if (files.length) Player.openFiles(files)
+        if (files.length) Library.open(files)
+        if (Config.s.autoCheckUpdates) Prefs.checkUpdates(true)
     }
 }

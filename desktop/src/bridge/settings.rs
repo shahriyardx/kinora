@@ -1,99 +1,41 @@
-//! Settings the player reads. Until `kinora_core::prefs` exists this returns the Mac defaults
-//! (Prefs.swift); swap the body of [`settings`] and [`keymap`] then.
+//! The user's settings (`settings.json`, kinora_core::prefs) and the `Prefs` QML singleton.
+//! Rust code reads them with [`settings`] and changes them with [`update`], which saves and refreshes QML.
+use core::pin::Pin;
+use cxx_qt::{CxxQtThread, Threading};
 use cxx_qt_lib::QString;
+use kinora_core::keymap::{self, Action};
+use kinora_core::{paths, plugins, prefs::Settings};
+use std::sync::{LazyLock, Mutex, OnceLock};
 
-pub struct Settings {
-    pub hwdec: &'static str,
-    pub scale_quality: &'static str,
-    pub tone_mapping: &'static str,
-    pub deinterlace: bool,
-    pub interpolation: bool,
-    pub screenshot_format: &'static str,
-    pub default_volume: f64,
-    pub remember_volume: bool,
-    pub last_volume: f64,
-    pub volume_step: i32,
-    pub normalize_audio: bool,
-    pub eq_preset: &'static str,
-    pub audio_channels: &'static str,
-    pub alang: &'static str,
-    pub slang: &'static str,
-    pub sub_auto: &'static str,
-    pub sub_font: &'static str,
-    pub sub_size: f64,
-    pub sub_color: &'static str,
-    pub sub_border_color: &'static str,
-    pub sub_border_size: f64,
-    pub sub_background: bool,
-    pub sub_bold: bool,
-    pub sub_override_ass: bool,
-    pub cache_mb: i64,
-    pub extra_mpv: &'static str,
-    pub autoplay_next: bool,
-    pub seek_step: i32,
-    pub seek_long_step: i32,
-    pub default_speed: f64,
-    pub hide_delay: f64,
-    /// Enabled plugin scripts (step 4). Keys are forwarded to mpv only when there are some.
-    pub scripts: Vec<String>,
+static SETTINGS: LazyLock<Mutex<Settings>> = LazyLock::new(|| Mutex::new(Settings::load(&paths::settings_file())));
+static THREAD: OnceLock<CxxQtThread<qobject::Prefs>> = OnceLock::new();
+
+/// A copy of the current settings.
+pub fn settings() -> Settings {
+    SETTINGS.lock().unwrap().clone()
 }
 
-/// The one place the player reads settings from.
-pub fn settings() -> Settings {
-    Settings {
-        hwdec: "auto-safe",
-        scale_quality: "standard",
-        tone_mapping: "auto",
-        deinterlace: false,
-        interpolation: false,
-        screenshot_format: "png",
-        default_volume: 100.0,
-        remember_volume: true,
-        last_volume: 100.0,
-        volume_step: 5,
-        normalize_audio: false,
-        eq_preset: "flat",
-        audio_channels: "auto-safe",
-        alang: "",
-        slang: "",
-        sub_auto: "fuzzy",
-        sub_font: "",
-        sub_size: 55.0,
-        sub_color: "#FFFFFF",
-        sub_border_color: "#000000",
-        sub_border_size: 3.0,
-        sub_background: false,
-        sub_bold: false,
-        sub_override_ass: false,
-        cache_mb: 200,
-        extra_mpv: "",
-        autoplay_next: true,
-        seek_step: 10,
-        seek_long_step: 30,
-        default_speed: 1.0,
-        hide_delay: 2.5,
-        scripts: Vec::new(),
+/// Changes the settings, saves them and tells QML.
+pub fn update(f: impl FnOnce(&mut Settings)) {
+    {
+        let mut s = SETTINGS.lock().unwrap();
+        f(&mut s);
+        if let Err(e) = s.save(&paths::settings_file()) {
+            eprintln!("kinora: could not save settings: {e}");
+        }
+    }
+    if let Some(t) = THREAD.get() {
+        let _ = t.queue(|p| p.refresh());
     }
 }
 
-/// Player action → key name (Keymap.swift defaults). Same key names as the Mac app.
-pub fn keymap() -> Vec<(&'static str, &'static str)> {
-    vec![
-        ("playPause", "space"),
-        ("seekBack", "left"),
-        ("seekForward", "right"),
-        ("volumeUp", "up"),
-        ("volumeDown", "down"),
-        ("fullscreen", "f"),
-        ("mute", "m"),
-        ("next", "n"),
-        ("queue", "p"),
-        ("frameStep", "."),
-        ("slower", "["),
-        ("faster", "]"),
-        ("screenshot", "s"),
-        ("back", "esc"),
-    ]
+/// Enabled plugin scripts for mpv's `scripts` option.
+pub fn plugin_paths() -> Vec<String> {
+    plugins::enabled_paths(&paths::plugins_dir(), &settings().disabled_plugins)
+}
+
+fn secret() -> Option<keyring::Entry> {
+    keyring::Entry::new("kinora", "opensubtitles-password").ok()
 }
 
 #[cxx_qt::bridge]
@@ -104,30 +46,84 @@ pub mod qobject {
     }
 
     extern "RustQt" {
-        /// Read-only values QML needs: player settings, key bindings and the window environment.
+        /// Settings for QML. `values` is the whole settings.json object; change keys with `set`.
         #[qobject]
         #[qml_element]
         #[qml_singleton]
-        #[qproperty(i32, seek_step, cxx_name = "seekStep", READ, CONSTANT)]
-        #[qproperty(i32, seek_long_step, cxx_name = "seekLongStep", READ, CONSTANT)]
-        #[qproperty(i32, volume_step, cxx_name = "volumeStep", READ, CONSTANT)]
-        #[qproperty(f64, hide_delay, cxx_name = "hideDelay", READ, CONSTANT)]
-        /// JSON object: key name → action name.
-        #[qproperty(QString, keymap, READ, CONSTANT)]
+        #[qproperty(QString, values)]
+        #[qproperty(i32, seek_step, cxx_name = "seekStep")]
+        #[qproperty(i32, seek_long_step, cxx_name = "seekLongStep")]
+        #[qproperty(i32, volume_step, cxx_name = "volumeStep")]
+        #[qproperty(f64, hide_delay, cxx_name = "hideDelay")]
+        /// JSON object: key name → action id (for the player).
+        #[qproperty(QString, keymap)]
+        /// JSON [{id, title, key}] for Settings → Shortcuts; key is the display name.
+        #[qproperty(QString, shortcuts)]
+        /// Plugins were loaded at start: keys without an action go to mpv.
         #[qproperty(bool, plugins, READ, CONSTANT)]
         /// A tiling compositor (Hyprland, Sway) manages the window; hide our window buttons.
         #[qproperty(bool, tiling, READ, CONSTANT)]
         #[qproperty(QString, version, READ, CONSTANT)]
         type Prefs = super::PrefsRust;
+
+        /// Result of "Check for Updates": `url` is the release page when a newer version exists.
+        #[qsignal]
+        #[cxx_name = "updateChecked"]
+        fn update_checked(self: Pin<&mut Prefs>, title: &QString, text: &QString, url: &QString);
+
+        /// Sets one setting; `json` is the JSON-encoded value (e.g. `true`, `"auto-safe"`, `10`).
+        #[qinvokable]
+        fn set(self: Pin<&mut Prefs>, key: &QString, json: &QString);
+        /// "Reset All Settings".
+        #[qinvokable]
+        fn reset(self: Pin<&mut Prefs>);
+        /// Binds `key` (a key name, see Theme.keyName) to action `action`.
+        #[qinvokable]
+        fn bind(self: Pin<&mut Prefs>, action: &QString, key: &QString);
+        #[qinvokable]
+        #[cxx_name = "resetKeys"]
+        fn reset_keys(self: Pin<&mut Prefs>);
+        /// JSON [{name, enabled}] of the plugins in the Plugins folder.
+        #[qinvokable]
+        #[cxx_name = "pluginList"]
+        fn plugin_list(self: &Prefs) -> QString;
+        #[qinvokable]
+        #[cxx_name = "setPluginEnabled"]
+        fn set_plugin_enabled(self: Pin<&mut Prefs>, name: &QString, on: bool);
+        #[qinvokable]
+        #[cxx_name = "openPluginsFolder"]
+        fn open_plugins_folder(self: &Prefs);
+        #[qinvokable]
+        #[cxx_name = "showDataFolder"]
+        fn show_data_folder(self: &Prefs);
+        #[qinvokable]
+        #[cxx_name = "clearTorrentCache"]
+        fn clear_torrent_cache(self: &Prefs);
+        /// The OpenSubtitles password from the system keyring ("" when none).
+        #[qinvokable]
+        #[cxx_name = "osPassword"]
+        fn os_password(self: &Prefs) -> QString;
+        #[qinvokable]
+        #[cxx_name = "setOsPassword"]
+        fn set_os_password(self: &Prefs, password: &QString);
+        /// Looks for a newer release; `silent` skips the "up to date" and error results.
+        #[qinvokable]
+        #[cxx_name = "checkUpdates"]
+        fn check_updates(self: Pin<&mut Prefs>, silent: bool);
     }
+
+    impl cxx_qt::Threading for Prefs {}
+    impl cxx_qt::Initialize for Prefs {}
 }
 
 pub struct PrefsRust {
+    values: QString,
     seek_step: i32,
     seek_long_step: i32,
     volume_step: i32,
     hide_delay: f64,
     keymap: QString,
+    shortcuts: QString,
     plugins: bool,
     tiling: bool,
     version: QString,
@@ -135,19 +131,150 @@ pub struct PrefsRust {
 
 impl Default for PrefsRust {
     fn default() -> Self {
-        let s = settings();
-        let keys: serde_json::Map<String, serde_json::Value> =
-            keymap().into_iter().map(|(a, k)| (k.to_owned(), a.into())).collect();
         let env = |k| std::env::var_os(k).is_some_and(|v| !v.is_empty());
         Self {
-            seek_step: s.seek_step,
-            seek_long_step: s.seek_long_step,
-            volume_step: s.volume_step,
-            hide_delay: s.hide_delay,
-            keymap: QString::from(&serde_json::Value::Object(keys).to_string()),
-            plugins: !s.scripts.is_empty(),
+            values: QString::default(),
+            seek_step: 0,
+            seek_long_step: 0,
+            volume_step: 0,
+            hide_delay: 0.0,
+            keymap: QString::default(),
+            shortcuts: QString::default(),
+            plugins: !plugin_paths().is_empty(),
             tiling: env("HYPRLAND_INSTANCE_SIGNATURE") || env("SWAYSOCK"),
             version: QString::from(env!("CARGO_PKG_VERSION")),
         }
+    }
+}
+
+impl cxx_qt::Initialize for qobject::Prefs {
+    fn initialize(self: Pin<&mut Self>) {
+        let _ = THREAD.set(self.qt_thread());
+        self.refresh();
+    }
+}
+
+impl qobject::Prefs {
+    /// Publishes the current settings to QML.
+    fn refresh(mut self: Pin<&mut Self>) {
+        let s = settings();
+        let keys: serde_json::Map<String, serde_json::Value> = Action::ALL
+            .iter()
+            .filter_map(|a| Some((s.keymap.key_name(*a)?.to_owned(), a.id().into())))
+            .collect();
+        let shortcuts: Vec<serde_json::Value> = Action::ALL
+            .iter()
+            .map(|a| serde_json::json!({"id": a.id(), "title": a.title(), "key": keymap::display(s.keymap.key_name(*a))}))
+            .collect();
+        self.as_mut().set_values(QString::from(&serde_json::to_string(&s).unwrap_or_default()));
+        self.as_mut().set_seek_step(s.seek_step as i32);
+        self.as_mut().set_seek_long_step(s.seek_long_step as i32);
+        self.as_mut().set_volume_step(s.volume_step as i32);
+        self.as_mut().set_hide_delay(s.hide_delay);
+        self.as_mut().set_keymap(QString::from(&serde_json::Value::Object(keys).to_string()));
+        self.set_shortcuts(QString::from(&serde_json::Value::Array(shortcuts).to_string()));
+    }
+
+    pub fn set(self: Pin<&mut Self>, key: &QString, json: &QString) {
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(&json.to_string()) else { return };
+        let key = key.to_string();
+        update(|s| {
+            let mut obj = serde_json::to_value(&*s).unwrap_or_default();
+            obj[key.as_str()] = value;
+            match serde_json::from_value(obj) {
+                Ok(new) => *s = new,
+                Err(e) => eprintln!("kinora: bad value for setting {key}: {e}"),
+            }
+        });
+    }
+
+    pub fn reset(self: Pin<&mut Self>) {
+        update(Settings::reset);
+    }
+
+    pub fn bind(self: Pin<&mut Self>, action: &QString, key: &QString) {
+        let (action, key) = (action.to_string(), key.to_string());
+        if let Some(a) = Action::ALL.into_iter().find(|a| a.id() == action) {
+            update(|s| s.keymap.set((!key.is_empty()).then_some(key.as_str()), a));
+        }
+    }
+
+    pub fn reset_keys(self: Pin<&mut Self>) {
+        update(|s| s.keymap.reset());
+    }
+
+    pub fn plugin_list(&self) -> QString {
+        let disabled = settings().disabled_plugins;
+        let list: Vec<serde_json::Value> = plugins::discover(&paths::plugins_dir())
+            .into_iter()
+            .map(|p| serde_json::json!({"name": p.name, "enabled": !disabled.contains(&p.name)}))
+            .collect();
+        QString::from(&serde_json::Value::Array(list).to_string())
+    }
+
+    pub fn set_plugin_enabled(self: Pin<&mut Self>, name: &QString, on: bool) {
+        let name = name.to_string();
+        update(|s| {
+            s.disabled_plugins.retain(|n| *n != name);
+            if !on {
+                s.disabled_plugins.push(name);
+                s.disabled_plugins.sort();
+            }
+        });
+    }
+
+    pub fn open_plugins_folder(&self) {
+        let dir = paths::plugins_dir();
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = opener::open(&dir);
+    }
+
+    pub fn show_data_folder(&self) {
+        let dir = paths::data_dir();
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = opener::open(&dir);
+    }
+
+    pub fn clear_torrent_cache(&self) {
+        let _ = std::fs::remove_dir_all(paths::cache_dir().join("torrents"));
+    }
+
+    pub fn os_password(&self) -> QString {
+        QString::from(&secret().and_then(|e| e.get_password().ok()).unwrap_or_default())
+    }
+
+    pub fn set_os_password(&self, password: &QString) {
+        let Some(e) = secret() else { return };
+        let p = password.to_string();
+        // Clearing a password that was never saved is not an error.
+        let r = if p.is_empty() { e.delete_credential().or(Ok(())) } else { e.set_password(&p) };
+        if let Err(err) = r {
+            eprintln!("kinora: could not save the OpenSubtitles password: {err}");
+        }
+    }
+
+    pub fn check_updates(self: Pin<&mut Self>, silent: bool) {
+        let thread = self.qt_thread();
+        crate::RT.spawn(async move {
+            let r = kinora_core::updater::latest().await;
+            let _ = thread.queue(move |p| {
+                let current = env!("CARGO_PKG_VERSION");
+                let (title, text, url) = match r {
+                    Ok(rel) if kinora_core::updater::is_newer(&rel.tag_name, current) => (
+                        format!("Kinora {} is available", rel.tag_name),
+                        format!("You have {current}. Download the new version from the release page."),
+                        rel.html_url,
+                    ),
+                    _ if silent => return,
+                    Ok(_) => ("You are up to date".into(), format!("Kinora {current} is the latest version."), String::new()),
+                    Err(_) => (
+                        "Could not check for updates".into(),
+                        "Check your internet connection and try again.".into(),
+                        String::new(),
+                    ),
+                };
+                p.update_checked(&QString::from(&title), &QString::from(&text), &QString::from(&url));
+            });
+        });
     }
 }

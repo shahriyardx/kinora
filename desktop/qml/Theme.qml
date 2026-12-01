@@ -4,6 +4,10 @@ import QtQuick
 // Colours, fonts and sizes of the dark "Ambient" look.
 QtObject {
     readonly property color bg: "#0b141b"
+    readonly property color side: "#0f1a22"
+    readonly property color dim: "#6f8290"
+    readonly property color soft: "#c9d3d9"
+    readonly property color card: Qt.rgba(1, 1, 1, 0.045)
     readonly property color text: "#f2f5f7"
     readonly property color muted: "#97a6b0"
     readonly property color accent: "#7fd3ea"
@@ -30,4 +34,23 @@ QtObject {
     }
 
     function icon(name) { return Qt.resolvedUrl("icons/" + name + ".svg") }
+
+    // Key event → platform-neutral key name of the keymap ("space", "left", "f" …), "" for none.
+    function keyName(e) {
+        switch (e.key) {
+        case Qt.Key_Space: return "space"
+        case Qt.Key_Left: return "left"
+        case Qt.Key_Right: return "right"
+        case Qt.Key_Up: return "up"
+        case Qt.Key_Down: return "down"
+        case Qt.Key_Escape: return "esc"
+        case Qt.Key_Return: case Qt.Key_Enter: return "return"
+        case Qt.Key_Tab: return "tab"
+        case Qt.Key_Backspace: return "delete"
+        }
+        return e.text.length === 1 && e.text.trim() !== "" ? e.text.toLowerCase() : ""
+    }
+
+    // A colour (or "#rrggbb") with alpha `a`.
+    function alpha(c, a) { const k = Qt.lighter(c, 1); return Qt.rgba(k.r, k.g, k.b, a) }
 }

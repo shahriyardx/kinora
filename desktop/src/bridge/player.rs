@@ -1,5 +1,5 @@
 //! The mpv player exposed to QML (port of MPVPlayer.swift plus the queue and stop logic of AppModel.swift).
-use super::settings::settings;
+use super::settings::{plugin_paths, settings, update};
 use super::thumbs::Thumbnailer;
 use core::pin::Pin;
 use cxx_qt::{CxxQtThread, CxxQtType, Threading};
@@ -102,6 +102,11 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "addSubtitle"]
         fn add_subtitle(self: &Player, file: &QString);
+        /// Re-applies the settings to mpv (only options whose value changed).
+        #[qinvokable]
+        #[cxx_name = "applyPrefs"]
+        fn apply_prefs(self: Pin<&mut Player>);
+        /// Sets and saves the equalizer preset and loudness normalization.
         #[qinvokable]
         #[cxx_name = "setAudioFx"]
         fn set_audio_fx(self: Pin<&mut Player>, eq_preset: &QString, normalize: bool);
@@ -130,13 +135,14 @@ pub mod qobject {
 pub static THREAD: OnceLock<CxxQtThread<qobject::Player>> = OnceLock::new();
 
 #[derive(Serialize, Deserialize, Clone)]
-struct Entry {
-    name: String,
-    target: String,
+pub struct Entry {
+    pub name: String,
+    pub target: String,
+    /// Where to start (resume position); > 5 s offers "Start Over".
     #[serde(default)]
-    start: f64,
+    pub start: f64,
     #[serde(default)]
-    live: bool,
+    pub live: bool,
 }
 
 #[derive(Default)]
@@ -176,6 +182,8 @@ pub struct PlayerRust {
     file_ready: bool,
     last_saved: f64,
     last_error: String,
+    /// mpv options as last applied from the settings.
+    applied: Vec<(String, String)>,
 }
 
 enum Ev {
@@ -194,13 +202,6 @@ enum Val {
     Str(String),
     None,
 }
-
-const EQ: [(&str, &str); 4] = [
-    ("bass", "equalizer=f=60:t=q:w=1:g=6,equalizer=f=170:t=q:w=1:g=4"),
-    ("treble", "equalizer=f=4000:t=q:w=1:g=4,equalizer=f=10000:t=q:w=1:g=6"),
-    ("vocal", "equalizer=f=100:t=q:w=1:g=-3,equalizer=f=1000:t=q:w=1:g=4,equalizer=f=3000:t=q:w=1:g=3"),
-    ("loudness", "equalizer=f=60:t=q:w=1:g=5,equalizer=f=170:t=q:w=1:g=3,equalizer=f=4000:t=q:w=1:g=3,equalizer=f=10000:t=q:w=1:g=5"),
-];
 
 pub fn format_time(t: f64) -> String {
     if !t.is_finite() || t < 0.0 {
@@ -235,6 +236,7 @@ fn entry_for(target: String) -> Entry {
 impl cxx_qt::Initialize for qobject::Player {
     fn initialize(mut self: Pin<&mut Self>) {
         let s = settings();
+        let scripts = plugin_paths();
         let mut mpv = Mpv::with_initializer(|init| {
             for (k, v) in [
                 ("vo", "libmpv"), ("keep-open", "yes"), ("input-default-bindings", "yes"),
@@ -245,8 +247,8 @@ impl cxx_qt::Initialize for qobject::Player {
             ] {
                 init.set_option(k, v)?;
             }
-            if !s.scripts.is_empty() {
-                init.set_option("scripts", s.scripts.join(if cfg!(windows) { ";" } else { ":" }).as_str())?;
+            if !scripts.is_empty() {
+                init.set_option("scripts", scripts.join(if cfg!(windows) { ";" } else { ":" }).as_str())?;
             }
             Ok(())
         })
@@ -277,7 +279,7 @@ impl cxx_qt::Initialize for qobject::Player {
             let mut r = self.as_mut().rust_mut();
             r.mpv = Some(mpv);
             r.thumbs = Some(thumbs);
-            r.eq_preset = QString::from(s.eq_preset);
+            r.eq_preset = QString::from(&s.eq_preset);
             r.normalize = s.normalize_audio;
             r.paused = true;
             r.speed = 1.0;
@@ -286,9 +288,8 @@ impl cxx_qt::Initialize for qobject::Player {
             r.tracks = QString::from("[]");
             r.chapters = QString::from("[]");
         }
-        self.apply_prefs();
-        let volume = if s.remember_volume { s.last_volume } else { s.default_volume };
-        self.set_str("volume", &volume.to_string());
+        self.as_mut().apply_prefs();
+        self.set_str("volume", &s.start_volume().to_string());
         if std::env::args().any(|a| a == "--mute") {
             self.set_str("mute", "yes"); // for testing: video plays silently
         }
@@ -319,53 +320,15 @@ impl qobject::Player {
         }
     }
 
-    /// Pushes the settings into mpv (MPVPlayer.applyPrefs).
-    fn apply_prefs(&self) {
-        let s = settings();
-        let yn = |b: bool| if b { "yes" } else { "no" };
-        self.set_str("hwdec", s.hwdec);
-        self.set_str("deinterlace", yn(s.deinterlace));
-        self.set_str("tone-mapping", s.tone_mapping);
-        let scaler = match s.scale_quality {
-            "fast" => "bilinear",
-            "high" => "ewa_lanczossharp",
-            _ => "spline36",
-        };
-        self.set_str("scale", scaler);
-        self.set_str("cscale", scaler);
-        self.set_str("interpolation", yn(s.interpolation));
-        self.set_str("video-sync", if s.interpolation { "display-resample" } else { "audio" });
-        self.set_str("audio-channels", s.audio_channels);
-        self.apply_af();
-        self.set_str("alang", s.alang);
-        self.set_str("slang", s.slang);
-        self.set_str("sub-auto", s.sub_auto);
-        self.set_str("sub-font", if s.sub_font.is_empty() { "sans-serif" } else { s.sub_font });
-        self.set_str("sub-font-size", &(s.sub_size as i64).to_string());
-        self.set_str("sub-color", s.sub_color);
-        self.set_str("sub-border-color", s.sub_border_color);
-        self.set_str("sub-border-size", &s.sub_border_size.to_string());
-        self.set_str("sub-back-color", if s.sub_background { "#99000000" } else { "#00000000" });
-        self.set_str("sub-bold", yn(s.sub_bold));
-        self.set_str("sub-ass-override", if s.sub_override_ass { "force" } else { "no" });
-        self.set_str("demuxer-max-bytes", &format!("{}MiB", s.cache_mb.max(50)));
-        for line in s.extra_mpv.lines().map(str::trim) {
-            if let Some((k, v)) = line.split_once('=').filter(|_| !line.starts_with('#')) {
-                self.set_str(k.trim(), v.trim());
+    /// Pushes the settings into mpv (MPVPlayer.applyPrefs), skipping options that did not change.
+    pub fn apply_prefs(mut self: Pin<&mut Self>) {
+        let opts = kinora_core::prefs::mpv_options(&settings());
+        for (k, v) in &opts {
+            if !self.rust().applied.iter().any(|(ak, av)| ak == k && av == v) {
+                self.set_str(k, v);
             }
         }
-    }
-
-    fn apply_af(&self) {
-        let mut chain = Vec::new();
-        if self.rust().normalize {
-            chain.push("dynaudnorm".to_owned());
-        }
-        let eq = self.rust().eq_preset.to_string();
-        if let Some((_, f)) = EQ.iter().find(|(k, _)| *k == eq) {
-            chain.push(format!("lavfi=[{f}]"));
-        }
-        self.set_str("af", &chain.join(","));
+        self.as_mut().rust_mut().applied = opts;
     }
 
     fn drain_events(mut self: Pin<&mut Self>) {
@@ -435,8 +398,16 @@ impl qobject::Player {
                     self.as_mut().set_position(t);
                 }
                 if self.rust().file_ready && (t - self.rust().last_saved).abs() > 5.0 {
-                    self.as_mut().rust_mut().last_saved = t;
                     let (target, d) = (self.target().clone(), *self.duration());
+                    {
+                        // Going back to this entry later resumes here, like the library does (Item.inProgress).
+                        let mut r = self.as_mut().rust_mut();
+                        r.last_saved = t;
+                        let i = r.queue_index as usize;
+                        if let Some(e) = r.entries.get_mut(i) {
+                            e.start = if t > 30.0 && d > 0.0 && t / d < 0.92 { t } else { 0.0 };
+                        }
+                    }
                     self.as_mut().progress(&target, t, d);
                 }
             }
@@ -444,7 +415,13 @@ impl qobject::Player {
             ("duration", Val::None) => self.set_duration(0.0),
             ("pause", Val::Flag(b)) => self.set_paused(b),
             ("mute", Val::Flag(b)) => self.set_muted(b),
-            ("volume", Val::Double(v)) => self.set_volume(v),
+            ("volume", Val::Double(v)) => {
+                let s = settings();
+                if s.remember_volume && (s.last_volume - v).abs() > 0.01 {
+                    update(|s| s.last_volume = v);
+                }
+                self.set_volume(v)
+            }
             ("speed", Val::Double(v)) => self.set_speed(v),
             ("chapter", Val::Int(c)) => self.set_chapter(c as i32),
             ("chapter", Val::None) => self.set_chapter(-1),
@@ -508,8 +485,8 @@ impl qobject::Player {
         self.cmd(&["loadfile", &target, "replace", "-1", &start]);
     }
 
-    /// Plays entry `index` of `entries` (AppModel.playStream).
-    fn play_entries(mut self: Pin<&mut Self>, entries: Vec<Entry>, index: usize, start: f64) {
+    /// Plays entry `index` of `entries` from `start` seconds (AppModel.play / playStream).
+    pub fn play_entries(mut self: Pin<&mut Self>, entries: Vec<Entry>, index: usize, start: f64) {
         let Some(e) = entries.get(index).cloned() else { return };
         self.as_mut().set_queue(QString::from(&serde_json::to_string(&entries).unwrap_or_default()));
         self.as_mut().rust_mut().entries = entries;
@@ -545,8 +522,9 @@ impl qobject::Player {
 
     pub fn jump(self: Pin<&mut Self>, index: i32) {
         let entries = self.rust().entries.clone();
-        if index >= 0 && (index as usize) < entries.len() {
-            self.play_entries(entries, index as usize, 0.0);
+        if let Some(e) = usize::try_from(index).ok().and_then(|i| entries.get(i)) {
+            let start = e.start;
+            self.play_entries(entries, index as usize, start);
         }
     }
 
@@ -636,7 +614,12 @@ impl qobject::Player {
     pub fn set_audio_fx(mut self: Pin<&mut Self>, eq_preset: &QString, normalize: bool) {
         self.as_mut().set_eq_preset(eq_preset.clone());
         self.as_mut().set_normalize(normalize);
-        self.apply_af();
+        let eq = eq_preset.to_string();
+        update(|s| {
+            s.eq_preset = eq;
+            s.normalize_audio = normalize;
+        });
+        self.apply_prefs();
     }
 
     pub fn screenshot(&self, name: &QString, stamp: &QString) -> QString {

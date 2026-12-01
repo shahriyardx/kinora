@@ -1,0 +1,73 @@
+import QtQuick
+import app.kinora
+
+// A title in a grid or row: poster with progress and watched check, name and subtitle (LibraryView.PosterCard).
+Item {
+    id: card
+    property var title
+    property int posterWidth: 156
+    signal clicked()
+    signal menu()
+    implicitWidth: posterWidth
+    implicitHeight: art.height + 52
+    readonly property bool movie: title.kind === "movie"
+    readonly property var resume: title.resume >= 0 ? title.items[title.resume] : null
+
+    function subtitle() {
+        const year = title.year ? String(title.year) : ""
+        if (!movie) return [title.items.length + (title.items.length === 1 ? " episode" : " episodes"), year].filter(s => s).join(" · ")
+        return year
+    }
+
+    Item {
+        width: card.width; height: card.height
+        scale: hover.hovered ? 1.05 : 1
+        y: hover.hovered ? -4 : 0
+        Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
+        Behavior on y { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
+
+        Rectangle {   // shadow
+            anchors.fill: art
+            anchors.topMargin: hover.hovered ? 10 : 5
+            radius: 12
+            color: Qt.rgba(0, 0, 0, hover.hovered ? 0.45 : 0.25)
+        }
+        Poster {
+            id: art
+            width: card.posterWidth; height: Math.round(width * 1.5)
+            source: card.title.posterFile ? Library.images + card.title.posterFile : ""
+            name: card.title.name
+            decodeWidth: 320
+        }
+        Bar {
+            anchors { left: art.left; right: art.right; bottom: art.bottom; margins: 10 }
+            visible: card.movie && card.resume !== null && card.resume.fraction > 0
+            value: card.resume ? card.resume.fraction : 0
+            fill: Theme.text
+        }
+        Rectangle {
+            visible: card.title.allWatched
+            anchors { top: art.top; right: art.right; margins: 8 }
+            width: 24; height: 24; radius: 12
+            color: Qt.rgba(0, 0, 0, 0.55)
+            Icon { anchors.centerIn: parent; name: "check"; size: 14 }
+        }
+        KText {
+            id: name
+            y: art.height + 9
+            width: card.width
+            text: card.title.name
+            font.pixelSize: 14; font.weight: Font.DemiBold
+        }
+        KText {
+            y: name.y + name.height + 1
+            width: card.width
+            text: card.subtitle()
+            color: Theme.muted
+            font.pixelSize: 13
+        }
+    }
+    HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
+    TapHandler { onTapped: card.clicked() }
+    TapHandler { acceptedButtons: Qt.RightButton; onTapped: card.menu() }
+}

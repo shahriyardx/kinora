@@ -1,4 +1,5 @@
 mod bridge {
+    pub mod library;
     pub mod native;
     pub mod player;
     pub mod settings;
@@ -10,6 +11,12 @@ mod platform {
 
 use bridge::native::ffi;
 use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QUrl};
+use std::sync::LazyLock;
+
+/// The one tokio runtime for network and disk work; results go back to Qt with `CxxQtThread::queue`.
+pub static RT: LazyLock<tokio::runtime::Runtime> = LazyLock::new(|| {
+    tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().expect("tokio runtime")
+});
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -26,11 +33,7 @@ fn main() {
     if platform::single_instance::hand_off(&targets) {
         return;
     }
-    platform::single_instance::listen(|targets| {
-        if let Some(t) = bridge::player::THREAD.get() {
-            let _ = t.queue(move |p| p.open_targets(targets));
-        }
-    });
+    platform::single_instance::listen(bridge::library::open_later);
 
     ffi::kinora_init_graphics();
     let mut app = QGuiApplication::new();

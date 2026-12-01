@@ -1,0 +1,483 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Dialogs
+import app.kinora
+
+// Settings (SettingsView.swift): the tab chosen in the sidebar. Every change is saved at once.
+Flickable {
+    id: page
+    property var shell
+    property string tab
+
+    contentHeight: column.height + 60
+    clip: true
+    ScrollBar.vertical: ScrollBar {}
+    onTabChanged: { contentY = 0; recording = ""; if (tab === "Subtitles" && osPass === null) osPass = Prefs.osPassword() }
+    Component.onCompleted: tabChanged()
+
+    property string recording: ""        // action id waiting for a key (Shortcuts)
+    property var osPass: null            // OpenSubtitles password, read from the keyring when needed
+    property var plugins: JSON.parse(Prefs.pluginList())
+    property bool pluginsChanged: false
+    property string confirm: ""          // Library maintenance result
+
+    // ---- building blocks ----
+    component Section: Column {
+        id: sec
+        property string title
+        property string footer
+        default property alias rows: box.data
+        width: parent.width
+        spacing: 8
+        KText { visible: sec.title !== ""; leftPadding: 4; text: sec.title; color: Theme.dim
+                font.pixelSize: 11; font.weight: Font.DemiBold; font.letterSpacing: 0.9; font.capitalization: Font.AllUppercase }
+        Rectangle {
+            width: parent.width; height: box.height + 12
+            radius: 12
+            color: Theme.card
+            Column { id: box; x: 16; y: 6; width: parent.width - 32 }
+        }
+        KText { visible: sec.footer !== ""; leftPadding: 4; width: parent.width; text: sec.footer; color: Theme.dim; font.pixelSize: 12; wrapMode: Text.Wrap }
+    }
+    component Line: Item {
+        id: line
+        property string label
+        default property alias control: slot.data
+        width: parent.width; height: 46
+        opacity: enabled ? 1 : 0.4
+        KText { width: parent.width - slot.width - 24; anchors.verticalCenter: parent.verticalCenter; text: line.label }
+        Row { id: slot; anchors { right: parent.right; verticalCenter: parent.verticalCenter } spacing: 8 }
+    }
+    component Note: KText { width: parent.width; topPadding: 4; bottomPadding: 8; color: Theme.muted; font.pixelSize: 13; wrapMode: Text.Wrap }
+    component Switch_: AbstractButton {
+        id: sw
+        property string key
+        checked: !!Config.s[key]
+        implicitWidth: 42; implicitHeight: 24
+        onClicked: Config.set(key, !Config.s[key])
+        background: Rectangle {
+            radius: 12
+            color: sw.checked ? Theme.accent : Qt.rgba(1, 1, 1, 0.2)
+            Rectangle { y: 3; x: sw.checked ? 21 : 3; width: 18; height: 18; radius: 9; color: "white"
+                        Behavior on x { NumberAnimation { duration: 120 } } }
+        }
+    }
+    component Toggle: Line { id: tg; property string key; Switch_ { key: tg.key } }
+    // A value picked from a menu: options are [label, value] pairs.
+    component Choice: Line {
+        id: ch
+        property string key
+        property var options: []
+        readonly property var current: options.find(o => o[1] === Config.s[key])
+        AbstractButton {
+            id: pick
+            implicitHeight: 32; implicitWidth: Math.max(140, txt.implicitWidth + 44)
+            hoverEnabled: true
+            background: Rectangle { radius: 8; color: pick.hovered ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(1, 1, 1, 0.07) }
+            contentItem: Item {
+                KText { id: txt; x: 12; anchors.verticalCenter: parent.verticalCenter; text: ch.current ? ch.current[0] : String(Config.s[ch.key]) }
+                Icon { name: "chevron-down"; size: 14; opacity: 0.6; anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter } }
+            }
+            Component { id: menuC; KMenu {} }
+            onClicked: {
+                const m = menuC.createObject(pick, { items: ch.options.map(o => ({ text: o[0], checked: o[1] === Config.s[ch.key],
+                                                                                   action: () => Config.set(ch.key, o[1]) })) })
+                m.closed.connect(() => Qt.callLater(() => m.destroy()))
+                m.popup(pick, 0, pick.height + 4)
+            }
+        }
+    }
+    component Slide: Line {
+        id: sl
+        property string key
+        property real from: 0
+        property real to: 100
+        property real step: 0
+        property string suffix
+        Slider {
+            id: slider
+            width: 200; anchors.verticalCenter: parent.verticalCenter
+            from: sl.from; to: sl.to; stepSize: sl.step
+            value: Config.s[sl.key]
+            onMoved: Config.set(sl.key, value)
+            background: Rectangle {
+                x: slider.leftPadding; y: slider.topPadding + slider.availableHeight / 2 - 2
+                width: slider.availableWidth; height: 4; radius: 2; color: Qt.rgba(1, 1, 1, 0.18)
+                Rectangle { width: slider.visualPosition * parent.width; height: 4; radius: 2; color: Theme.accent }
+            }
+            handle: Rectangle {
+                x: slider.leftPadding + slider.visualPosition * (slider.availableWidth - width)
+                y: slider.topPadding + slider.availableHeight / 2 - 8
+                width: 16; height: 16; radius: 8; color: "white"
+            }
+        }
+        KText { visible: sl.suffix !== "-"; width: 44; horizontalAlignment: Text.AlignRight; anchors.verticalCenter: parent.verticalCenter
+                text: Math.round(Config.s[sl.key]) + (sl.suffix === "-" ? "" : sl.suffix); color: Theme.muted }
+    }
+    component Field: TextField {
+        id: f
+        implicitWidth: 260; implicitHeight: 32
+        color: Theme.text
+        font.family: Theme.ui; font.pixelSize: 14
+        placeholderTextColor: Theme.dim
+        leftPadding: 10
+        background: Rectangle { radius: 8; color: Qt.rgba(1, 1, 1, 0.07); border.color: f.activeFocus ? Theme.alpha(Theme.accent, 0.6) : "transparent" }
+    }
+    component TextLine: Line {
+        id: tl
+        property string key
+        property string hint
+        property bool secret: false
+        signal saved()
+        Field {
+            placeholderText: tl.hint
+            echoMode: tl.secret ? TextInput.Password : TextInput.Normal
+            text: Config.s[tl.key]
+            onEditingFinished: if (text !== Config.s[tl.key]) { Config.set(tl.key, text); tl.saved() }
+        }
+    }
+    component Colour: Line {
+        id: co
+        property string key
+        Rectangle {
+            width: 44; height: 26; radius: 6
+            color: Config.s[co.key]
+            border.color: Qt.rgba(1, 1, 1, 0.3)
+            TapHandler { onTapped: { dialog.selectedColor = Config.s[co.key]; dialog.open() } }
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+            ColorDialog { id: dialog; onAccepted: Config.set(co.key, selectedColor.toString().toUpperCase()) }
+        }
+    }
+    FolderDialog { id: watchDialog; title: "Watch Folder"; onAccepted: Library.watch(selectedFolder.toString()) }
+    Ask { id: ask }
+
+    // Key catcher while recording a shortcut.
+    Item {
+        id: catcher
+        focus: page.recording !== ""
+        Keys.onPressed: e => {
+            e.accepted = true
+            if (e.key === Qt.Key_Escape) { page.recording = ""; return }
+            const n = Theme.keyName(e)
+            if (!n) return
+            Prefs.bind(page.recording, n)
+            page.recording = ""
+        }
+    }
+
+    Column {
+        id: column
+        x: 40; y: 32
+        width: Math.min(680, page.width - 80)
+        spacing: 26
+
+        Text {
+            text: page.tab
+            color: Theme.text
+            font.family: Theme.display; font.pixelSize: 32; font.weight: Font.ExtraBold; font.letterSpacing: -0.6
+            textFormat: Text.PlainText
+        }
+
+        // ---- General ----
+        Section {
+            visible: page.tab === "General"; title: "Updates"
+            Toggle { label: "Check for new versions on launch"; key: "autoCheckUpdates" }
+            Line { label: ""; KButton { text: "Check Now"; onClicked: Prefs.checkUpdates(false) } }
+        }
+        Section {
+            visible: page.tab === "General"; title: "Interface"
+            Choice { label: "Appearance"; key: "appearance"; options: [["System", "system"], ["Dark", "dark"], ["Light", "light"]] }
+            Toggle { label: "Quit Kinora when the last window closes"; key: "quitOnClose" }
+        }
+        Section {
+            visible: page.tab === "General"; title: "Power"
+            Toggle { label: "Keep the display awake while playing"; key: "keepAwake" }
+        }
+
+        // ---- Playback ----
+        Section {
+            visible: page.tab === "Playback"; title: "Continue playback"
+            Choice { label: "When a title was already started"; key: "resumeMode"
+                     options: [["Resume, with a Start Over button", "resume"], ["Always start from the beginning", "restart"]] }
+            Toggle { label: "Play the next episode automatically"; key: "autoplayNext" }
+        }
+        Section {
+            visible: page.tab === "Playback"; title: "Skipping"
+            Choice { label: "Skip step (← →)"; key: "seekStep"; options: [5, 10, 15, 30].map(n => [n + " seconds", n]) }
+            Choice { label: "Long skip step (Shift + ← →)"; key: "seekLongStep"; options: [30, 60].map(n => [n + " seconds", n]) }
+        }
+        Section {
+            visible: page.tab === "Playback"; title: "Playback"
+            Choice { label: "Default speed"; key: "defaultSpeed"; options: [0.5, 0.75, 1, 1.25, 1.5, 2].map(n => [n + "×", n]) }
+            Choice { label: "Hide controls after"; key: "hideDelay"
+                     options: [["1.5 seconds", 1.5], ["2.5 seconds", 2.5], ["4 seconds", 4], ["6 seconds", 6], ["Never", 3600]] }
+        }
+
+        // ---- Video ----
+        Section {
+            visible: page.tab === "Video"; title: "Decoding"
+            Choice { label: "Hardware decoding"; key: "hwdec"
+                     options: [["Automatic (recommended)", "auto-safe"], ["Automatic, copy to memory", "auto-copy"], ["Off (software)", "no"]] }
+            Toggle { label: "Deinterlace"; key: "deinterlace" }
+        }
+        Section {
+            visible: page.tab === "Video"; title: "Picture"
+            Choice { label: "Scaling quality"; key: "scaleQuality"; options: [["Fast", "fast"], ["Standard", "standard"], ["High (uses more GPU)", "high"]] }
+            Choice { label: "HDR to SDR tone mapping"; key: "toneMapping"
+                     options: [["Automatic", "auto"], ["BT.2390", "bt.2390"], ["Hable", "hable"], ["Mobius", "mobius"], ["Reinhard", "reinhard"]] }
+            Toggle { label: "Smooth motion (frame interpolation)"; key: "interpolation" }
+        }
+        Section {
+            visible: page.tab === "Video"; title: "Screenshots"
+            Choice { label: "Format"; key: "screenshotFormat"; options: [["PNG", "png"], ["JPEG", "jpg"]] }
+            Note { text: "Saved to Pictures/Kinora." }
+        }
+
+        // ---- Audio ----
+        Section {
+            visible: page.tab === "Audio"; title: "Volume"
+            Toggle { label: "Remember the last volume"; key: "rememberVolume" }
+            Slide { label: "Starting volume"; key: "defaultVolume"; to: 100; step: 5; suffix: "%"; enabled: !Config.s.rememberVolume }
+            Choice { label: "Volume key step"; key: "volumeStep"; options: [1, 2, 5, 10].map(n => [n + "%", n]) }
+        }
+        Section {
+            visible: page.tab === "Audio"; title: "Sound"
+            Toggle { label: "Even out loud and quiet scenes (loudness normalization)"; key: "normalizeAudio" }
+            Choice { label: "Speaker layout"; key: "audioChannels"
+                     options: [["Automatic", "auto-safe"], ["Stereo", "stereo"], ["5.1 surround", "5.1"], ["7.1 surround", "7.1"]] }
+        }
+        Section {
+            visible: page.tab === "Audio"; title: "Language"
+            TextLine { label: "Preferred audio languages"; key: "alang"; hint: "eng, hin, mal" }
+            Note { text: "Codes separated by commas, in order of preference. Leave empty to use the file's default track." }
+        }
+
+        // ---- Subtitles ----
+        Section {
+            visible: page.tab === "Subtitles"; title: "OpenSubtitles (online search)"
+            footer: "Create a free account and API consumer at opensubtitles.com. The password is kept in your system keyring."
+            TextLine { label: "API key"; key: "osKey" }
+            TextLine { label: "Username"; key: "osUser" }
+            Line {
+                label: "Password"
+                Field {
+                    echoMode: TextInput.Password
+                    text: page.osPass || ""
+                    onEditingFinished: if (text !== (page.osPass || "")) { Prefs.setOsPassword(text); page.osPass = text }
+                }
+            }
+        }
+        Section {
+            visible: page.tab === "Subtitles"; title: "Preview"
+            Item {
+                width: parent.width; height: 102
+                Rectangle {
+                    y: 6; width: parent.width; height: 90; radius: 12
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0; color: "#4b3f9a" }
+                        GradientStop { position: 1; color: "#a8643a" }
+                    }
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: sample.implicitWidth + (Config.s.subBackground ? 16 : 0); height: sample.implicitHeight + 4
+                        color: Config.s.subBackground ? Qt.rgba(0, 0, 0, 0.6) : "transparent"
+                        Text {
+                            id: sample
+                            anchors.centerIn: parent
+                            text: "The quick brown fox jumps over the lazy dog"
+                            textFormat: Text.PlainText
+                            color: Config.s.subColor
+                            style: Config.s.subBorderSize > 0 ? Text.Outline : Text.Normal
+                            styleColor: Config.s.subBorderColor
+                            font.family: Config.s.subFont || Theme.ui
+                            font.pixelSize: Math.max(8, Config.s.subSize * 0.4)
+                            font.bold: Config.s.subBold
+                        }
+                    }
+                }
+            }
+        }
+        Section {
+            visible: page.tab === "Subtitles"; title: "Language"
+            TextLine { label: "Preferred subtitle languages"; key: "slang"; hint: "eng, hin" }
+            Choice { label: "Load subtitle files from the folder"; key: "subAuto"
+                     options: [["Off", "no"], ["Exact same name", "exact"], ["Similar name", "fuzzy"], ["All subtitle files", "all"]] }
+        }
+        Section {
+            visible: page.tab === "Subtitles"; title: "Appearance"
+            Choice { label: "Font"; key: "subFont"; options: page.tab === "Subtitles" ? [["Default", ""]].concat(Qt.fontFamilies().map(f => [f, f])) : [] }
+            Slide { label: "Size"; key: "subSize"; from: 25; to: 100; suffix: "" }
+            Colour { label: "Text color"; key: "subColor" }
+            Colour { label: "Outline color"; key: "subBorderColor" }
+            Slide { label: "Outline thickness"; key: "subBorderSize"; to: 8; suffix: "-" }
+            Toggle { label: "Bold"; key: "subBold" }
+            Toggle { label: "Dark box behind text"; key: "subBackground" }
+            Toggle { label: "Use my style for styled (ASS/SSA) subtitles"; key: "subOverrideASS" }
+        }
+
+        // ---- Library ----
+        Section {
+            visible: page.tab === "Library"; title: "TMDB"
+            TextLine { label: "API key or read access token"; key: "tmdbKey"; secret: true; onSaved: Library.enrich() }
+            Line { label: ""; KButton { text: "Get a free key at themoviedb.org"; onClicked: Qt.openUrlExternally("https://www.themoviedb.org/settings/api") } }
+            Choice {
+                label: "Metadata language"; key: "tmdbLanguage"
+                options: [["English (US)", "en-US"], ["English (UK)", "en-GB"], ["Hindi", "hi-IN"], ["Malayalam", "ml-IN"], ["Tamil", "ta-IN"],
+                          ["Telugu", "te-IN"], ["Arabic", "ar-SA"], ["Spanish", "es-ES"], ["French", "fr-FR"], ["German", "de-DE"],
+                          ["Portuguese", "pt-BR"], ["Russian", "ru-RU"], ["Japanese", "ja-JP"], ["Korean", "ko-KR"], ["Chinese", "zh-CN"], ["Turkish", "tr-TR"]]
+            }
+            Note { text: "Posters and details download once and are kept on this computer, so your library works offline." }
+        }
+        Section {
+            visible: page.tab === "Library"; title: "Watched folders"
+            footer: "New movies and episodes added to these folders appear in your library automatically. A folder that is offline (like an unplugged drive) is never cleaned."
+            Note { visible: (Config.s.watchedFolders || []).length === 0; text: "No folders watched." }
+            Repeater {
+                model: Config.s.watchedFolders || []
+                Item {
+                    id: folder
+                    required property string modelData
+                    width: parent.width; height: 52
+                    Column {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width - 110
+                        KText { width: parent.width; text: folder.modelData.split(/[\\/]/).filter(s => s).pop() || folder.modelData }
+                        KText { width: parent.width; text: folder.modelData; color: Theme.dim; font.pixelSize: 12; elide: Text.ElideMiddle }
+                    }
+                    KButton { anchors { right: parent.right; verticalCenter: parent.verticalCenter } text: "Remove"; onClicked: Library.unwatch(folder.modelData) }
+                }
+            }
+            Line {
+                label: Library.lastSync > 0 ? Library.syncSummary + " · " + new Date(Library.lastSync).toLocaleTimeString(Qt.locale(), Locale.ShortFormat) : ""
+                KButton { text: "Add Folder…"; onClicked: watchDialog.open() }
+                KButton { text: "Scan Now"; enabled: (Config.s.watchedFolders || []).length > 0; opacity: enabled ? 1 : 0.4; onClicked: Library.scanNow() }
+            }
+            Toggle { label: "Remove titles whose files were deleted"; key: "syncRemoveMissing" }
+        }
+        Section {
+            visible: page.tab === "Library"; title: "Maintenance"
+            Line { label: ""; KButton { text: "Refresh All Metadata and Artwork"; onClicked: { Library.refreshAll(); page.confirm = "Refreshing in the background…" } } }
+            Line { label: ""; KButton { text: "Clear Downloaded Images"; onClicked: { Library.clearImages(); page.confirm = "Images cleared. Use Refresh to download them again." } } }
+            Line { label: ""; KButton { text: "Clear Watch History"; onClicked: { Library.resetProgress(); page.confirm = "Watch history cleared." } } }
+            Note { visible: page.confirm !== ""; text: page.confirm }
+        }
+        Note { visible: page.tab === "Library"; text: "This product uses the TMDB API but is not endorsed or certified by TMDB." }
+
+        // ---- Shortcuts ----
+        Section {
+            visible: page.tab === "Shortcuts"; title: "Click a key to change it"
+            footer: "Hold Shift with Skip for the long skip. Esc while recording cancels."
+            Repeater {
+                model: JSON.parse(Prefs.shortcuts)
+                Line {
+                    required property var modelData
+                    label: modelData.title
+                    KButton {
+                        implicitWidth: 130
+                        accent: page.recording === modelData.id
+                        text: page.recording === modelData.id ? "Press a key…" : modelData.key
+                        onClicked: { page.recording = modelData.id; catcher.forceActiveFocus() }
+                    }
+                }
+            }
+            Line { label: ""; KButton { text: "Reset to defaults"; onClicked: Prefs.resetKeys() } }
+        }
+        Section {
+            visible: page.tab === "Shortcuts"; title: "Mouse and menus (fixed)"
+            Repeater {
+                model: [["Double-click", "Fullscreen"], ["Scroll up / down", "Volume"], ["Scroll left / right", "Skip"],
+                        ["Right-click", "Player menu"], ["Ctrl+O  Ctrl+L", "Add files, back to library"], ["Ctrl+Alt+M", "Mini player"]]
+                Line {
+                    required property var modelData
+                    label: modelData[0]
+                    KText { text: modelData[1]; color: Theme.muted }
+                }
+            }
+        }
+
+        // ---- Plugins ----
+        Section {
+            visible: page.tab === "Plugins"; title: "Installed"
+            footer: page.pluginsChanged ? "Restart Kinora for changes to take effect." : ""
+            Note { visible: page.plugins.length === 0; text: "No plugins installed. Put mpv scripts (.lua or .js) in the Plugins folder." }
+            Repeater {
+                model: page.plugins
+                Line {
+                    id: plug
+                    required property var modelData
+                    label: modelData.name
+                    AbstractButton {
+                        id: psw
+                        checked: plug.modelData.enabled
+                        implicitWidth: 42; implicitHeight: 24
+                        onClicked: {
+                            Prefs.setPluginEnabled(plug.modelData.name, !plug.modelData.enabled)
+                            page.plugins = JSON.parse(Prefs.pluginList())
+                            page.pluginsChanged = true
+                        }
+                        background: Rectangle {
+                            radius: 12
+                            color: psw.checked ? Theme.accent : Qt.rgba(1, 1, 1, 0.2)
+                            Rectangle { y: 3; x: psw.checked ? 21 : 3; width: 18; height: 18; radius: 9; color: "white" }
+                        }
+                    }
+                }
+            }
+        }
+        Section {
+            visible: page.tab === "Plugins"
+            Line {
+                label: ""
+                KButton { text: "Open Plugins Folder"; onClicked: Prefs.openPluginsFolder() }
+                KButton { text: "Rescan"; onClicked: page.plugins = JSON.parse(Prefs.pluginList()) }
+            }
+            Note { text: "Plugins are mpv scripts. They run with full access to the player, so only install ones you trust." }
+        }
+
+        // ---- Advanced ----
+        Section {
+            visible: page.tab === "Advanced"; title: "Torrents"
+            Toggle { label: "Keep downloaded torrent files"; key: "keepTorrents" }
+            Line { label: ""; KButton { text: "Clear torrent cache"; onClicked: Prefs.clearTorrentCache() } }
+        }
+        Section {
+            visible: page.tab === "Advanced"; title: "Buffering"
+            Line {
+                label: "Read-ahead buffer: " + Config.s.cacheMB + " MB"
+                IconButton { iconName: "minus"; size: 32; enabled: Config.s.cacheMB > 50; onClicked: Config.set("cacheMB", Math.max(50, Config.s.cacheMB - 50)) }
+                IconButton { iconName: "plus"; size: 32; enabled: Config.s.cacheMB < 2000; onClicked: Config.set("cacheMB", Math.min(2000, Config.s.cacheMB + 50)) }
+            }
+        }
+        Section {
+            visible: page.tab === "Advanced"; title: "Extra mpv options"
+            Item {
+                width: parent.width; height: 126
+                ScrollView {
+                    y: 8; width: parent.width; height: 110
+                    background: Rectangle { radius: 8; color: Qt.rgba(1, 1, 1, 0.07) }
+                    TextArea {
+                        text: Config.s.extraMPV
+                        color: Theme.text
+                        font.family: "monospace"; font.pixelSize: 13
+                        wrapMode: TextEdit.NoWrap
+                        onTextChanged: if (activeFocus && text !== Config.s.extraMPV) Config.set("extraMPV", text)
+                    }
+                }
+            }
+            Note { text: "One option per line as key=value, for example deband=yes. These are passed straight to mpv and can break playback." }
+        }
+        Section {
+            visible: page.tab === "Advanced"
+            Line { label: ""; KButton { text: "Show Data Folder"; onClicked: Prefs.showDataFolder() } }
+            Line {
+                label: ""
+                KButton {
+                    text: "Reset All Settings…"
+                    onClicked: ask.show("Reset every setting to its default?", "",
+                                        [{ text: "Cancel" }, { text: "Reset All Settings", accent: true, action: () => Prefs.reset() }])
+                }
+            }
+        }
+    }
+}

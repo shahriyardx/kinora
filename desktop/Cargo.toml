@@ -15,6 +15,9 @@ dirs = "7.0.0"
 opener = { version = "0.9.0", features = ["reveal"] }
 serde = { version = "1.0.229", features = ["derive"] }
 libmpv2-sys = "4.0.1"
+uuid = "1.29.3"
+keyring = "4.2.0"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "time"] }
 
 [build-dependencies]
 cxx-qt-build = "0.10.0"
