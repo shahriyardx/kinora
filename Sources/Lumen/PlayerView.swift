@@ -27,6 +27,7 @@ struct PlayerView: View {
         ZStack {
             Color.black
             MPVSurface(player: p)
+            if !p.hasVideo && p.duration > 0 { MusicBackdrop() }
             Color.clear.contentShape(Rectangle())
                 .onTapGesture(count: 2) { toggleFullscreen() }
                 .onTapGesture { p.togglePause(); poke() }
@@ -38,13 +39,17 @@ struct PlayerView: View {
             }
             .opacity(visible ? 1 : 0).allowsHitTesting(false)
             VStack {
-                if visible {
+                if visible && !app.mini {
                     topBar.padding(.horizontal, 28).padding(.top, fullscreen ? 56 : 18)   // fullscreen: clear the auto-hiding menu bar
                         .onHover { overTop = $0; poke() }
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
                 Spacer()
-                if visible {
+                if visible && app.mini {
+                    miniControls.padding(10)
+                        .onHover { overBottom = $0; poke() }
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                } else if visible {
                     controls.padding(.horizontal, 28).padding(.bottom, 24)
                         .onHover { overBottom = $0; poke() }
                         .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -139,8 +144,19 @@ struct PlayerView: View {
         }
     }
 
+    private var miniControls: some View {
+        HStack(spacing: 6) {
+            IconButton(symbol: p.paused ? "play.fill" : "pause.fill", size: 34) { p.togglePause() }
+            ScrubBar(value: scrub ?? p.position, range: 0...max(p.duration, 1), onChange: { scrub = $0 }, onCommit: { p.seek(to: $0); scrub = nil })
+            IconButton(symbol: "arrow.up.left.and.arrow.down.right.circle", size: 34) { app.toggleMini() }.help("Exit mini player")
+        }
+        .padding(.horizontal, 8)
+        .glassEffect(.regular, in: .capsule)
+        .tint(.white)
+    }
+
     private var titleText: String {
-        guard let t = app.currentTitle else { return app.currentEntry?.name ?? "" }
+        guard let t = app.currentTitle else { return (!p.hasVideo ? p.tags.title.nonEmptyValue : nil) ?? app.currentEntry?.name ?? "" }
         guard let i = app.currentItem, let code = i.code else { return t.name }
         return "\(t.name) · \(code)" + (i.name.map { " · \($0)" } ?? "")
     }
@@ -170,11 +186,11 @@ struct PlayerView: View {
                     ScrubBar(value: p.muted ? 0 : p.volume, range: 0...200, onChange: { if p.muted { p.setFlag("mute", false) }; p.setVolume($0) }, onCommit: nil).frame(width: 96)
                     Spacer()
                     speedMenu
-                    trackMenu("captions.bubble", "Subtitles", "sub", withOff: true)
+                    if p.hasVideo { trackMenu("captions.bubble", "Subtitles", "sub", withOff: true) }
                     trackMenu("waveform", "Audio", "audio", withOff: false)
                     if !p.chapters.isEmpty { chapterMenu }
                     if app.queue.count > 1 { IconButton(symbol: "list.triangle", size: 40) { showQueue.toggle() }.help("Up next (P)") }
-                    IconButton(symbol: "camera", size: 40) { takeScreenshot() }.help("Screenshot (S)")
+                    if p.hasVideo { IconButton(symbol: "camera", size: 40) { takeScreenshot() }.help("Screenshot (S)") }
                 }
                 HStack(spacing: 10) {
                     if app.queue.count > 1 { IconButton(symbol: "backward.end.fill", size: 46) { app.playPrevious() }.disabled(app.queueIndex == 0).help("Previous") }
@@ -270,6 +286,7 @@ struct PlayerView: View {
         m.addItem(.separator())
         m.add("Loop Video", checked: p.string("loop-file") != "no") { p.command(["cycle-values", "loop-file", "inf", "no"]) }
         m.add("A–B Loop (press to set A, B, clear)") { p.command(["ab-loop"]) }
+        m.add(app.mini ? "Exit Mini Player" : "Mini Player") { app.toggleMini() }
         m.add("Always on Top", checked: window?.level == .floating) { window?.level = window?.level == .floating ? .normal : .floating }
         m.addItem(.separator())
         m.add("Screenshot") { takeScreenshot() }
@@ -392,7 +409,7 @@ struct PlayerView: View {
             case (_, "."): p.frameStep()
             case (_, "["): let v = max(0.25, p.speed - 0.25); p.setSpeed(v); flash("gauge.with.dots.needle.67percent", String(format: "%g×", v))
             case (_, "]"): let v = min(4, p.speed + 0.25); p.setSpeed(v); flash("gauge.with.dots.needle.67percent", String(format: "%g×", v))
-            case (_, "s"): takeScreenshot()
+            case (_, "s"): if p.hasVideo { takeScreenshot() }
             default: return e
             }
             return nil
@@ -538,3 +555,28 @@ struct QueuePanel: View {
         .tint(.white)
     }
 }
+
+
+/// Shown for audio-only files: artwork-style background with title, artist and album.
+struct MusicBackdrop: View {
+    @EnvironmentObject var p: MPVPlayer
+    @EnvironmentObject var app: AppModel
+
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [.indigo.opacity(0.9), .purple.opacity(0.7), .black], startPoint: .topLeading, endPoint: .bottomTrailing)
+            VStack(spacing: 14) {
+                Image(systemName: "music.note").font(.system(size: 72, weight: .light)).symbolEffect(.pulse, isActive: !p.paused)
+                    .padding(40).glassEffect(.regular, in: .circle)
+                Text(p.tags.title.isEmpty ? (app.currentEntry?.name ?? "") : p.tags.title).font(.title.weight(.semibold)).lineLimit(2)
+                if !p.tags.artist.isEmpty { Text(p.tags.artist).font(.title3).foregroundStyle(.secondary) }
+                if !p.tags.album.isEmpty { Text(p.tags.album).font(.callout).foregroundStyle(.secondary) }
+            }
+            .multilineTextAlignment(.center).padding(40)
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+
+private extension String { var nonEmptyValue: String? { isEmpty ? nil : self } }

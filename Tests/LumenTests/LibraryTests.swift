@@ -78,3 +78,19 @@ import SwiftUI
         #expect(Color(hex: "000000").hex == "#000000")
     }
 }
+
+@MainActor @Suite struct WishlistTests {
+    @Test func addRemoveAndPersist() async throws {
+        let f = FileManager.default.temporaryDirectory.appendingPathComponent("wish-\(UUID().uuidString).json")
+        let w = Wishlist(file: f)
+        let r = TMDBSearchResult(id: 7, title: "Heat", name: nil, release_date: "1995-12-15", first_air_date: nil, poster_path: nil, overview: "Cops and robbers", vote_average: 8.2)
+        await w.add(r, kind: .movie)
+        await w.add(r, kind: .movie)   // adding twice keeps one entry
+        #expect(w.items.count == 1)
+        #expect(w.contains(7, .movie))
+        #expect(!w.contains(7, .series))   // same TMDB id, different kind
+        #expect(Wishlist(file: f).items.first?.year == 1995)
+        w.remove(7, .movie)
+        #expect(w.items.isEmpty)
+    }
+}

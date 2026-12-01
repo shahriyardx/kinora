@@ -17,6 +17,7 @@ final class AppModel: ObservableObject {
     let library = Library()
     let player = MPVPlayer()
     let streams = StreamStore()
+    let wishlist = Wishlist()
     /// `titleID` is nil for streams and other things that are not in the library.
     @Published var nowPlaying: (titleID: UUID?, path: String)?
     @Published var queue: [QueueEntry] = []
@@ -28,9 +29,13 @@ final class AppModel: ObservableObject {
     /// Saved position we resumed from; the player offers "Start Over" for a few seconds.
     @Published var resumeOffer: Double?
     private var bag = Set<AnyCancellable>()
+    private var session: MediaSession?
+    private var miniFrame: NSRect?
+    @Published var mini = false
     private var awake: NSObjectProtocol?
 
     init() {
+        defer { session = MediaSession(app: self) }
         player.onPosition = { [weak self] pos, dur in
             guard let self, let np = self.nowPlaying, np.titleID != nil else { return }
             self.library.updateProgress(path: np.path, position: pos, duration: dur)
@@ -74,12 +79,38 @@ final class AppModel: ObservableObject {
     /// Add dropped or opened files, then play the first one. Links and playlists are handled too.
     func open(_ urls: [URL]) {
         if let link = urls.first(where: { !$0.isFileURL }) { openLink(link.absoluteString); return }
+        let audio = urls.filter { Self.audioExtensions.contains($0.pathExtension.lowercased()) }
+        if !audio.isEmpty {   // music is played straight away and kept out of the movie library
+            playStream(audio.map { QueueEntry(name: $0.deletingPathExtension().lastPathComponent, target: $0.path) }, at: 0)
+            return
+        }
         let lists = urls.filter { ["m3u", "m3u8"].contains($0.pathExtension.lowercased()) }
         if let l = lists.first { importPlaylist(l.path); return }
         let files = library.add(urls)
         guard let f = files.first, let t = library.titleContaining(path: f.path),
               let item = t.items.first(where: { $0.path == f.path }) else { return }
         play(t.id, item)
+    }
+
+    static let audioExtensions: Set<String> = ["mp3", "flac", "m4a", "aac", "ogg", "opus", "wav", "aiff", "alac", "wma"]
+
+    /// Shrinks the window into a small always-on-top player in the screen corner, and back.
+    func toggleMini() {
+        guard let w = NSApp.keyWindow ?? NSApp.windows.first(where: { $0.isVisible }) else { return }
+        if w.styleMask.contains(.fullScreen) { w.toggleFullScreen(nil); return }
+        if let r = miniFrame {
+            mini = false; miniFrame = nil
+            w.level = .normal; w.resizeIncrements = NSSize(width: 1, height: 1); w.contentAspectRatio = NSSize(width: 0, height: 0)
+            w.setFrame(r, display: true, animate: true)
+        } else {
+            miniFrame = w.frame; mini = true
+            let vis = w.screen?.visibleFrame ?? NSScreen.main!.visibleFrame
+            let ratio = max(0.5, min(2.4, (Double(player.string("video-params/aspect")) ?? 16.0 / 9)))
+            let width = 420.0
+            w.level = .floating
+            w.contentAspectRatio = NSSize(width: ratio, height: 1)
+            w.setFrame(NSRect(x: vis.maxX - width - 16, y: vis.minY + 16, width: width, height: width / ratio), display: true, animate: true)
+        }
     }
 
     /// Opens a pasted link: an M3U playlist is saved to Streams, anything else is played directly.
@@ -147,6 +178,7 @@ final class AppModel: ObservableObject {
         player.stop()
         nowPlaying = nil
         queue = []; queueIndex = 0
+        if mini { toggleMini() }
         resumeOffer = nil
         if let w = NSApp.keyWindow, w.styleMask.contains(.fullScreen) { w.toggleFullScreen(nil) }
     }

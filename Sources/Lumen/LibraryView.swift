@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum LibrarySection: String, CaseIterable, Identifiable {
-    case continueWatching = "Continue Watching", movies = "Movies", series = "Series", streams = "Streams"
+    case continueWatching = "Continue Watching", movies = "Movies", series = "Series", streams = "Streams", discover = "Discover", wishlist = "Wishlist"
     var id: String { rawValue }
     var icon: String {
         switch self {
@@ -9,6 +9,8 @@ enum LibrarySection: String, CaseIterable, Identifiable {
         case .movies: "film"
         case .series: "tv"
         case .streams: "antenna.radiowaves.left.and.right"
+        case .discover: "sparkles"
+        case .wishlist: "bookmark"
         }
     }
 }
@@ -30,7 +32,7 @@ struct LibraryView: View {
                 .sorted { ($0.lastPlayed ?? .distantPast) > ($1.lastPlayed ?? .distantPast) }
         case .movies: t = t.filter { $0.kind == .movie }.sorted { $0.name < $1.name }
         case .series: t = t.filter { $0.kind == .series }.sorted { $0.name < $1.name }
-        case .streams: t = []
+        case .streams, .discover, .wishlist: t = []
         }
         return search.isEmpty ? t : t.filter { $0.name.localizedCaseInsensitiveContains(search) }
     }
@@ -49,7 +51,7 @@ struct LibraryView: View {
                     .toolbar {
                         ToolbarItem {
                             if section == .streams { Button("Add Playlist", systemImage: "plus") { addingPlaylist = true } }
-                            else { Button("Add", systemImage: "plus") { app.pickFiles() } }
+                            else if section != .discover && section != .wishlist { Button("Add", systemImage: "plus") { app.pickFiles() } }
                         }
                         ToolbarItem { Button("Open URL", systemImage: "link") { app.showOpenURL = true } }
                         ToolbarItem {
@@ -73,6 +75,8 @@ struct LibraryView: View {
 
     @ViewBuilder private var content: some View {
         if section == .streams { StreamsView(search: search, add: { addingPlaylist = true }) }
+        else if section == .discover { DiscoverView(search: search) }
+        else if section == .wishlist { WishlistView() }
         else if library.titles.isEmpty { EmptyLibrary() }
         else if shown.isEmpty { ContentUnavailableView(search.isEmpty ? "Nothing here yet" : "No results", systemImage: "film.stack") }
         else {

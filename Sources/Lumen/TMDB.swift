@@ -9,6 +9,7 @@ struct TMDBSearchResult: Decodable, Identifiable {
     let first_air_date: String?
     let poster_path: String?
     let overview: String?
+    let vote_average: Double?
     var displayName: String { title ?? name ?? "Untitled" }
     var year: Int? { (release_date ?? first_air_date).flatMap { Int($0.prefix(4)) } }
 }
@@ -70,6 +71,11 @@ struct TMDBClient {
         var q = ["query": query]
         if let year { q[kind == .movie ? "year" : "first_air_date_year"] = String(year) }
         let page: Page = try await get("search/\(kind == .movie ? "movie" : "tv")", q)
+        return page.results
+    }
+
+    func trending(_ kind: Kind) async throws -> [TMDBSearchResult] {
+        let page: Page = try await get("trending/\(kind == .movie ? "movie" : "tv")/week")
         return page.results
     }
 

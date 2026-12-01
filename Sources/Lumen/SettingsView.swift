@@ -21,9 +21,14 @@ private struct GeneralTab: View {
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("quitOnClose") private var quitOnClose = false
     @AppStorage("keepAwake") private var keepAwake = true
+    @AppStorage("autoCheckUpdates") private var autoCheck = true
 
     var body: some View {
         Form {
+            Section("Updates") {
+                Toggle("Check for new versions on launch", isOn: $autoCheck)
+                Button("Check Now") { Task { await Updater.check(silent: false) } }
+            }
             Section("Interface") {
                 Picker("Appearance", selection: $appearance) {
                     Text("System").tag("system"); Text("Dark").tag("dark"); Text("Light").tag("light")

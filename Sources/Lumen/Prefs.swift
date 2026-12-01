@@ -5,7 +5,7 @@ import AppKit
 enum Pref {
     static let defaults: [String: Any] = [
         // General
-        "appearance": "system", "quitOnClose": false, "keepAwake": true,
+        "appearance": "system", "quitOnClose": false, "keepAwake": true, "autoCheckUpdates": true,
         // Playback
         "resumeMode": "resume", "autoplayNext": true, "seekStep": 10, "seekLongStep": 30, "defaultSpeed": 1.0, "hideDelay": 2.5,
         // Video

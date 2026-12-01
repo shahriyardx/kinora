@@ -27,6 +27,9 @@ final class MPVPlayer: ObservableObject {
     @Published var tracks: [Track] = []
     @Published var chapters: [Chapter] = []
     @Published var mediaInfo = ""
+    /// Title / artist / album from the file tags, for audio-only playback.
+    @Published var tags: (title: String, artist: String, album: String) = ("", "", "")
+    @Published var hasVideo = true
     @Published var ended = false
     /// Set when mpv could not open or keep playing a file or stream; the app shows it and returns to the library.
     @Published var failure: String?
@@ -175,7 +178,7 @@ final class MPVPlayer: ObservableObject {
                 let e = ev.pointee.data.assumingMemoryBound(to: mpv_event_end_file.self).pointee
                 if e.reason == MPV_END_FILE_REASON_ERROR { failure = String(cString: mpv_error_string(e.error)) }
             case MPV_EVENT_PLAYBACK_RESTART: fileReady = true
-            case MPV_EVENT_FILE_LOADED: setFlag("pause", false); setString("speed", String(UserDefaults.standard.double(forKey: "defaultSpeed"))); refreshTracks(); refreshChapters(); refreshInfo()
+            case MPV_EVENT_FILE_LOADED: setFlag("pause", false); setString("speed", String(UserDefaults.standard.double(forKey: "defaultSpeed"))); refreshTracks(); refreshChapters(); refreshInfo(); refreshTags()
             default: break
             }
         }
@@ -210,8 +213,13 @@ final class MPVPlayer: ObservableObject {
         }
     }
 
+    private func refreshTags() {
+        tags = (string("metadata/by-key/title").nonEmpty ?? string("media-title"), string("metadata/by-key/artist"), string("metadata/by-key/album"))
+    }
+
     private func refreshTracks() {
         let n = Int(string("track-list/count")) ?? 0
+        defer { hasVideo = tracks.contains { $0.type == "video" } || tracks.isEmpty }
         tracks = (0..<n).map { i in
             let k = "track-list/\(i)/"
             return Track(id: Int(string(k + "id")) ?? 0, type: string(k + "type"), title: string(k + "title"),

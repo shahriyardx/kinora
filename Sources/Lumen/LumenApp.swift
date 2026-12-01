@@ -20,10 +20,12 @@ struct LumenApp: App {
                 .environmentObject(app.library)
                 .environmentObject(app.player)
                 .environmentObject(app.streams)
-                .frame(minWidth: 900, minHeight: 560)
+                .environmentObject(app.wishlist)
+                .frame(minWidth: app.mini ? 240 : 900, minHeight: app.mini ? 140 : 560)
                 .preferredColorScheme(scheme)
                 .onOpenURL { app.open([$0]) }
                 .onAppear {
+                    if UserDefaults.standard.bool(forKey: "autoCheckUpdates") { Task { await Updater.check(silent: true) } }
                     let files = CommandLine.arguments.dropFirst().filter { !$0.hasPrefix("-") }.map { $0.contains("://") ? URL(string: $0)! : URL(fileURLWithPath: $0) }
                     if !files.isEmpty { app.open(files) }
                 }
@@ -40,9 +42,13 @@ struct LumenApp: App {
                 Divider()
                 Button("Next") { app.playNext() }.keyboardShortcut("n", modifiers: [.command, .shift])
                 Button("Previous") { app.playPrevious() }.keyboardShortcut("p", modifiers: [.command, .shift])
+                Button(app.mini ? "Exit Mini Player" : "Mini Player") { app.toggleMini() }.keyboardShortcut("m", modifiers: [.command, .option])
                 Button("Back to Library") { app.stop() }.keyboardShortcut("l", modifiers: .command)
                 }
                 .disabled(app.nowPlaying == nil)
+            }
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…") { Task { await Updater.check(silent: false) } }
             }
             CommandGroup(replacing: .newItem) {
                 Button("Add to Library…") { app.pickFiles() }.keyboardShortcut("o")
