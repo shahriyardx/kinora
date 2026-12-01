@@ -125,9 +125,9 @@ Rectangle {
                     anchors.fill: parent
                     source: under
                     blurEnabled: true; blur: 1; blurMax: 40
-                    saturation: -0.2
+                    saturation: 0.1
                 }
-                Rectangle { anchors.fill: parent; color: Theme.alpha(Theme.bg, 0.7) }
+                Rectangle { anchors.fill: parent; color: Theme.alpha(Theme.bg, 0.4) }
             }
             // Handlers are not Items: the attached Window must come from their parent.
             DragHandler { target: null; onActiveChanged: if (active) parent.Window.window.startSystemMove() }
