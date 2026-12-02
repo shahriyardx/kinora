@@ -57,6 +57,8 @@ Item {
             spacing: 10
             // Folder chips on the left, sort on the right; the sidebar already says which page this is.
             Item {
+                // Nothing to filter or sort with fewer than two videos, so no row at all.
+                visible: chipFlow.visible || sortButton.visible
                 width: parent.width - 24; height: Math.max(chipFlow.height, 34)
                 Flow {
                     id: chipFlow
@@ -97,6 +99,7 @@ Item {
                 }
                 KButton {
                     id: sortButton
+                    visible: page.list.length > 1
                     anchors { right: parent.right; top: parent.top }
                     text: page.sort === "new" ? "Newest first" : "Name A–Z"
                     onClicked: page.sort = page.sort === "new" ? "name" : "new"
