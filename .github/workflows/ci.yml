@@ -4,10 +4,18 @@ on:
     branches: [main]
   pull_request:
 jobs:
-  test:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cd desktop && cargo test -p kinora-core --locked
+  mac:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
-      - run: brew install mpv
-      - run: swift build
-      - run: swift test
+      - run: brew install qtbase qtdeclarative qtsvg mpv
+      - run: cd desktop && cargo build --release --locked
+        env:
+          QMAKE: /opt/homebrew/opt/qtbase/bin/qmake
+          RUSTFLAGS: -L native=/opt/homebrew/lib
+          CXXFLAGS: -I/opt/homebrew/include
