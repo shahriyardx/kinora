@@ -1,9 +1,14 @@
 # Changelog
 
-## 0.0.1 - 2026-12-02
-- Videos tab for recordings, downloads and phone clips: frame thumbnails from the video, length and progress, folder filters. Each watched folder can be set to Auto, Movies & series or Videos; "Move to Videos" and "Move to Movies or Series" fix any single title
+## 0.0.2 - 2026-12-03
+- New Videos tab for recordings, downloads and phone clips: frame thumbnails from the video, length and progress, folder filters. Each watched folder can be set to Auto, Movies & series or Videos; "Move to Videos" and "Move to Movies or Series" fix any single title
 - Opening a file with Kinora plays it without adding it to the library (use Add, or "Add to Library" in the player menu); only Add and watched folders add
-- Window buttons share a row with the back button in the player and with the search box in the library (not on Mac)
+- A sort button on the right of the search row: A–Z, Year, Rating or Recently added (with Hide watched) for Movies and Series; Newest first, Name or Longest for Videos
+- Windows and Linux: the window buttons sit on the same row as the back button and the search box
+- New logo and app icon
+- Mac: a styled install window in the disk image
+
+## 0.0.1 - 2026-12-02
 - Mac: Kinora is now the same app on Mac, Windows and Linux. Your library, watch progress, wishlist, playlists, plugins and settings are copied over on first launch (needs macOS 27.2 or newer)
 - Mac: updates install from inside the app
 - Renamed to Kinora. Your library, settings and plugins move over automatically on first launch.

@@ -1,0 +1,78 @@
+# Builds Kinora for Mac, Linux and Windows and publishes one GitHub release.
+#   git tag v0.0.2 && git push origin v0.0.2     builds everything and creates the release
+#   Actions → Release → Run workflow              builds everything, keeps the files as workflow artifacts only
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  mac:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - run: brew install qtbase qtdeclarative qtsvg mpv go uv
+      - run: packaging/macos/build.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: mac, path: dist/*.dmg, if-no-files-found: error }
+
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      # Builds inside Debian 12 so the tarball runs on glibc 2.36 and newer.
+      - run: sh packaging/linux/build-tarball.sh --container
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            dist/kinora-*-linux-x86_64.tar.gz
+            dist/kinora-linux-x86_64.tar.gz
+            dist/install.sh
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/cache@v4
+        with:
+          path: build/windows-deps
+          key: windows-deps-${{ hashFiles('packaging/windows/build.ps1') }}
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue) -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+      - run: powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: dist/*-setup.exe, if-no-files-found: error }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [mac, linux, windows]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: files, merge-multiple: true }
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          version="${tag#v}"
+          # The tag must match the version in Cargo.toml, or the apps would report the wrong one.
+          [ "$version" = "$(sed -n 's/^version *= *"\(.*\)"/\1/p' Cargo.toml | head -n 1)" ] || { echo "Tag $tag does not match Cargo.toml"; exit 1; }
+          # Release notes: this version's section of the changelog.
+          awk -v v="$version" '$0 ~ "^## " v " " {p=1; next} /^## / {p=0} p' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "Kinora $version" > notes.md
+          ls -l files
+          gh release create "$tag" files/* --title "Kinora $version" --notes-file notes.md --verify-tag
