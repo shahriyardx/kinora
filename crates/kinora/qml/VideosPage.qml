@@ -81,7 +81,10 @@ Item {
                                 Row {
                                     id: chipRow
                                     anchors.centerIn: parent
-                                    spacing: 6
+                                    spacing: 7
+                                    // A folder for each folder; "All" gets the video list.
+                                    Icon { name: chip.modelData.name ? (chip.selected ? "folder-open" : "folder") : "list-video"; size: 15
+                                           tint: chip.selected ? Theme.accent : Theme.dim; anchors.verticalCenter: parent.verticalCenter }
                                     KText { text: chip.modelData.name || "All"; font.weight: chip.selected ? Font.DemiBold : Font.Normal
                                             color: chip.selected ? Theme.accent : Theme.text; width: Math.min(implicitWidth, 220) }
                                     KText { text: chip.modelData.count; font.pixelSize: 11; font.weight: Font.DemiBold; opacity: 0.65
