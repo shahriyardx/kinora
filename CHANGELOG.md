@@ -7,6 +7,7 @@
 - Windows and Linux: the window buttons sit on the same row as the back button and the search box
 - New logo and app icon
 - Mac: a styled install window in the disk image
+- Mac: runs on macOS 26 or newer (0.0.1 needed 27.2)
 
 ## 0.0.1 - 2026-12-02
 - Mac: Kinora is now the same app on Mac, Windows and Linux. Your library, watch progress, wishlist, playlists, plugins and settings are copied over on first launch (needs macOS 27.2 or newer)
