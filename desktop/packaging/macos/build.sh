@@ -62,9 +62,17 @@ fi
 codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"
 
-ln -s /Applications "$stage/Applications"
 mkdir -p dist
 dmg="$root/dist/kinora-$version-macos-$(uname -m).dmg"
-hdiutil create -quiet -volname Kinora -srcfolder "$stage" -ov -format UDZO "$dmg"
+rm -f "$dmg"
+dmg_dir=desktop/packaging/macos/dmg
+if command -v uvx >/dev/null; then
+    # A styled window (background, arrow, icon positions). dmgbuild writes the layout itself, so Finder is not scripted.
+    uvx --quiet dmgbuild -s "$dmg_dir/settings.py" -D app="$app" -D dir="$dmg_dir" -D icon="$root/assets/AppIcon.icns" Kinora "$dmg"
+else
+    echo "uv not found: building a plain disk image (install uv for the styled one)." >&2
+    ln -s /Applications "$stage/Applications"
+    hdiutil create -quiet -volname Kinora -srcfolder "$stage" -ov -format UDZO "$dmg"
+fi
 hdiutil verify -quiet "$dmg"
 echo "Built $dmg"

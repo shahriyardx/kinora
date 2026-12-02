@@ -8,11 +8,14 @@ on a developer machine, not in CI.
 Install Xcode Command Line Tools, a current Rust toolchain, and the Homebrew dependencies.
 
 ```sh
-brew install qtbase qtdeclarative qtsvg mpv go
+brew install qtbase qtdeclarative qtsvg mpv go uv
 desktop/packaging/macos/build.sh
 ```
 
-The script builds an ad-hoc signed DMG in `dist/`. It fails if the bundle still links to Homebrew
+The script builds an ad-hoc signed DMG in `dist/`, with a styled window (background picture, arrow, icon
+positions) made by [dmgbuild](https://github.com/dmgbuild/dmgbuild) through `uvx`; without `uv` it falls back to a
+plain disk image. The picture is `packaging/macos/dmg/background.tiff`; redraw it with
+`swift desktop/packaging/macos/dmg/make-background.swift`. It fails if the bundle still links to Homebrew
 libraries outside itself. The first launch imports the old SwiftUI app's library, streams, wishlist,
 learned intros, artwork, plugins and preferences into `~/Library/Application Support/Kinora/desktop`.
 It is a one-time copy: the old files stay where they were, but later changes to them are not picked up.
