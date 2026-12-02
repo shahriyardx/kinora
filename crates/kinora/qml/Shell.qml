@@ -226,7 +226,12 @@ Rectangle {
                 implicitHeight: 36
                 y: 24
                 x: (Prefs.tiling ? tilingRow.x : winButtons.visible ? winButtons.x : tools.width) - (Prefs.tiling || winButtons.visible ? 12 : 24) - width
-                onClicked: { sortMenu.items = ui.sortItems(); sortMenu.popup(sortBtn, 0, sortBtn.height + 6) }
+                onClicked: {
+                    // KMenu builds its entries when created, so make a fresh one each time (like titleMenu).
+                    const m = menuC.createObject(ui, { items: ui.sortItems() })
+                    m.closed.connect(() => Qt.callLater(() => m.destroy()))
+                    m.popup(sortBtn, 0, sortBtn.height + 6)
+                }
             }
             Row {
                 id: tilingRow
@@ -260,7 +265,6 @@ Rectangle {
         }
     }
 
-    KMenu { id: sortMenu }
     KMenu {
         id: addMenu
         items: [{ text: "Add Files…", action: () => ui.addFiles() }, { text: "Add Folder…", action: () => ui.addFolder() }]
