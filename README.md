@@ -26,7 +26,7 @@ curl -fsSL https://github.com/shahriyardx/kinora/releases/latest/download/instal
 
 Remove it with the same line plus `-s -- --uninstall`.
 
-**Mac** (macOS 26, Apple Silicon): download the `.dmg` from the
+**Mac** (macOS 27.2 or newer, Apple Silicon): download the `.dmg` from the
 [latest release](https://github.com/shahriyardx/kinora/releases/latest) and drag Kinora to
 Applications. The first time, right-click Kinora and choose **Open**.
 

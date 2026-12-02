@@ -12,11 +12,18 @@ brew install qtbase qtdeclarative qtsvg mpv go
 desktop/packaging/macos/build.sh
 ```
 
-The script builds an ad-hoc signed DMG in `dist/`. The first launch of the Qt app imports the
-SwiftUI library, streams, wishlist, learned intros, artwork, plugins and preferences to
-`~/Library/Application Support/Kinora/desktop`. The SwiftUI copy remains available for rollback.
-The bundle's minimum macOS version follows the binaries on the build machine. Build on the oldest
-macOS version you intend to support and verify the resulting DMG there.
+The script builds an ad-hoc signed DMG in `dist/`. It fails if the bundle still links to Homebrew
+libraries outside itself. The first launch imports the old SwiftUI app's library, streams, wishlist,
+learned intros, artwork, plugins and preferences into `~/Library/Application Support/Kinora/desktop`.
+It is a one-time copy: the old files stay where they were, but later changes to them are not picked up.
+
+The bundle's minimum macOS version is the highest one required by the bundled Homebrew libraries
+(`LSMinimumSystemVersion` in its `Info.plist`, 27.2 for the 0.0.1 build). Build on the oldest macOS you
+intend to support, check that value, and keep the README's Mac line in step with it.
+
+In-app updates work for a copy in a writable folder such as Applications: the app downloads the DMG,
+checks it against the SHA-256 GitHub lists, copies the new app next to the old one, checks its
+signature and swaps it in after Kinora quits. A copy running from the disk image gets the release page.
 
 ## Linux (needs podman or docker)
 
@@ -45,9 +52,9 @@ Upload to one GitHub release:
 - `dist/kinora-<version>-linux-x86_64.tar.gz`, `dist/kinora-linux-x86_64.tar.gz` (fixed name that
   `install.sh` downloads) and `dist/install.sh`
 - `dist\kinora-<version>-windows-x64-setup.exe`
-- `dist/kinora-<version>-macos-arm64.dmg`
+- `dist/kinora-<version>-macos-arm64.dmg` (an older Swift-era DMG with the same name is replaced: `gh release upload --clobber`)
 
-In-app updates install `kinora-linux-x86_64.tar.gz` or the Windows setup from the latest release,
+In-app updates install `kinora-linux-x86_64.tar.gz`, the Windows setup or the Mac DMG from the latest release,
 after checking each file against the SHA-256 digest GitHub lists for it. They only replace copies
 installed by `install.sh` or the setup; any other copy gets a link to the release page.
 

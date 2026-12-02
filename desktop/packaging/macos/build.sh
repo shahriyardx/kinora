@@ -2,6 +2,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 root=$PWD
+for tool in brew cargo rustc go; do
+    command -v "$tool" >/dev/null || { echo "Missing $tool. See desktop/BUILD.md." >&2; exit 1; }
+done
 brew_prefix=$(brew --prefix)
 export QMAKE="${QMAKE:-$brew_prefix/opt/qtbase/bin/qmake}"
 export RUSTFLAGS="${RUSTFLAGS:-} -L native=$brew_prefix/lib"
@@ -23,6 +26,8 @@ version=${version#Kinora }
 plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
 (cd helpers/torrent && go build -o "$app/Contents/MacOS/kinora-torrent" .)
 
+# macdeployqt prints "Cannot resolve rpath QtSvg" errors here; they are harmless, the QtSvg and
+# self-containment checks below are what count.
 "$(dirname "$QMAKE")/macdeployqt" "$app" -qmldir="$root/desktop/qml" \
     -libpath="$brew_prefix/opt/qtsvg/lib" -no-codesign
 test -f "$app/Contents/Frameworks/QtSvg.framework/Versions/A/QtSvg"
@@ -45,6 +50,14 @@ minimum=$(find "$app/Contents" -type f -exec otool -l {} + 2>/dev/null |
     sort -t. -k1,1n -k2,2n -k3,3n | tail -1 || true)
 if [ -n "$minimum" ]; then
     plutil -replace LSMinimumSystemVersion -string "$minimum" "$app/Contents/Info.plist"
+fi
+# The app must not depend on this machine's Homebrew: every library has to be inside the bundle.
+leaks=$(find "$app/Contents" -type f \( -perm -u+x -o -name '*.dylib' -o -name '*.so' \) -exec otool -L {} + 2>/dev/null |
+    grep -E "^[[:space:]]+(/opt/homebrew|/usr/local|$brew_prefix)/" | sort -u || true)
+if [ -n "$leaks" ]; then
+    echo "The bundle still links to libraries outside it:" >&2
+    echo "$leaks" >&2
+    exit 1
 fi
 codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"
