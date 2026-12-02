@@ -23,9 +23,35 @@ Rectangle {
     readonly property var playlists: JSON.parse(Streams.playlists)
     readonly property var wishlist: JSON.parse(Discover.wishlist)
     readonly property var detailTitle: detail ? titles.find(t => t.id === detail) || null : null
-    readonly property var movies: titles.filter(t => t.kind === "movie").sort((a, b) => a.name.localeCompare(b.name))
-    readonly property var series: titles.filter(t => t.kind === "series").sort((a, b) => a.name.localeCompare(b.name))
-    readonly property var videos: titles.filter(t => t.kind === "video")
+    // The header's right side belongs to the page: how Movies, Series and Videos are ordered (and filtered).
+    property var sortBy: ({ movies: "name", series: "name", videos: "new" })
+    property bool hideWatched: false
+    readonly property bool sortable: section === "movies" || section === "series" || section === "videos"
+    function sorted(list, key) {
+        const by = {
+            name: (a, b) => a.name.localeCompare(b.name),
+            year: (a, b) => (b.year || 0) - (a.year || 0),
+            rating: (a, b) => (b.rating || 0) - (a.rating || 0),
+            added: (a, b) => (b.addedMs || 0) - (a.addedMs || 0),
+            new: (a, b) => (b.addedMs || 0) - (a.addedMs || 0),
+            length: (a, b) => ((b.items[0] || {}).duration || 0) - ((a.items[0] || {}).duration || 0)
+        }
+        return list.slice().sort(by[key] || by.name)
+    }
+    function sortOptions() {
+        return section === "videos" ? [["new", "Newest first"], ["name", "Name A–Z"], ["length", "Longest first"]]
+                                    : [["name", "A–Z"], ["year", "Year"], ["rating", "Rating"], ["added", "Recently added"]]
+    }
+    function sortLabel() { const o = sortOptions().find(o => o[0] === sortBy[section]); return o ? o[1] : "Sort" }
+    function sortItems() {
+        const items = sortOptions().map(([k, label]) => ({ text: label, checked: sortBy[section] === k,
+                                                           action: () => { const s = Object.assign({}, sortBy); s[section] = k; sortBy = s } }))
+        if (section !== "videos") items.push({ separator: true }, { text: "Hide watched", checked: hideWatched, action: () => hideWatched = !hideWatched })
+        return items
+    }
+    readonly property var movies: sorted(titles.filter(t => t.kind === "movie" && !(hideWatched && t.allWatched)), sortBy.movies)
+    readonly property var series: sorted(titles.filter(t => t.kind === "series" && !(hideWatched && t.allWatched)), sortBy.series)
+    readonly property var videos: sorted(titles.filter(t => t.kind === "video"), sortBy.videos)
     readonly property bool hasMedia: titles.some(t => t.kind !== "video")
 
     function matches(list) {
@@ -73,7 +99,7 @@ Rectangle {
         section: ui.section
         settings: ui.settings
         tab: ui.tab
-        counts: ({ movies: ui.movies.length, series: ui.series.length, videos: ui.videos.length, streams: ui.playlists.length, wishlist: ui.wishlist.length })
+        counts: ({ movies: ui.titles.filter(t => t.kind === "movie").length, series: ui.titles.filter(t => t.kind === "series").length, videos: ui.videos.length, streams: ui.playlists.length, wishlist: ui.wishlist.length })
         onPicked: s => { ui.section = s; ui.detail = ""; ui.playlist = "" }
         onTabPicked: t => ui.tab = t
         onBack: ui.settings = false
@@ -149,7 +175,7 @@ Rectangle {
                 x: back.visible ? 80 : 40; y: 22
                 // With window buttons (Windows, floating Linux desktops) the corner holds only those:
                 // add and open-link move into the search box, refresh beside it, settings into the sidebar.
-                width: Math.min(Prefs.tiling ? 360 : 460, parent.width - x - (Prefs.tiling ? 240 : 220)); height: 40
+                width: Math.min(Prefs.tiling ? 360 : 460, parent.width - x - (Prefs.tiling ? 240 : 220) - (ui.sortable ? 150 : 0)); height: 40
                 radius: 10
                 color: Qt.rgba(0.04, 0.08, 0.1, 0.55)
                 border.color: field.activeFocus ? Theme.alpha(Theme.accent, 0.6) : Qt.rgba(1, 1, 1, 0.09)
@@ -191,7 +217,19 @@ Rectangle {
                 RotationAnimation on rotation { running: Library.enriching; from: 0; to: 360; duration: 1200; loops: Animation.Infinite
                                                 onStopped: sideRefresh.rotation = 0 }
             }
+            // The page's own control: ordering for Movies, Series and Videos, on the right of the search row.
+            KButton {
+                id: sortBtn
+                visible: ui.sortable
+                iconName: "arrow-up-down"
+                text: ui.sortLabel()
+                implicitHeight: 36
+                y: 24
+                x: (Prefs.tiling ? tilingRow.x : winButtons.visible ? winButtons.x : tools.width) - (Prefs.tiling || winButtons.visible ? 12 : 24) - width
+                onClicked: { sortMenu.items = ui.sortItems(); sortMenu.popup(sortBtn, 0, sortBtn.height + 6) }
+            }
             Row {
+                id: tilingRow
                 visible: Prefs.tiling
                 anchors { right: parent.right; rightMargin: 24; top: parent.top; topMargin: 22 }
                 spacing: 6
@@ -214,6 +252,7 @@ Rectangle {
             }
         }
         WindowButtons {
+            id: winButtons
             // On the search row's centre line (y = 42), with the same side margin as the player's top row.
             visible: Qt.platform.os !== "osx" && !Prefs.tiling
             anchors { right: parent.right; rightMargin: 24 }
@@ -221,6 +260,7 @@ Rectangle {
         }
     }
 
+    KMenu { id: sortMenu }
     KMenu {
         id: addMenu
         items: [{ text: "Add Files…", action: () => ui.addFiles() }, { text: "Add Folder…", action: () => ui.addFolder() }]

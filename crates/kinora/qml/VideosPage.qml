@@ -9,7 +9,6 @@ Item {
     property var shell
     property var list: []
     property string folder: ""          // "" = all folders
-    property string sort: "new"         // "new" or "name"
     // What scrolls under the top bar (Shell frosts the bar once it has moved).
     readonly property Flickable scroller: grid
 
@@ -18,10 +17,8 @@ Item {
         list.forEach(t => { if (t.folder) counts[t.folder] = (counts[t.folder] || 0) + 1 })
         return Object.keys(counts).sort((a, b) => a.localeCompare(b)).map(n => ({ name: n, count: counts[n] }))
     }
-    readonly property var shown: {
-        const l = folder ? list.filter(t => t.folder === folder) : list.slice()
-        return l.sort(sort === "name" ? (a, b) => a.name.localeCompare(b.name) : (a, b) => (b.addedMs || 0) - (a.addedMs || 0))
-    }
+    // Order comes from the header's sort button (Shell); the folder pill only filters.
+    readonly property var shown: folder ? list.filter(t => t.folder === folder) : list
     onListChanged: if (folder && !folders.some(f => f.name === folder)) folder = ""
 
     function length(s) {
@@ -55,15 +52,14 @@ Item {
             width: grid.width
             topPadding: 84; bottomPadding: 14
             spacing: 10
-            // Folder chips on the left, sort on the right; the sidebar already says which page this is.
+            // Folder pills; the sidebar already says which page this is, and the sort button is in the header.
             Item {
-                // Nothing to filter or sort with fewer than two videos, so no row at all.
-                visible: chipFlow.visible || sortButton.visible
-                width: parent.width - 24; height: Math.max(chipFlow.height, 34)
+                visible: chipFlow.visible
+                width: parent.width - 24; height: chipFlow.height
                 Flow {
                     id: chipFlow
                     visible: page.folders.length > 1
-                    width: parent.width - sortButton.width - 16
+                    width: parent.width
                     spacing: 8
                     Repeater {
                         model: [{ name: "", count: page.list.length }].concat(page.folders)
@@ -96,13 +92,6 @@ Item {
                             onClicked: page.folder = modelData.name
                         }
                     }
-                }
-                KButton {
-                    id: sortButton
-                    visible: page.list.length > 1
-                    anchors { right: parent.right; top: parent.top }
-                    text: page.sort === "new" ? "Newest first" : "Name A–Z"
-                    onClicked: page.sort = page.sort === "new" ? "name" : "new"
                 }
             }
             Notice {}
