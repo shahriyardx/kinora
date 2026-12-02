@@ -1,7 +1,22 @@
-# Building Kinora for Linux and Windows
+# Building Kinora for macOS, Linux and Windows
 
-The Linux and Windows apps live in this folder (Rust + Qt Quick + libmpv). Release builds are made
+The shared app lives in this folder (Rust + Qt Quick + libmpv). Release builds are made
 on a developer machine, not in CI.
+
+## macOS (Apple Silicon)
+
+Install Xcode Command Line Tools, a current Rust toolchain, and the Homebrew dependencies.
+
+```sh
+brew install qtbase qtdeclarative qtsvg mpv go
+desktop/packaging/macos/build.sh
+```
+
+The script builds an ad-hoc signed DMG in `dist/`. The first launch of the Qt app imports the
+SwiftUI library, streams, wishlist, learned intros, artwork, plugins and preferences to
+`~/Library/Application Support/Kinora/desktop`. The SwiftUI copy remains available for rollback.
+The bundle's minimum macOS version follows the binaries on the build machine. Build on the oldest
+macOS version you intend to support and verify the resulting DMG there.
 
 ## Linux (needs podman or docker)
 
@@ -30,6 +45,7 @@ Upload to one GitHub release:
 - `dist/kinora-<version>-linux-x86_64.tar.gz`, `dist/kinora-linux-x86_64.tar.gz` (fixed name that
   `install.sh` downloads) and `dist/install.sh`
 - `dist\kinora-<version>-windows-x64-setup.exe`
+- `dist/kinora-<version>-macos-arm64.dmg`
 
 In-app updates install `kinora-linux-x86_64.tar.gz` or the Windows setup from the latest release,
 after checking each file against the SHA-256 digest GitHub lists for it. They only replace copies

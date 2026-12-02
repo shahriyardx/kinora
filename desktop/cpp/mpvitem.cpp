@@ -1,4 +1,10 @@
+#ifdef __APPLE__
+#include "kinora/src/bridge/native.cxx.h"
+#include <QtGui/QFileOpenEvent>
+#include <QtGui/QSurfaceFormat>
+#else
 #include "mpvitem.h"
+#endif
 #include <QtGui/QGuiApplication>
 #include <QtGui/QOpenGLContext>
 #include <QtOpenGL/QOpenGLFramebufferObject>
@@ -98,6 +104,13 @@ void MpvItem::markReady() {
 void kinora_init_graphics() {
     // mpv renders with OpenGL; Qt would pick Direct3D on Windows otherwise.
     QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
+#ifdef __APPLE__
+    auto format = QSurfaceFormat::defaultFormat();
+    format.setVersion(3, 2);
+    format.setProfile(QSurfaceFormat::CoreProfile);
+    QSurfaceFormat::setDefaultFormat(format);
+    qputenv("PATH", "/opt/homebrew/bin:/usr/local/bin:" + qgetenv("PATH"));
+#endif
     qmlRegisterType<MpvItem>("app.kinora.video", 1, 0, "MpvItem");
 }
 
@@ -114,3 +127,28 @@ uint64_t kinora_window_id() {
     const auto windows = QGuiApplication::topLevelWindows();
     return windows.isEmpty() ? 0 : uint64_t(windows.first()->winId());
 }
+
+#ifdef __APPLE__
+namespace {
+class FileOpenHandler : public QObject {
+public:
+    using QObject::QObject;
+
+    bool eventFilter(QObject *, QEvent *event) override {
+        if (event->type() != QEvent::FileOpen) return false;
+        auto *opened = static_cast<QFileOpenEvent *>(event);
+        const auto url = opened->url();
+        const auto target = (url.isEmpty() ? opened->file() : url.isLocalFile()
+                             ? url.toLocalFile() : url.toString()).toUtf8();
+        if (target.isEmpty()) return false;
+        kinora_open_from_finder(rust::Str(target.constData(), target.size()));
+        return true;
+    }
+};
+}
+
+void kinora_install_file_open_handler() {
+    auto *app = QCoreApplication::instance();
+    if (app) app->installEventFilter(new FileOpenHandler(app));
+}
+#endif

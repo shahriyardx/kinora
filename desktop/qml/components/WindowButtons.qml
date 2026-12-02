@@ -9,8 +9,15 @@ Row {
     id: r
     property bool fullscreenButton: false   // the middle button toggles full screen instead of maximize
     signal fullscreenClicked()
+    property bool trafficLights: false
     visible: !Prefs.tiling
     z: 10
+
+    function zoom() {
+        if (fullscreenButton) fullscreenClicked()
+        else if (Window.window.visibility === Window.Maximized) Window.window.showNormal()
+        else Window.window.showMaximized()
+    }
 
     component Caption: AbstractButton {
         id: c
@@ -18,10 +25,13 @@ Row {
         property real iconSize: 16
         property bool danger: false
         property string tip
-        implicitWidth: 46; implicitHeight: 32
+        property color lightColor: "transparent"
+        implicitWidth: r.trafficLights ? 20 : 46
+        implicitHeight: r.trafficLights ? 24 : 32
         hoverEnabled: true
         focusPolicy: Qt.TabFocus
         background: Rectangle {
+            visible: !r.trafficLights
             color: c.danger && (c.hovered || c.pressed) ? (c.pressed ? "#a32518" : "#c42b1c")
                  : c.pressed ? Qt.rgba(1, 1, 1, 0.14) : c.hovered ? Qt.rgba(1, 1, 1, 0.08) : "transparent"
             border.width: c.visualFocus ? 2 : 0
@@ -29,24 +39,36 @@ Row {
             Behavior on color { ColorAnimation { duration: 90 } }
         }
         contentItem: Item {
-            Icon { anchors.centerIn: parent; name: c.iconName; size: c.iconSize; opacity: c.hovered || c.danger && c.hovered ? 1 : 0.85 }
+            Rectangle {
+                visible: r.trafficLights
+                anchors.centerIn: parent
+                width: 12; height: 12; radius: 6
+                color: c.pressed ? Qt.darker(c.lightColor, 1.2) : c.lightColor
+                border.width: c.visualFocus ? 1 : 0
+                border.color: Theme.text
+            }
+            Icon {
+                anchors.centerIn: parent
+                visible: !r.trafficLights || c.hovered || c.visualFocus
+                name: c.iconName; size: r.trafficLights ? 8 : c.iconSize
+                tint: r.trafficLights ? "#3b2520" : "transparent"
+                opacity: c.hovered ? 1 : 0.85
+            }
         }
         ToolTip.visible: tip !== "" && hovered
         ToolTip.delay: 800
         ToolTip.text: tip
     }
 
-    Caption { iconName: "minus"; tip: "Minimize"; onClicked: Window.window.showMinimized() }
+    Caption { visible: r.trafficLights; iconName: "x"; lightColor: "#ff5f57"; tip: "Close"; onClicked: Window.window.close() }
+    Caption { iconName: "minus"; lightColor: "#febc2e"; tip: "Minimize"; onClicked: Window.window.showMinimized() }
     Caption {
         iconName: r.fullscreenButton ? (Window.window.visibility === Window.FullScreen ? "minimize" : "maximize")
-                                     : (Window.window.visibility === Window.Maximized ? "copy" : "square")
+                                     : (r.trafficLights ? "plus" : Window.window.visibility === Window.Maximized ? "copy" : "square")
+        lightColor: "#28c840"
         iconSize: r.fullscreenButton ? 15 : 13
         tip: r.fullscreenButton ? "Full screen (F)" : Window.window.visibility === Window.Maximized ? "Restore" : "Maximize"
-        onClicked: {
-            if (r.fullscreenButton) r.fullscreenClicked()
-            else if (Window.window.visibility === Window.Maximized) Window.window.showNormal()
-            else Window.window.showMaximized()
-        }
+        onClicked: r.zoom()
     }
-    Caption { iconName: "x"; danger: true; tip: "Close"; onClicked: Window.window.close() }
+    Caption { visible: !r.trafficLights; iconName: "x"; danger: true; tip: "Close"; onClicked: Window.window.close() }
 }

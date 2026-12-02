@@ -13,7 +13,10 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+#[cfg(any(windows, target_os = "linux"))]
+use std::process::Command;
+#[cfg(target_os = "linux")]
+use std::process::Stdio;
 
 const API: &str = "https://api.github.com/repos/shahriyardx/kinora/releases/latest";
 const DOWNLOADS: &str = "https://github.com/shahriyardx/kinora/releases/download/";
@@ -77,6 +80,9 @@ pub fn is_newer(tag: &str, version: &str) -> bool {
 /// The asset this platform installs by itself, with its expected SHA-256 (lowercase hex):
 /// the Linux tarball or the Windows setup, from this repo, with a digest.
 pub fn installer(rel: &Release) -> Option<(Asset, String)> {
+    if cfg!(target_os = "macos") {
+        return None;
+    }
     let wanted = |n: &str| {
         if cfg!(windows) {
             n.starts_with("kinora-") && n.ends_with("-windows-x64-setup.exe")
@@ -93,7 +99,7 @@ pub fn installer(rel: &Release) -> Option<(Asset, String)> {
 }
 
 /// Linux: where install.sh puts the app (it ignores `KINORA_DATA_DIR`).
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 fn app_dir() -> Option<PathBuf> {
     Some(dirs::data_dir()?.join("kinora").join("app"))
 }
@@ -102,12 +108,15 @@ fn app_dir() -> Option<PathBuf> {
 /// install.sh's folder, on Windows Inno Setup's uninstaller sits next to it. A distro package,
 /// a dev build or an unpacked folder gets the release page instead.
 pub fn can_install() -> bool {
+    #[cfg(target_os = "macos")]
+    return false;
+    #[cfg(any(windows, target_os = "linux"))]
     let Ok(exe) = std::env::current_exe().and_then(|p| p.canonicalize()) else {
         return false;
     };
     #[cfg(windows)]
     return exe.parent().is_some_and(|d| d.join("unins000.exe").is_file());
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
     app_dir()
         .and_then(|d| d.canonicalize().ok())
         .is_some_and(|d| exe.starts_with(d))
@@ -158,6 +167,8 @@ pub async fn download(
 /// once this process has exited. Windows: starts the setup, which waits for Kinora to close,
 /// installs and starts the new version. Either way the caller quits right after `Ok`.
 pub fn install(file: &Path) -> Result<()> {
+    #[cfg(target_os = "macos")]
+    { let _ = file; Err(msg("Download the macOS disk image from GitHub to update.")) }
     #[cfg(windows)]
     {
         Command::new(file)
@@ -165,7 +176,7 @@ pub fn install(file: &Path) -> Result<()> {
             .spawn()?;
         Ok(())
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
     {
         let dir = file.with_file_name("unpacked");
         let _ = std::fs::remove_dir_all(&dir);
@@ -191,7 +202,7 @@ pub fn install(file: &Path) -> Result<()> {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 fn run(cmd: &mut Command) -> Result<()> {
     let out = cmd.stdin(Stdio::null()).output()?;
     if out.status.success() {
@@ -240,6 +251,11 @@ mod tests {
         let url = format!("{DOWNLOADS}v9/{name}");
         let hex = "AB".repeat(32);
         let digest = format!("sha256:{hex}");
+        if cfg!(target_os = "macos") {
+            assert!(installer(&release(name, &url, Some(&digest))).is_none());
+            assert!(!can_install());
+            return;
+        }
         let (a, sha) = installer(&release(name, &url, Some(&digest))).expect("installable");
         assert_eq!(a.name, name);
         assert_eq!(sha, "ab".repeat(32));

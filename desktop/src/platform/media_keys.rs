@@ -29,7 +29,7 @@ impl MediaKeys {
         #[cfg(not(windows))]
         let hwnd = None;
         // souvlaki's MPRIS thread panics without a session bus (e.g. a launch with an empty environment).
-        #[cfg(not(windows))]
+        #[cfg(target_os = "linux")]
         let _ = zbus::blocking::Connection::session().ok()?;
         let mut controls = MediaControls::new(PlatformConfig { display_name: "Kinora", dbus_name: "kinora", hwnd }).ok()?;
         controls.attach(on_event).ok()?;

@@ -15,6 +15,8 @@ mod bridge {
 mod platform {
     pub mod keep_awake;
     pub mod media_keys;
+    #[cfg(target_os = "macos")]
+    pub mod macos;
     pub mod single_instance;
 }
 
@@ -69,10 +71,17 @@ fn main() {
         return;
     }
     platform::single_instance::listen(bridge::library::open_later);
+    #[cfg(target_os = "macos")]
+    if let Err(error) = platform::macos::migrate() {
+        eprintln!("Kinora could not import your Mac library: {error}");
+        std::process::exit(1);
+    }
 
     ffi::kinora_init_graphics();
     let mut app = QGuiApplication::new();
     ffi::kinora_fix_locale();
+    #[cfg(target_os = "macos")]
+    ffi::kinora_install_file_open_handler();
     quit_on_signals();
     let mut engine = QQmlApplicationEngine::new();
     if let Some(mut engine) = engine.as_mut() {

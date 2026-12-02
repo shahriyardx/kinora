@@ -2,7 +2,11 @@
 
 use std::path::PathBuf;
 
+#[cfg(not(target_os = "macos"))]
 const NAME: &str = if cfg!(windows) { "Kinora" } else { "kinora" };
+
+#[cfg(target_os = "macos")]
+const NAME: &str = "Kinora";
 
 /// library.json, wishlist.json, streams.json, settings.json, images/, Plugins/.
 /// Linux `$XDG_DATA_HOME/kinora`, Windows `%APPDATA%\Kinora`. `KINORA_DATA_DIR` overrides it.
@@ -10,9 +14,8 @@ pub fn data_dir() -> PathBuf {
     if let Some(d) = std::env::var_os("KINORA_DATA_DIR") {
         return d.into();
     }
-    dirs::data_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join(NAME)
+    let dir = dirs::data_dir().unwrap_or_else(|| PathBuf::from(".")).join(NAME);
+    if cfg!(target_os = "macos") { dir.join("desktop") } else { dir }
 }
 
 /// torrents/, subtitles/. Linux `$XDG_CACHE_HOME/kinora`, Windows `%LOCALAPPDATA%\Kinora\cache`.

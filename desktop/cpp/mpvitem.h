@@ -45,3 +45,7 @@ void kinora_fix_locale();
 void kinora_quit();
 // winId() of the first top-level window (the HWND on Windows), 0 when there is none.
 uint64_t kinora_window_id();
+
+#ifdef __APPLE__
+void kinora_install_file_open_handler();
+#endif

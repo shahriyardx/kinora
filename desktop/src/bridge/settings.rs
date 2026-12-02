@@ -38,7 +38,8 @@ pub fn plugin_paths() -> Vec<String> {
 }
 
 fn secret() -> Option<keyring::Entry> {
-    keyring::Entry::new("kinora", "opensubtitles-password").ok()
+    let service = if cfg!(target_os = "macos") { "app.lumen.player" } else { "kinora" };
+    keyring::Entry::new(service, "opensubtitles-password").ok()
 }
 
 /// The OpenSubtitles password from the system keyring ("" when none).

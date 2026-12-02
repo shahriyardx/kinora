@@ -2,13 +2,13 @@
 
 /// Linux: `org.freedesktop.ScreenSaver.Inhibit` (desktops, hypridle) plus a logind "idle" lock (anything that
 /// honours systemd inhibitors). Each one is optional; whatever the system offers is used.
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 pub struct KeepAwake {
     screensaver: Option<(zbus::blocking::Connection, u32)>,
     _idle: Option<zbus::zvariant::OwnedFd>,
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 impl KeepAwake {
     pub fn new() -> Self {
         use zbus::blocking::Connection;
@@ -33,7 +33,7 @@ impl KeepAwake {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 impl Drop for KeepAwake {
     fn drop(&mut self) {
         if let Some((c, cookie)) = &self.screensaver {
@@ -43,11 +43,11 @@ impl Drop for KeepAwake {
     }
 }
 
-/// Windows: `SetThreadExecutionState` (display and system required), via the keepawake crate.
-#[cfg(windows)]
+/// Windows and macOS use the native power APIs through keepawake.
+#[cfg(any(windows, target_os = "macos"))]
 pub struct KeepAwake(#[allow(dead_code)] Option<keepawake::KeepAwake>);
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 impl KeepAwake {
     pub fn new() -> Self {
         Self(keepawake::Builder::default().display(true).idle(true).reason("Playing video").app_name("Kinora").create().ok())

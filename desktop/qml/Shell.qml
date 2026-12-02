@@ -209,7 +209,10 @@ Rectangle {
                 IconButton { iconName: "settings"; tip: "Settings"; onClicked: ui.openSettings() }
             }
         }
-        WindowButtons { anchors { right: parent.right; top: parent.top } }
+        WindowButtons {
+            visible: Qt.platform.os !== "osx" && !Prefs.tiling
+            anchors { right: parent.right; top: parent.top }
+        }
     }
 
     KMenu {

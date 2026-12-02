@@ -41,6 +41,7 @@ pub struct Item {
     pub position: f64,
     #[serde(default)]
     pub duration: f64,
+    #[serde(default, deserialize_with = "optional_legacy_date")]
     pub last_played: Option<DateTime<Utc>>,
     #[serde(default)]
     pub watched: bool,
@@ -137,6 +138,7 @@ pub struct WishItem {
     pub overview: String,
     pub rating: Option<f64>,
     pub poster_file: Option<String>,
+    #[serde(deserialize_with = "legacy_date")]
     pub added: DateTime<Utc>,
 }
 
@@ -172,6 +174,7 @@ pub struct Playlist {
     pub source: String,
     #[serde(default)]
     pub channels: Vec<Channel>,
+    #[serde(deserialize_with = "legacy_date")]
     pub updated: DateTime<Utc>,
 }
 
@@ -187,6 +190,46 @@ impl Playlist {
         g.dedup();
         g
     }
+}
+
+// Swift JSONEncoder stores Date as seconds from 2001-01-01. Desktop writes RFC 3339.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum StoredDate {
+    Desktop(DateTime<Utc>),
+    Swift(f64),
+}
+
+impl StoredDate {
+    fn into_date<E: serde::de::Error>(self) -> Result<DateTime<Utc>, E> {
+        match self {
+            Self::Desktop(date) => Ok(date),
+            Self::Swift(seconds) => {
+                let unix = seconds + 978_307_200.0;
+                let whole = unix.floor();
+                DateTime::from_timestamp(whole as i64, ((unix - whole) * 1e9) as u32)
+                    .ok_or_else(|| E::custom("Invalid Swift date"))
+            }
+        }
+    }
+}
+
+fn legacy_date<'de, D: serde::Deserializer<'de>>(d: D) -> Result<DateTime<Utc>, D::Error> {
+    StoredDate::deserialize(d)?.into_date()
+}
+
+fn optional_legacy_date<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<DateTime<Utc>>, D::Error> {
+    Option::<StoredDate>::deserialize(d)?.map(StoredDate::into_date).transpose()
+}
+
+#[cfg(test)]
+#[test]
+fn reads_swift_watch_progress() {
+    let item: Item = serde_json::from_str(r#"{"path":"/movie.mkv","position":55,"lastPlayed":1.5}"#).unwrap();
+    assert_eq!(item.position, 55.0);
+    assert_eq!(item.last_played.unwrap().timestamp_millis(), 978_307_201_500);
+    let desktop: Item = serde_json::from_value(serde_json::to_value(&item).unwrap()).unwrap();
+    assert_eq!(item, desktop);
 }
 
 #[cfg(test)]

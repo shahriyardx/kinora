@@ -55,6 +55,13 @@ Rectangle {
         width: parent.width - 28
         spacing: 2
 
+        WindowButtons {
+            visible: Qt.platform.os === "osx" && !Prefs.tiling
+            trafficLights: true
+            x: 8
+            bottomPadding: 8
+        }
+
         Row {
             leftPadding: 12; bottomPadding: 24
             spacing: 4
