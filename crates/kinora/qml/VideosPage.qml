@@ -54,53 +54,49 @@ Item {
         header: Column {
             width: grid.width
             topPadding: 96; bottomPadding: 20
-            spacing: 14
+            spacing: 10
+            // Folder chips on the left, sort on the right; the sidebar already says which page this is.
             Item {
-                width: parent.width - 24; height: heading.height
-                Text {
-                    id: heading
-                    text: "Videos"
-                    color: Theme.text
-                    font.family: Theme.display; font.pixelSize: 32; font.weight: Font.ExtraBold; font.letterSpacing: -0.6
-                    textFormat: Text.PlainText
+                width: parent.width - 24; height: Math.max(chipFlow.height, 34)
+                Flow {
+                    id: chipFlow
+                    visible: page.folders.length > 1
+                    width: parent.width - sortButton.width - 16
+                    spacing: 8
+                    Repeater {
+                        model: [{ name: "", count: page.list.length }].concat(page.folders)
+                        delegate: AbstractButton {
+                            id: chip
+                            required property var modelData
+                            readonly property bool selected: page.folder === modelData.name
+                            height: 32
+                            implicitWidth: chipRow.implicitWidth + 28
+                            hoverEnabled: true
+                            background: Rectangle {
+                                radius: 16
+                                color: chip.selected ? Theme.alpha(Theme.accent, 0.22) : chip.hovered ? Theme.hover : Theme.card
+                                border.color: chip.selected ? Theme.alpha(Theme.accent, 0.5) : Theme.line
+                            }
+                            contentItem: Item {
+                                Row {
+                                    id: chipRow
+                                    anchors.centerIn: parent
+                                    spacing: 6
+                                    KText { text: chip.modelData.name || "All"; font.weight: chip.selected ? Font.DemiBold : Font.Normal
+                                            color: chip.selected ? Theme.accent : Theme.text; width: Math.min(implicitWidth, 220) }
+                                    KText { text: chip.modelData.count; font.pixelSize: 11; font.weight: Font.DemiBold; opacity: 0.65
+                                            anchors.verticalCenter: parent.verticalCenter }
+                                }
+                            }
+                            onClicked: page.folder = modelData.name
+                        }
+                    }
                 }
                 KButton {
-                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    id: sortButton
+                    anchors { right: parent.right; top: parent.top }
                     text: page.sort === "new" ? "Newest first" : "Name A–Z"
                     onClicked: page.sort = page.sort === "new" ? "name" : "new"
-                }
-            }
-            Flow {
-                visible: page.folders.length > 1
-                width: parent.width - 24
-                spacing: 8
-                Repeater {
-                    model: [{ name: "", count: page.list.length }].concat(page.folders)
-                    delegate: AbstractButton {
-                        id: chip
-                        required property var modelData
-                        readonly property bool selected: page.folder === modelData.name
-                        height: 32
-                        implicitWidth: chipRow.implicitWidth + 28
-                        hoverEnabled: true
-                        background: Rectangle {
-                            radius: 16
-                            color: chip.selected ? Theme.alpha(Theme.accent, 0.22) : chip.hovered ? Theme.hover : Theme.card
-                            border.color: chip.selected ? Theme.alpha(Theme.accent, 0.5) : Theme.line
-                        }
-                        contentItem: Item {
-                            Row {
-                                id: chipRow
-                                anchors.centerIn: parent
-                                spacing: 6
-                                KText { text: chip.modelData.name || "All"; font.weight: chip.selected ? Font.DemiBold : Font.Normal
-                                        color: chip.selected ? Theme.accent : Theme.text; width: Math.min(implicitWidth, 220) }
-                                KText { text: chip.modelData.count; font.pixelSize: 11; font.weight: Font.DemiBold; opacity: 0.65
-                                        anchors.verticalCenter: parent.verticalCenter }
-                            }
-                        }
-                        onClicked: page.folder = modelData.name
-                    }
                 }
             }
             Notice {}
