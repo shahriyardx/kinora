@@ -73,7 +73,6 @@ Rectangle {
         section: ui.section
         settings: ui.settings
         tab: ui.tab
-        folders: (ui.prefs.watchedFolders || []).length
         counts: ({ movies: ui.movies.length, series: ui.series.length, videos: ui.videos.length, streams: ui.playlists.length, wishlist: ui.wishlist.length })
         onPicked: s => { ui.section = s; ui.detail = ""; ui.playlist = "" }
         onTabPicked: t => ui.tab = t
