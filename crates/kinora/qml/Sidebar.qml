@@ -93,7 +93,7 @@ Rectangle {
 
         Repeater {
             model: side.settings ? [] : [
-                ["house", "Home", "home"], ["film", "Movies", "movies"], ["tv", "Series", "series"],
+                ["house", "Home", "home"], ["film", "Movies", "movies"], ["tv", "Series", "series"], ["play", "Videos", "videos"],
                 ["radio-tower", "Streams", "streams"], null, ["sparkles", "Discover", "discover"], ["bookmark", "Wishlist", "wishlist"]]
             Item {
                 id: entry

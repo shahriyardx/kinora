@@ -374,21 +374,47 @@ Flickable {
         }
         Section {
             visible: page.tab === "Library"; title: "Watched folders"
-            footer: "New movies and episodes added to these folders appear in your library automatically. A folder that is offline (like an unplugged drive) is never cleaned."
+            footer: "New videos in these folders are added automatically. Auto files films and episodes by their names and everything else under Videos; Movies & series looks up every file; Videos never looks anything up. A folder that is offline (like an unplugged drive) is never cleaned."
             Note { visible: (Config.s.watchedFolders || []).length === 0; text: "No folders watched." }
             Repeater {
                 model: Config.s.watchedFolders || []
                 Item {
                     id: folder
                     required property string modelData
-                    width: parent.width; height: 52
+                    readonly property string kind: (Config.s.folderKinds || {})[modelData] || "auto"
+                    width: parent.width; height: 92
                     Column {
-                        anchors.verticalCenter: parent.verticalCenter
+                        y: 6
                         width: parent.width - 110
                         KText { width: parent.width; text: folder.modelData.split(/[\\/]/).filter(s => s).pop() || folder.modelData }
                         KText { width: parent.width; text: folder.modelData; color: Theme.dim; font.pixelSize: 12; elide: Text.ElideMiddle }
                     }
-                    KButton { anchors { right: parent.right; verticalCenter: parent.verticalCenter } text: "Remove"; onClicked: Library.unwatch(folder.modelData) }
+                    KButton { anchors { right: parent.right; top: parent.top; topMargin: 4 } text: "Remove"; onClicked: Library.unwatch(folder.modelData) }
+                    // What this folder holds: decides whether its videos get posters (Movies & series) or frames (Videos).
+                    Row {
+                        anchors { left: parent.left; bottom: parent.bottom; bottomMargin: 8 }
+                        spacing: 0
+                        Repeater {
+                            model: [["Auto", "auto"], ["Movies & series", "media"], ["Videos", "videos"]]
+                            delegate: AbstractButton {
+                                id: seg
+                                required property var modelData
+                                required property int index
+                                readonly property bool on: folder.kind === modelData[1]
+                                height: 30; implicitWidth: segText.implicitWidth + 28
+                                hoverEnabled: true
+                                background: Rectangle {
+                                    radius: 8
+                                    color: seg.on ? Theme.alpha(Theme.accent, 0.22) : seg.hovered ? Theme.hover : Theme.card
+                                    border.color: seg.on ? Theme.alpha(Theme.accent, 0.5) : Theme.line
+                                }
+                                contentItem: KText { id: segText; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                                     text: seg.modelData[0]; font.pixelSize: 13; font.weight: seg.on ? Font.DemiBold : Font.Normal
+                                                     color: seg.on ? Theme.accent : Theme.text }
+                                onClicked: Library.setFolderKind(folder.modelData, modelData[1])
+                            }
+                        }
+                    }
                 }
             }
             Line {

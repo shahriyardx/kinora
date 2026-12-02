@@ -10,7 +10,7 @@ pub mod folders;
 pub mod models;
 pub mod wishlist;
 
-use crate::library::models::{Item, Kind, MatchStatus, Title};
+use crate::library::models::{FolderKind, Item, Kind, MatchStatus, Title};
 use crate::services::tmdb::{Tmdb, year_of};
 use crate::util::natural_cmp;
 use crate::metadata::parser;
@@ -50,11 +50,16 @@ impl Library {
         crate::save_json(&self.file, &self.titles)
     }
 
-    /// Adds video files (from `expand_all`); known paths are skipped.
+    /// Adds video files (from `expand_all`) filed by name; known paths are skipped.
     pub fn add(&mut self, files: &[PathBuf]) {
+        self.add_as(files, FolderKind::Auto);
+    }
+
+    /// `add` with the filing chosen by the folder the files came from.
+    pub fn add_as(&mut self, files: &[PathBuf], how: FolderKind) {
         for f in files {
             if self.title_containing(&path_str(f)).is_none() {
-                self.insert(f);
+                self.insert(f, how);
             }
         }
         crate::log_err(self.save());
@@ -64,7 +69,12 @@ impl Library {
     /// (optionally) items whose files were deleted are dropped. A folder that is not there right now (an
     /// unmounted drive) is not in `scanned`, so its titles are never pruned by mistake. Returns (added, removed).
     // ponytail: the removal check stats each stored file here (on the caller's thread); fine for local disks.
-    pub fn sync(&mut self, scanned: &[(String, Vec<PathBuf>)], remove_missing: bool) -> (usize, usize) {
+    pub fn sync(
+        &mut self,
+        scanned: &[(String, Vec<PathBuf>)],
+        kinds: &std::collections::HashMap<String, FolderKind>,
+        remove_missing: bool,
+    ) -> (usize, usize) {
         let (mut added, mut removed) = (0, 0);
         for (folder, found) in scanned {
             let new: Vec<PathBuf> = found
@@ -74,7 +84,7 @@ impl Library {
                 .collect();
             if !new.is_empty() {
                 added += new.len();
-                self.add(&new);
+                self.add_as(&new, kinds.get(folder).copied().unwrap_or_default());
             }
             if !remove_missing {
                 continue;
@@ -109,9 +119,22 @@ impl Library {
         (added, removed)
     }
 
-    fn insert(&mut self, path: &Path) {
+    fn insert(&mut self, path: &Path, how: FolderKind) {
         let p = parser::parse(path);
-        let kind = p.kind();
+        // Auto: an episode code means a series, a year means a film (the lookup may still say otherwise), and a
+        // name with neither (IMG_4821, Screen recording) is a plain video.
+        let (kind, auto) = match how {
+            FolderKind::Videos => (Kind::Video, false),
+            FolderKind::Media => (p.kind(), false),
+            FolderKind::Auto if p.season.is_some() => (Kind::Series, false),
+            FolderKind::Auto if p.year.is_some() && !has_date(path) => (Kind::Movie, true),
+            FolderKind::Auto => (Kind::Video, false),
+        };
+        if kind == Kind::Video {
+            let item = Item { path: path_str(path), ..Default::default() };
+            self.titles.push(Title::new(Kind::Video, video_name(path), None, vec![item]));
+            return;
+        }
         let item = Item {
             path: path_str(path),
             season: p.season,
@@ -134,10 +157,59 @@ impl Library {
                     ))
                 });
             }
-            None => self
-                .titles
-                .push(Title::new(kind, p.name, p.year, vec![item])),
+            None => {
+                let mut t = Title::new(kind, p.name, p.year, vec![item]);
+                t.auto = auto;
+                self.titles.push(t);
+            }
         }
+    }
+
+    /// "Move to Videos": drops the lookup data; the file stays, now filed as a plain video.
+    pub fn move_to_videos(&mut self, id: Uuid) {
+        let Some(t) = self.titles.iter_mut().find(|t| t.id == id) else { return };
+        let name = t.items.first().map_or_else(|| t.name.clone(), |i| video_name(Path::new(&i.path)));
+        *t = Title { id: t.id, items: std::mem::take(&mut t.items), added: t.added, ..Title::new(Kind::Video, name, None, vec![]) };
+        for i in &mut t.items {
+            i.name = None;
+            i.overview = None;
+            i.season = None;
+            i.episode = None;
+        }
+        crate::log_err(self.save());
+    }
+
+    /// A watched folder changed type: its existing titles follow (Videos → plain videos, Media → films and
+    /// series; Auto leaves them as they are). Start an enrichment run afterwards.
+    pub fn refile_folder(&mut self, folder: &str, how: FolderKind) {
+        let prefix = if folder.ends_with(MAIN_SEPARATOR_STR) { folder.to_string() } else { format!("{folder}{MAIN_SEPARATOR_STR}") };
+        let ids: Vec<Uuid> = self
+            .titles
+            .iter()
+            .filter(|t| !t.items.is_empty() && t.items.iter().all(|i| i.path.starts_with(&prefix)))
+            .filter(|t| match how {
+                FolderKind::Videos => t.kind != Kind::Video,
+                FolderKind::Media => t.kind == Kind::Video,
+                FolderKind::Auto => false,
+            })
+            .map(|t| t.id)
+            .collect();
+        for id in ids {
+            match how {
+                FolderKind::Videos => self.move_to_videos(id),
+                _ => self.move_to_media(id),
+            }
+        }
+    }
+
+    /// "Move to Movies or Series": files the video by its name again and queues the lookup (start a run afterwards).
+    pub fn move_to_media(&mut self, id: Uuid) {
+        let Some(old) = self.titles.iter().position(|t| t.id == id) else { return };
+        let t = self.titles.remove(old);
+        for i in &t.items {
+            self.insert(Path::new(&i.path), FolderKind::Media);
+        }
+        crate::log_err(self.save());
     }
 
     pub fn remove(&mut self, id: Uuid) {
@@ -198,6 +270,7 @@ impl Library {
     pub fn refresh_all(&mut self) {
         self.titles
             .iter_mut()
+            .filter(|t| t.kind != Kind::Video)
             .for_each(|t| t.status = MatchStatus::Pending);
         crate::log_err(self.save());
     }
@@ -206,7 +279,7 @@ impl Library {
     pub fn retry_unmatched(&mut self) {
         self.titles
             .iter_mut()
-            .filter(|t| t.status == MatchStatus::NotFound)
+            .filter(|t| t.status == MatchStatus::NotFound && t.kind != Kind::Video)
             .for_each(|t| t.status = MatchStatus::Pending);
     }
 
@@ -214,7 +287,7 @@ impl Library {
     pub fn next_pending(&self) -> Option<Title> {
         self.titles
             .iter()
-            .find(|t| t.status == MatchStatus::Pending)
+            .find(|t| t.status == MatchStatus::Pending && t.kind != Kind::Video)
             .cloned()
     }
 
@@ -224,6 +297,18 @@ impl Library {
         let Some(t) = self.titles.iter_mut().find(|t| t.id == e.id) else {
             return;
         };
+        // A film guessed from its name that TMDB does not know is a plain video after all.
+        if e.status == MatchStatus::NotFound && t.auto && t.kind == Kind::Movie {
+            t.kind = Kind::Video;
+            t.auto = false;
+            t.status = MatchStatus::Matched;
+            if let Some(i) = t.items.first() {
+                t.name = video_name(Path::new(&i.path));
+            }
+            t.year = None;
+            crate::log_err(self.save());
+            return;
+        }
         t.tmdb_id = e.tmdb_id;
         t.name.clone_from(&e.name);
         t.year = e.year;
@@ -244,8 +329,9 @@ impl Library {
         crate::log_err(self.save());
     }
 
-    /// Gives the episode at `path` a picture when it has none (a frame from the file). Returns whether it changed.
-    pub fn set_still(&mut self, path: &str, file: &str) -> bool {
+    /// Gives the episode at `path` a picture when it has none (a frame from the file), and its length when that is
+    /// not known yet. Returns whether it changed.
+    pub fn set_still(&mut self, path: &str, file: &str, length: f64) -> bool {
         let item = self
             .titles
             .iter_mut()
@@ -253,6 +339,9 @@ impl Library {
             .find(|i| i.path == path && i.still_file.is_none());
         let Some(i) = item else { return false };
         i.still_file = Some(file.to_string());
+        if i.duration <= 0.0 && length > 0.0 {
+            i.duration = length;
+        }
         crate::log_err(self.save());
         true
     }
@@ -276,7 +365,7 @@ impl Library {
             t.poster_file = None;
             t.backdrop_file = None;
             t.items.iter_mut().for_each(|i| i.still_file = None);
-            if t.status == MatchStatus::Matched {
+            if t.status == MatchStatus::Matched && t.kind != Kind::Video {
                 t.status = MatchStatus::Pending;
             }
         }
@@ -423,6 +512,19 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
             out.push(p);
         }
     }
+}
+
+/// A date in the file name ("2026-11-30", "30.11.2026") is a recording, and its year is not a release year.
+fn has_date(path: &Path) -> bool {
+    static DATE: std::sync::LazyLock<regex::Regex> =
+        std::sync::LazyLock::new(|| regex::Regex::new(r"\b(\d{4}[-._]\d{2}[-._]\d{2}|\d{2}[-._]\d{2}[-._]\d{4})\b").unwrap());
+    path.file_stem().is_some_and(|s| DATE.is_match(&s.to_string_lossy()))
+}
+
+/// A plain video's name: the file name without its extension (`_` read as a space).
+pub fn video_name(path: &Path) -> String {
+    let stem = path.file_stem().map_or_else(String::new, |s| s.to_string_lossy().replace('_', " "));
+    if stem.trim().is_empty() { path_str(path) } else { stem }
 }
 
 fn path_str(p: &Path) -> String {
@@ -599,11 +701,11 @@ mod tests {
         let folder = dir.path().join("watched");
         let a = touch(&folder, "Heat (1995).mkv");
         let folders = [path_str(&folder)];
-        assert_eq!(lib.sync(&scan(&folders), true).0, 1);
+        assert_eq!(lib.sync(&scan(&folders), &Default::default(), true).0, 1);
         touch(&folder, "Alien (1979).mp4");
-        assert_eq!(lib.sync(&scan(&folders), true), (1, 0)); // only the new file counts
+        assert_eq!(lib.sync(&scan(&folders), &Default::default(), true), (1, 0)); // only the new file counts
         std::fs::remove_file(a).unwrap();
-        assert_eq!(lib.sync(&scan(&folders), true), (0, 1));
+        assert_eq!(lib.sync(&scan(&folders), &Default::default(), true), (0, 1));
         assert_eq!(lib.titles().len(), 1);
     }
 
@@ -613,9 +715,9 @@ mod tests {
         let folder = dir.path().join("watched");
         touch(&folder, "Heat (1995).mkv");
         let folders = [path_str(&folder)];
-        lib.sync(&scan(&folders), true);
+        lib.sync(&scan(&folders), &Default::default(), true);
         std::fs::remove_dir_all(&folder).unwrap(); // like unplugging a drive
-        assert_eq!(lib.sync(&scan(&folders), true), (0, 0));
+        assert_eq!(lib.sync(&scan(&folders), &Default::default(), true), (0, 0));
         assert_eq!(lib.titles().len(), 1);
     }
 
@@ -625,9 +727,55 @@ mod tests {
         let folder = dir.path().join("watched");
         let f = touch(&folder, "Heat (1995).mkv");
         let folders = [path_str(&folder)];
-        lib.sync(&scan(&folders), false);
+        lib.sync(&scan(&folders), &Default::default(), false);
         std::fs::remove_file(f).unwrap();
-        assert_eq!(lib.sync(&scan(&folders), false), (0, 0));
+        assert_eq!(lib.sync(&scan(&folders), &Default::default(), false), (0, 0));
         assert_eq!(lib.titles().len(), 1);
+    }
+
+    #[test]
+    fn auto_files_by_name_and_folder_kind_overrides() {
+        let (mut lib, dir) = make();
+        let f = |n: &str| touch(dir.path(), n);
+        lib.add(&[f("Inception.2010.1080p.mkv"), f("Show.S01E02.mkv"), f("IMG_4821.mov"), f("Screen recording 2026-11-30 at 14.22.mov")]);
+        let kind = |lib: &Library, name: &str| lib.titles().iter().find(|t| t.name == name).map(|t| t.kind);
+        assert_eq!(kind(&lib, "Inception"), Some(Kind::Movie));
+        assert_eq!(kind(&lib, "Show"), Some(Kind::Series));
+        // No year and no episode code: a plain video, named after its file (with the date left in).
+        assert_eq!(kind(&lib, "IMG 4821"), Some(Kind::Video));
+        assert_eq!(kind(&lib, "Screen recording 2026-11-30 at 14.22"), Some(Kind::Video));
+        assert!(lib.titles().iter().find(|t| t.name == "Inception").unwrap().auto);
+        // A folder marked Videos files even a film-looking name as a video; Media files everything as a film.
+        lib.add_as(&[f("rec/Clip.2019.mp4")], FolderKind::Videos);
+        lib.add_as(&[f("films/holiday.mp4")], FolderKind::Media);
+        assert_eq!(kind(&lib, "Clip.2019"), Some(Kind::Video));
+        assert_eq!(kind(&lib, "holiday"), Some(Kind::Movie));
+    }
+
+    #[test]
+    fn unknown_guess_becomes_a_video_and_videos_skip_the_lookup() {
+        let (mut lib, dir) = make();
+        lib.add(&[touch(dir.path(), "Some.Home.Movie.2015.mkv")]);
+        let t = lib.next_pending().expect("a film guess waits for TMDB");
+        lib.apply_enriched(&Title { status: MatchStatus::NotFound, ..t });
+        assert_eq!(lib.titles()[0].kind, Kind::Video);
+        assert_eq!(lib.titles()[0].name, "Some.Home.Movie.2015");
+        assert!(lib.next_pending().is_none(), "videos are never looked up");
+        lib.refresh_all();
+        assert!(lib.next_pending().is_none());
+    }
+
+    #[test]
+    fn move_between_videos_and_movies() {
+        let (mut lib, dir) = make();
+        lib.add_as(&[touch(dir.path(), "Dune.2021.mkv")], FolderKind::Videos);
+        let id = lib.titles()[0].id;
+        lib.move_to_media(id);
+        assert_eq!((lib.titles().len(), lib.titles()[0].kind, lib.titles()[0].name.as_str()), (1, Kind::Movie, "Dune"));
+        assert!(lib.next_pending().is_some());
+        let id = lib.titles()[0].id;
+        lib.move_to_videos(id);
+        assert_eq!(lib.titles()[0].kind, Kind::Video);
+        assert_eq!(lib.titles()[0].tmdb_id, None);
     }
 }

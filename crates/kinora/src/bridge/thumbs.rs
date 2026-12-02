@@ -86,8 +86,9 @@ fn worker(shared: Shared, notify: impl Fn(bool)) {
 }
 
 /// Saves one frame of `file`, 20 % in, as a 480 px wide JPEG at `out`: the picture for an episode
-/// TMDB has no still for. Blocks for up to ~20 s; call it off the UI thread.
-pub fn grab_frame(file: &str, out: &std::path::Path) -> bool {
+/// TMDB has no still for. Returns the file's length in seconds (0 when unknown), or None when no frame could be taken.
+/// Blocks for up to ~20 s; call it off the UI thread.
+pub fn grab_frame(file: &str, out: &std::path::Path) -> Option<f64> {
     let Ok(mpv) = Mpv::with_initializer(|i| {
         for (k, v) in [
             ("vo", "null"), ("ao", "null"), ("aid", "no"), ("sid", "no"), ("pause", "yes"),
@@ -99,18 +100,19 @@ pub fn grab_frame(file: &str, out: &std::path::Path) -> bool {
         }
         Ok(())
     }) else {
-        return false;
+        return None;
     };
     let tmp = out.with_extension("part.jpg");
-    let Some(tmp_s) = tmp.to_str() else { return false };
+    let tmp_s = tmp.to_str()?;
     let ok = mpv.command("loadfile", &[file]).is_ok()
         && wait(&mpv, |e| matches!(e, Event::PlaybackRestart), 20.0)
         && mpv.command("screenshot-to-file", &[tmp_s, "video"]).is_ok()
         && std::fs::rename(&tmp, out).is_ok();
     if !ok {
         let _ = std::fs::remove_file(&tmp);
+        return None;
     }
-    ok
+    Some(mpv.get_property::<f64>("duration").unwrap_or(0.0).max(0.0))
 }
 
 fn setup(target: &str) -> Option<Mpv> {

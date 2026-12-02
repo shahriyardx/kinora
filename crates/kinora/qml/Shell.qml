@@ -25,6 +25,8 @@ Rectangle {
     readonly property var detailTitle: detail ? titles.find(t => t.id === detail) || null : null
     readonly property var movies: titles.filter(t => t.kind === "movie").sort((a, b) => a.name.localeCompare(b.name))
     readonly property var series: titles.filter(t => t.kind === "series").sort((a, b) => a.name.localeCompare(b.name))
+    readonly property var videos: titles.filter(t => t.kind === "video")
+    readonly property bool hasMedia: titles.some(t => t.kind !== "video")
 
     function matches(list) {
         const q = search.trim().toLowerCase()
@@ -43,10 +45,12 @@ Rectangle {
     function titleMenu(t) {
         const items = []
         if (t.kind === "movie") items.push({ text: "Details", action: () => ui.detail = t.id })
-        items.push({ text: "Fix Match…", action: () => fixMatch.show(t) },
-                   { text: t.allWatched ? "Mark as Unwatched" : "Mark as Watched", action: () => Library.setWatched(t.id, !t.allWatched) },
-                   { separator: true },
-                   { text: "Remove from Library", action: () => Library.remove(t.id) })
+        if (t.kind !== "video") items.push({ text: "Fix Match…", action: () => fixMatch.show(t) })
+        items.push({ text: t.allWatched ? "Mark as Unwatched" : "Mark as Watched", action: () => Library.setWatched(t.id, !t.allWatched) })
+        // A film or series that is really just a video, or the other way round.
+        items.push(t.kind === "video" ? { text: "Move to Movies or Series", action: () => Library.moveToMedia(t.id) }
+                                      : { text: "Move to Videos", action: () => Library.moveToVideos(t.id) })
+        items.push({ separator: true }, { text: "Remove from Library", action: () => Library.remove(t.id) })
         const m = menuC.createObject(ui, { items: items })
         m.closed.connect(() => Qt.callLater(() => m.destroy()))
         m.popup()
@@ -70,7 +74,7 @@ Rectangle {
         settings: ui.settings
         tab: ui.tab
         folders: (ui.prefs.watchedFolders || []).length
-        counts: ({ movies: ui.movies.length, series: ui.series.length, streams: ui.playlists.length, wishlist: ui.wishlist.length })
+        counts: ({ movies: ui.movies.length, series: ui.series.length, videos: ui.videos.length, streams: ui.playlists.length, wishlist: ui.wishlist.length })
         onPicked: s => { ui.section = s; ui.detail = ""; ui.playlist = "" }
         onTabPicked: t => ui.tab = t
         onBack: ui.settings = false
@@ -91,7 +95,8 @@ Rectangle {
                            : ui.section === "discover" ? discoverC
                            : ui.section === "wishlist" ? wishlistC
                            : ui.titles.length === 0 ? emptyC
-                           : ui.section === "home" && !ui.search ? homeC : gridC
+                           : ui.section === "videos" && ui.detail === "" ? videosC
+                           : ui.section === "home" && !ui.search ? (ui.hasMedia ? homeC : videosC) : gridC
         }
 
         // Search and tools along the top (also the window's drag area).
@@ -156,7 +161,7 @@ Rectangle {
                     background: null
                     color: Theme.text
                     placeholderText: ui.section === "streams" ? "Search channels" : ui.section === "discover" ? "Search TMDB"
-                                   : "Search movies and series"
+                                   : ui.section === "videos" ? "Search videos" : "Search movies and series"
                     placeholderTextColor: "#8ea0ab"
                     font.family: Theme.ui; font.pixelSize: 14
                     text: ui.search
@@ -210,8 +215,10 @@ Rectangle {
             }
         }
         WindowButtons {
+            // On the search row's centre line (y = 42), with the same side margin as the player's top row.
             visible: Qt.platform.os !== "osx" && !Prefs.tiling
-            anchors { right: parent.right; top: parent.top }
+            anchors { right: parent.right; rightMargin: 24 }
+            y: 42 - height / 2
         }
     }
 
@@ -231,6 +238,7 @@ Rectangle {
                               : ui.section === "movies" ? ui.movies : ui.series)
         }
     }
+    Component { id: videosC; VideosPage { shell: ui; list: ui.matches(ui.videos) } }
     Component { id: detailC; TitlePage { shell: ui; title: ui.detailTitle } }
     Component { id: settingsC; SettingsPage { shell: ui; tab: ui.tab } }
     Component { id: streamsC; StreamsPage { shell: ui } }

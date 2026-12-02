@@ -13,8 +13,9 @@ Flickable {
     clip: true
     ScrollBar.vertical: ScrollBar {}
 
-    readonly property var continuing: shell.titles.filter(t => t.continuing).sort((a, b) => b.lastPlayedMs - a.lastPlayedMs)
-    readonly property var recent: shell.titles.slice().reverse().slice(0, 24)
+    readonly property var media: shell.titles.filter(t => t.kind !== "video")
+    readonly property var continuing: media.filter(t => t.continuing).sort((a, b) => b.lastPlayedMs - a.lastPlayedMs)
+    readonly property var recent: media.slice().reverse().slice(0, 24)
     readonly property var hero: continuing.length ? continuing[0] : recent[0]
     readonly property var item: hero && hero.resume >= 0 ? hero.items[hero.resume] : null
     readonly property bool started: !!item && item.inProgress

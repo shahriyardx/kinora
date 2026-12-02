@@ -17,7 +17,7 @@ they take clones and return results, and the owner (the Qt thread) applies them.
 
 | Module | What it does |
 | --- | --- |
-| `library/` | `Library` (the saved collection and its metadata matching), `models` (titles, items, playlists), `folders` (watched folders), `wishlist` |
+| `library/` | `Library` (the saved collection, filing by name or folder type, metadata matching), `models` (titles, items, playlists; a title is a movie, a series or a plain video), `folders` (watched folders), `wishlist` |
 | `metadata/` | `parser` (title, year, season and episode from a file name), `palette` (accent colour from a poster) |
 | `services/` | `tmdb`, `opensubs` (online subtitles), `updater` (GitHub releases, self-install) |
 | `streams/` | `m3u` (playlists), `torrent` (talks to the Go helper) |

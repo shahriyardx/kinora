@@ -37,7 +37,7 @@ impl qobject::Library {
         });
     }
 
-    /// Series episodes TMDB has no still for get a frame from the file itself, one at a time on a
+    /// Series episodes TMDB has no still for, and every plain video, get a frame from the file itself, one at a time on a
     /// background thread. Frames are named after the file, so a later run reuses them.
     pub(super) fn grab_frames(mut self: Pin<&mut Self>) {
         if self.rust().framing {
@@ -48,7 +48,7 @@ impl qobject::Library {
             .store
             .titles()
             .iter()
-            .filter(|t| t.kind == Kind::Series)
+            .filter(|t| t.kind != Kind::Movie)
             .flat_map(|t| &t.items)
             .filter(|i| i.still_file.is_none() && !r.no_frame.contains(&i.path) && Path::new(&i.path).is_file())
             .map(|i| i.path.clone())
@@ -64,11 +64,14 @@ impl qobject::Library {
             for path in todo {
                 let name = frame_name(&path);
                 let out = dir.join(&name);
-                let ok = out.is_file() || crate::bridge::thumbs::grab_frame(&path, &out);
+                // A frame from an earlier run is reused (its length stays unknown until the file is played).
+                let taken = if out.is_file() { Some(0.0) } else { crate::bridge::thumbs::grab_frame(&path, &out) };
                 let _ = thread.queue(move |mut l| {
-                    if !ok {
+                    let Some(length) = taken else {
                         l.as_mut().rust_mut().no_frame.insert(path);
-                    } else if l.as_mut().rust_mut().store.set_still(&path, &name) {
+                        return;
+                    };
+                    if l.as_mut().rust_mut().store.set_still(&path, &name, length) {
                         l.as_mut().publish();
                     }
                 });

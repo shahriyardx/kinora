@@ -118,7 +118,8 @@ pub struct Tmdb {
 
 fn kind_path(kind: Kind) -> &'static str {
     match kind {
-        Kind::Movie => "movie",
+        // Videos are never looked up; "movie" only keeps the match exhaustive.
+        Kind::Movie | Kind::Video => "movie",
         Kind::Series => "tv",
     }
 }

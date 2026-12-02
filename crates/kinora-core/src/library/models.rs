@@ -7,6 +7,8 @@ use uuid::Uuid;
 pub enum Kind {
     Movie,
     Series,
+    /// Anything that is not a film or an episode (recordings, downloads, phone clips): no lookup, a frame as picture.
+    Video,
 }
 
 impl Kind {
@@ -14,8 +16,22 @@ impl Kind {
         match self {
             Kind::Movie => "movie",
             Kind::Series => "series",
+            Kind::Video => "video",
         }
     }
+}
+
+/// What a watched folder holds: decides how its videos are filed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FolderKind {
+    /// Films and episodes by their file names (TMDB lookup); a file that looks like neither is a Video.
+    #[default]
+    Auto,
+    /// Everything is a film or an episode.
+    Media,
+    /// Everything is a Video: no lookup, a frame from the file as its picture.
+    Videos,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -85,6 +101,11 @@ pub struct Title {
     pub poster_file: Option<String>,
     pub backdrop_file: Option<String>,
     pub items: Vec<Item>,
+    /// Filed as a film by a guess from its name: a failed TMDB lookup moves it to Videos.
+    #[serde(default)]
+    pub auto: bool,
+    #[serde(default)]
+    pub added: Option<DateTime<Utc>>,
 }
 
 impl Title {
@@ -103,6 +124,8 @@ impl Title {
             poster_file: None,
             backdrop_file: None,
             items,
+            auto: false,
+            added: Some(Utc::now()),
         }
     }
 

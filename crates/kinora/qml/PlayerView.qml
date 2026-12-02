@@ -14,6 +14,7 @@ Item {
     readonly property var tracks: JSON.parse(Player.tracks || "[]")
     readonly property var chapters: JSON.parse(Player.chapters || "[]")
     readonly property var queue: JSON.parse(Player.queue || "[]")
+    property var added: ({})   // files added to the library from the menu this session
     readonly property var keymap: JSON.parse(Prefs.keymap)
     readonly property bool hasVideo: tracks.length === 0 || tracks.some(t => t.type === "video")
     readonly property bool music: !hasVideo && Player.duration > 0
@@ -196,6 +197,10 @@ Item {
                    { separator: true },
                    { text: "Screenshot", action: takeScreenshot })
         if (isLocal) items.push({ text: "Show in Folder", action: () => Player.showInFolder() })
+        // A file opened without being in the library can be kept on purpose.
+        const cur = queue[Player.queueIndex]
+        if (isLocal && cur && !cur.library && !view.added[cur.target])
+            items.push({ text: "Add to Library", action: () => { Library.add([cur.target]); const a = view.added; a[cur.target] = true; view.added = a } })
         items.push({ text: "Fullscreen", action: toggleFullscreen },
                    { separator: true },
                    { text: "Back to Library", action: () => Player.stop() })

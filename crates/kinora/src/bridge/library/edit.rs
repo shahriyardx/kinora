@@ -34,6 +34,36 @@ impl qobject::Library {
         with_player(move |p| p.play_entries(entries, index, start));
     }
 
+    pub fn move_to_videos(mut self: Pin<&mut Self>, id: &QString) {
+        self.as_mut().rust_mut().store.move_to_videos(Self::id(id));
+        self.as_mut().publish();
+        self.enrich(); // frames for the new videos
+    }
+
+    pub fn move_to_media(mut self: Pin<&mut Self>, id: &QString) {
+        self.as_mut().rust_mut().store.move_to_media(Self::id(id));
+        self.as_mut().publish();
+        self.enrich();
+    }
+
+    pub fn set_folder_kind(mut self: Pin<&mut Self>, folder: &QString, kind: &QString) {
+        let folder = folder.to_string();
+        let how = match kind.to_string().as_str() {
+            "videos" => FolderKind::Videos,
+            "media" => FolderKind::Media,
+            _ => FolderKind::Auto,
+        };
+        update({
+            let folder = folder.clone();
+            move |s| {
+                s.folder_kinds.insert(folder, how);
+            }
+        });
+        self.as_mut().rust_mut().store.refile_folder(&folder, how);
+        self.as_mut().publish();
+        self.enrich();
+    }
+
     pub fn update_progress(mut self: Pin<&mut Self>, path: &QString, position: f64, duration: f64) {
         let path = path.to_string();
         if self.rust().store.title_containing(&path).is_some() {

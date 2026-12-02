@@ -37,7 +37,7 @@ impl qobject::Library {
 
     pub(super) fn synced(mut self: Pin<&mut Self>, scanned: Vec<(String, Vec<PathBuf>)>) {
         let remove = settings().sync_remove_missing;
-        let (added, removed) = self.as_mut().rust_mut().store.sync(&scanned, remove);
+        let (added, removed) = self.as_mut().rust_mut().store.sync(&scanned, &settings().folder_kinds, remove);
         let summary = if added == 0 && removed == 0 { "Up to date".into() } else { format!("{added} added, {removed} removed") };
         self.as_mut().set_sync_summary(QString::from(&summary));
         self.as_mut().set_last_sync(now_ms());

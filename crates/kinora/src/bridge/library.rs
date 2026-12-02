@@ -8,7 +8,7 @@ use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QList, QString, QStringList};
 use kinora_core::library::folders::{self, FolderWatcher};
 use kinora_core::library::{self, Library as Store};
-use kinora_core::library::models::{Item, Kind, Title};
+use kinora_core::library::models::{FolderKind, Item, Kind, Title};
 use kinora_core::metadata::palette::{self, Palette};
 use kinora_core::{paths, services::tmdb::Tmdb};
 use serde_json::{Value, json};
@@ -72,6 +72,18 @@ pub mod qobject {
         fn update_progress(self: Pin<&mut Library>, path: &QString, position: f64, duration: f64);
         #[qinvokable]
         fn remove(self: Pin<&mut Library>, id: &QString);
+        /// "Move to Videos": the title becomes a plain video (no lookup, a frame as its picture).
+        #[qinvokable]
+        #[cxx_name = "moveToVideos"]
+        fn move_to_videos(self: Pin<&mut Library>, id: &QString);
+        /// "Move to Movies or Series": the video is filed by its name and looked up.
+        #[qinvokable]
+        #[cxx_name = "moveToMedia"]
+        fn move_to_media(self: Pin<&mut Library>, id: &QString);
+        /// What a watched folder holds ("auto", "media" or "videos"); its existing titles follow.
+        #[qinvokable]
+        #[cxx_name = "setFolderKind"]
+        fn set_folder_kind(self: Pin<&mut Library>, folder: &QString, kind: &QString);
         #[qinvokable]
         #[cxx_name = "setWatched"]
         fn set_watched(self: Pin<&mut Library>, id: &QString, watched: bool);
@@ -232,6 +244,9 @@ fn title_json(t: &Title) -> Value {
         || (t.kind == Kind::Series && t.last_played().is_some() && !t.all_watched()))
     .into();
     v["allWatched"] = t.all_watched().into();
+    // Videos: the folder they sit in (a filter chip) and when they were added (sort).
+    v["folder"] = t.items.first().and_then(|i| Path::new(&i.path).parent()).and_then(Path::file_name).map_or(String::new(), |f| f.to_string_lossy().into()).into();
+    v["addedMs"] = t.added.map_or(0, |d| d.timestamp_millis()).into();
     v["resume"] = t.items.iter().position(|i| Some(i.path.as_str()) == resume).map_or(-1, |i| i as i64).into();
     for (j, i) in t.items.iter().enumerate() {
         let iv = &mut v["items"][j];

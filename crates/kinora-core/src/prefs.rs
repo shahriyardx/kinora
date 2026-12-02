@@ -63,6 +63,8 @@ pub struct Settings {
     pub os_user: String,
     pub sub_search_lang: String,
     pub watched_folders: Vec<String>,
+    /// How each watched folder's videos are filed (missing = Auto).
+    pub folder_kinds: std::collections::HashMap<String, crate::library::models::FolderKind>,
     /// Plugin names, sorted.
     pub disabled_plugins: Vec<String>,
     pub keymap: Keymap,
@@ -116,6 +118,7 @@ impl Default for Settings {
             os_user: s(""),
             sub_search_lang: s("en"),
             watched_folders: vec![],
+            folder_kinds: Default::default(),
             disabled_plugins: vec![],
             keymap: Keymap::default(),
         }
@@ -142,6 +145,7 @@ impl Settings {
             os_user: std::mem::take(&mut self.os_user),
             sub_search_lang: std::mem::take(&mut self.sub_search_lang),
             watched_folders: std::mem::take(&mut self.watched_folders),
+            folder_kinds: std::mem::take(&mut self.folder_kinds),
             disabled_plugins: std::mem::take(&mut self.disabled_plugins),
             keymap: std::mem::take(&mut self.keymap),
             ..d
