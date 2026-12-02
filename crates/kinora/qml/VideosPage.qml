@@ -53,7 +53,7 @@ Item {
 
         header: Column {
             width: grid.width
-            topPadding: 96; bottomPadding: 20
+            topPadding: 84; bottomPadding: 14
             spacing: 10
             // Folder chips on the left, sort on the right; the sidebar already says which page this is.
             Item {
