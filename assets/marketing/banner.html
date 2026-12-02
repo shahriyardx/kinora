@@ -1,21 +1,37 @@
-<!doctype html><meta charset="utf-8">
+<!-- Source of kinora-hero.png. Render: Chrome headless, --window-size=1600,800 --force-device-scale-factor=2, then save as WebP (quality 92) -->
+<!doctype html>
+<meta charset="utf-8">
 <style>
-*{margin:0;box-sizing:border-box}
-body{width:1600px;height:800px;overflow:hidden;font-family:-apple-system,"SF Pro Display",Helvetica,sans-serif;color:#fff;
-background:radial-gradient(900px 600px at 12% 15%,#3a3f8f 0%,transparent 60%),radial-gradient(800px 600px at 95% 95%,#7a2f6b 0%,transparent 60%),#12131c;position:relative}
-.t{position:absolute;left:90px;top:150px;width:520px}
-.t img{width:96px;height:96px;border-radius:22px;box-shadow:0 14px 40px #0008}
-h1{font-size:84px;font-weight:700;letter-spacing:-3px;margin-top:24px;line-height:1}
-p{font-size:29px;line-height:1.35;color:#d4d6ea;margin-top:18px}
-.chips{margin-top:30px;display:flex;gap:8px;width:560px}
-.chips span{padding:8px 14px;border-radius:999px;background:#ffffff1f;border:1px solid #ffffff33;font-size:17px;color:#eee}
-.w{position:absolute;border-radius:24px;overflow:hidden;box-shadow:0 40px 90px #000b,0 0 0 1px #ffffff26}
-.w img{display:block;width:100%}
-.a{left:930px;top:50px;width:600px}
-.b{left:640px;top:250px;width:760px}
+  :root { --teal: #00e5c3; }
+  html, body { margin: 0; width: 1600px; height: 800px; overflow: hidden; }
+  body {
+    font-family: -apple-system, "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+    color: #f3fbfa;
+    background:
+      radial-gradient(900px 560px at 78% 42%, rgba(0, 229, 195, 0.16), transparent 70%),
+      radial-gradient(700px 500px at 8% 100%, rgba(60, 90, 200, 0.18), transparent 70%),
+      linear-gradient(160deg, #06100f 0%, #0a1719 55%, #071013 100%);
+    position: relative;
+  }
+  .copy { position: absolute; left: 110px; top: 0; bottom: 0; width: 600px; display: flex; flex-direction: column; justify-content: center; }
+  .icon { width: 132px; height: 132px; margin-bottom: 34px; border-radius: 30px; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.16), 0 18px 40px rgba(0, 229, 195, 0.22); }
+  h1 { margin: 0; font-size: 104px; line-height: 1; font-weight: 700; letter-spacing: -3px; }
+  p { margin: 26px 0 0; font-size: 29px; line-height: 1.4; color: rgba(243, 251, 250, 0.72); font-weight: 400; }
+  .pills { display: flex; gap: 12px; margin-top: 38px; }
+  .pills span { padding: 9px 18px; border-radius: 999px; font-size: 20px; font-weight: 600; color: rgba(243, 251, 250, 0.86);
+    background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.12); }
+  .pills span:first-child { color: #04100f; background: var(--teal); border-color: var(--teal); }
+  .win { position: absolute; border-radius: 16px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 40px 90px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(0, 0, 0, 0.4); }
+  .win img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .back { left: 790px; top: 64px; width: 770px; height: 457px; }
+  .front { left: 680px; top: 372px; width: 710px; height: 421px; }
 </style>
-<div class="t"><img src="AppIcon.png"><h1>Kinora</h1>
-<p>A beautiful, free video player for Mac. Plays everything. Streams anything.</p>
-<div class="chips"><span>Library</span><span>Discover</span><span>Live TV</span><span>Torrents</span><span>Plugins</span></div></div>
-<div class="w a"><img src="hero-discover.png"></div>
-<div class="w b"><img src="hero-player.png"></div>
+<div class="copy">
+  <img class="icon" src="icon.png">
+  <h1>Kinora</h1>
+  <p>A beautiful, free video player.<br>Library, posters, streams, torrents.</p>
+  <div class="pills"><span>Mac</span><span>Windows</span><span>Linux</span></div>
+</div>
+<div class="win back"><img src="library.webp"></div>
+<div class="win front"><img src="player.webp"></div>

@@ -1,4 +1,0 @@
-module Kinora {
-header "Kinora-Swift.h"
-export *
-}

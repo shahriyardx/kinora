@@ -1,6 +1,0 @@
-Target dependency graph (3 targets)
-Target 'AllExcludingTests' in project 'Aggregate'
-➜ Explicit dependency on target 'Kinora-product' in project 'Kinora'
-Target 'Kinora-product' in project 'Kinora'
-➜ Explicit dependency on target 'CMPV' in project 'Kinora'
-Target 'CMPV' in project 'Kinora' (no dependencies)

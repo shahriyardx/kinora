@@ -1,5 +1,0 @@
----
-triple:          'arm64-apple-darwin'
-binary-path:     '/Users/shahriyar/dev/lumen/.build/out/Products/Release/Kinora'
-relocations:     []
-...

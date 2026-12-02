@@ -1,59 +1,44 @@
 <p align="center">
-  <img src="assets/lumen-hero.png" alt="Kinora: a free video player for Mac, Windows and Linux">
+  <img src="assets/marketing/kinora-hero.webp" alt="Kinora: a beautiful, free video player for Mac, Windows and Linux">
 </p>
 
 <p align="center">
-  <a href="https://github.com/shahriyardx/kinora/releases/latest"><b>Download</b></a>
-  &nbsp;·&nbsp; Mac · Windows · Linux &nbsp;·&nbsp; Free and open source (GPL-3.0)
+  <b><a href="https://github.com/shahriyardx/kinora/releases/latest">Download</a></b>
+  &nbsp;·&nbsp; Mac &nbsp;·&nbsp; Windows &nbsp;·&nbsp; Linux &nbsp;·&nbsp; Free and open source
 </p>
 
 ---
 
-Kinora plays almost any video (MKV, MP4, AVI, HEVC, AV1 and more) and turns your folders into a
-library with posters, plots and episode names. It also plays links, live TV playlists and torrents.
+Kinora plays almost any video and turns your folders into a library with posters, plots and episode names.
+
+- **Plays everything.** MKV, MP4, AVI, HEVC, AV1 and more, with subtitles and every audio track.
+- **A library that looks after itself.** Drop in a folder. New files are picked up, and it all works offline.
+- **Links, live TV and torrents.** YouTube and other sites, M3U playlists, magnet links.
+- **Small things done right.** Skip Intro, resume where you stopped, picture and sound adjustments, rebindable keys.
+
+<p align="center">
+  <img src="assets/marketing/player.webp" width="49%" alt="Playing a film">
+  <img src="assets/marketing/library.webp" width="49%" alt="The library">
+</p>
 
 ## Install
 
-**Windows:** download `kinora-…-windows-x64-setup.exe` from the
-[latest release](https://github.com/shahriyardx/kinora/releases/latest) and run it. If Windows says
-"Windows protected your PC", click **More info**, then **Run anyway** (the setup is not signed yet).
+| | |
+| --- | --- |
+| **Mac** (macOS 27.2+, Apple Silicon) | Download the `.dmg` and drag Kinora to Applications. The first time, right-click it and choose **Open**. |
+| **Windows** | Run `kinora-…-windows-x64-setup.exe`. If Windows warns you, choose **More info**, then **Run anyway**. |
+| **Linux** (x86_64) | `curl -fsSL https://github.com/shahriyardx/kinora/releases/latest/download/install.sh \| sh` |
 
-**Linux** (any x86_64 distro from 2023 on: Debian 12, Ubuntu 24.04, Fedora, Arch, …), no root needed:
-
-```sh
-curl -fsSL https://github.com/shahriyardx/kinora/releases/latest/download/install.sh | sh
-```
-
-Remove it with the same line plus `-s -- --uninstall`.
-
-**Mac** (macOS 27.2 or newer, Apple Silicon): download the `.dmg` from the
-[latest release](https://github.com/shahriyardx/kinora/releases/latest) and drag Kinora to
-Applications. The first time, right-click Kinora and choose **Open**.
-
-Kinora tells you when a new version is out.
+Get the files from the [latest release](https://github.com/shahriyardx/kinora/releases/latest). Kinora tells you when a new version is out.
 
 ## Posters and details
 
-Kinora works without setup. For posters, plots and cast, get a free API key at
-[themoviedb.org](https://www.themoviedb.org) (Settings → API) and paste it into Kinora's
-**Settings → Library**.
+Add a free [TMDB](https://www.themoviedb.org) key in **Settings → Library**. Online subtitles need a free [OpenSubtitles](https://www.opensubtitles.com) key in **Settings → Subtitles**, and YouTube needs [yt-dlp](https://github.com/yt-dlp/yt-dlp).
 
-## Good to know
+Your files are only read, never changed. Nothing is uploaded except title lookups. Kinora is a player: it does not provide or search for content, so only play what you have the right to use.
 
-- **YouTube and other sites** need [yt-dlp](https://github.com/yt-dlp/yt-dlp) installed
-  (`winget install yt-dlp.yt-dlp`, `brew install yt-dlp`, or your Linux package manager).
-- **Online subtitles** need a free [OpenSubtitles](https://www.opensubtitles.com) key in
-  **Settings → Subtitles**.
-- **Keyboard shortcuts:** see and change them in **Settings → Shortcuts** (on Windows and Linux,
-  press `?` for a quick list).
-- **Your files** are only read, never changed. Nothing is uploaded except title lookups to TMDB.
-- **Torrents:** Kinora is a player. It does not provide or search for content. Only play what you
-  have the right to use.
+## Contribute
 
-## Help and contributing
+Bugs and ideas: [open an issue](https://github.com/shahriyardx/kinora/issues). To build it, read [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/building.md](docs/building.md). Plugins: [docs/plugins.md](docs/plugins.md).
 
-[Open an issue](https://github.com/shahriyardx/kinora/issues) for bugs and ideas. To build the apps,
-see [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/building.md](docs/building.md). Plugins: [docs/plugins.md](docs/plugins.md).
-
-Kinora is free software under the [GPL-3.0](LICENSE). Playback by [mpv](https://mpv.io) and FFmpeg.
-This product uses the TMDB API but is not endorsed or certified by TMDB.
+GPL-3.0. Playback by [mpv](https://mpv.io). This product uses the TMDB API but is not endorsed or certified by TMDB.
