@@ -1,0 +1,14 @@
+Target dependency graph (5 targets)
+Target 'AllIncludingTests' in project 'Aggregate'
+➜ Explicit dependency on target 'KinoraTests-product' in project 'Kinora'
+➜ Dependency on target 'KinoraTests-product' in project 'Kinora' via transitive dependency through 'KinoraTests-test-runner'
+➜ Explicit dependency on target 'Kinora-product' in project 'Kinora'
+Target 'KinoraTests-product' in project 'Kinora'
+➜ Explicit dependency on target 'CMPV' in project 'Kinora'
+➜ Explicit dependency on target 'Kinora-product' in project 'Kinora'
+➜ Explicit dependency on target 'Kinora' in project 'Kinora'
+Target 'Kinora' in project 'Kinora'
+➜ Explicit dependency on target 'CMPV' in project 'Kinora'
+Target 'Kinora-product' in project 'Kinora'
+➜ Explicit dependency on target 'CMPV' in project 'Kinora'
+Target 'CMPV' in project 'Kinora' (no dependencies)

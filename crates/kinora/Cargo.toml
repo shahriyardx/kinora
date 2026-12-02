@@ -1,0 +1,32 @@
+[package]
+name = "kinora"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+kinora-core.workspace = true
+cxx = "1.0.205"
+cxx-qt = "0.10.0"
+cxx-qt-lib = { version = "0.10.0", features = ["qt_full"] }
+libmpv2 = "7.0.1"
+interprocess = "2.4.11"
+serde_json.workspace = true
+dirs.workspace = true
+opener = { version = "0.9.0", features = ["reveal"] }
+serde.workspace = true
+libmpv2-sys = "4.0.1"
+uuid.workspace = true
+keyring = "4.2.0"
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "time"] }
+souvlaki = { version = "0.9.3", default-features = false, features = ["use_zbus"] }
+
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+keepawake = "0.6.1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = "5.19.0"
+
+[build-dependencies]
+cxx-qt-build = "0.10.0"

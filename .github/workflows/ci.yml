@@ -8,13 +8,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: cd desktop && cargo test -p kinora-core --locked
+      - run: cargo test -p kinora-core --locked
   mac:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
       - run: brew install qtbase qtdeclarative qtsvg mpv
-      - run: cd desktop && cargo build --release --locked
+      - run: cargo build --release --locked -p kinora
         env:
           QMAKE: /opt/homebrew/opt/qtbase/bin/qmake
           RUSTFLAGS: -L native=/opt/homebrew/lib

@@ -11,32 +11,31 @@ Open an [issue](https://github.com/shahriyardx/kinora/issues) with:
 
 ## Building from source
 
-Kinora is one app for macOS, Linux and Windows: Rust, Qt Quick and libmpv, in `desktop/`. Build steps for each system, including the Mac DMG, are in [desktop/BUILD.md](desktop/BUILD.md).
+Kinora is one app for macOS, Linux and Windows: Rust, Qt Quick and libmpv. Build steps for each system, including the Mac DMG, are in [docs/building.md](docs/building.md). How the code fits together is in [docs/architecture.md](docs/architecture.md).
 
-Run the shared logic tests (no Qt needed):
+Run the logic tests (no Qt needed):
 
 ```sh
-cd desktop && cargo test -p kinora-core
+cargo test -p kinora-core
 ```
 
 Open a file silently from the command line while testing:
 
 ```sh
-desktop/target/release/kinora --mute movie.mkv
+target/release/kinora --mute movie.mkv
 ```
 
 ## Project layout
 
 | Path | Purpose |
 | --- | --- |
-| `desktop/core/` | Shared logic, no UI: library, TMDB, parser, M3U, torrents, updater, settings. Unit tests live here |
-| `desktop/src/bridge/` | Rust objects the QML talks to: player, library, streams, settings |
-| `desktop/src/platform/` | Per-system code: media keys, keep awake, single instance, macOS import |
-| `desktop/cpp/` | The libmpv video item and small Qt helpers |
-| `desktop/qml/` | The interface |
-| `desktop/packaging/` | macOS, Linux and Windows packaging scripts |
+| `crates/kinora-core/` | All logic with no UI: library, metadata, streams, playback rules, services, settings. Unit tests live here |
+| `crates/kinora/` | The Qt app: `src/bridge/` (Rust objects the QML talks to), `src/platform/` (per-system code), `cpp/` (video item), `qml/` (interface), `fonts/` |
+| `packaging/` | `macos/`, `linux/` and `windows/` build and installer scripts |
 | `helpers/torrent/` | Go helper that serves torrent files over local HTTP |
-| `examples/plugins/`, `PLUGINS.md` | mpv script plugins |
+| `assets/` | `icons/` (app icon and logo source), `marketing/` (README banner and screenshots) |
+| `docs/` | Building, architecture, plugin guide, design notes |
+| `examples/plugins/` | Sample mpv script plugin |
 
 ## Making changes
 
@@ -54,4 +53,4 @@ desktop/target/release/kinora --mute movie.mkv
 
 ## Releasing (maintainers)
 
-All three apps ship in one GitHub release with the same version (`desktop/Cargo.toml`). Build each one as described in [desktop/BUILD.md](desktop/BUILD.md), then upload the files listed there to one `vX.Y.Z` release.
+All three apps ship in one GitHub release with the same version (`Cargo.toml` at the repo root). Build each one as described in [docs/building.md](docs/building.md), then upload the files listed there to one `vX.Y.Z` release.

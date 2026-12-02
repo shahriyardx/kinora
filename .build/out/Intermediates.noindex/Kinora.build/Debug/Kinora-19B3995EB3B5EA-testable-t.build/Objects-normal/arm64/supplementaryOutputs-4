@@ -1,0 +1,23 @@
+{
+  "/Users/shahriyar/dev/lumen/Sources/Kinora/Models.swift" : {
+    "const-values" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-19B3995EB3B5EA-testable-t.build/Objects-normal/arm64/Models.swiftconstvalues",
+    "dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-19B3995EB3B5EA-testable-t.build/Objects-normal/arm64/Models.d",
+    "diagnostics" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-19B3995EB3B5EA-testable-t.build/Objects-normal/arm64/Models.dia",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-19B3995EB3B5EA-testable-t.build/Objects-normal/arm64/Models.o",
+    "swift-dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-19B3995EB3B5EA-testable-t.build/Objects-normal/arm64/Models.swiftdeps"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Kinora/NativeMenu.swift" : {
+    "const-values" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-19B3995EB3B5EA-testable-t.build/Objects-normal/arm64/NativeMenu.swiftconstvalues",
+    "dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-19B3995EB3B5EA-testable-t.build/Objects-normal/arm64/NativeMenu.d",
+    "diagnostics" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-19B3995EB3B5EA-testable-t.build/Objects-normal/arm64/NativeMenu.dia",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-19B3995EB3B5EA-testable-t.build/Objects-normal/arm64/NativeMenu.o",
+    "swift-dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-19B3995EB3B5EA-testable-t.build/Objects-normal/arm64/NativeMenu.swiftdeps"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Kinora/PlayerView.swift" : {
+    "const-values" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-19B3995EB3B5EA-testable-t.build/Objects-normal/arm64/PlayerView.swiftconstvalues",
+    "dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-19B3995EB3B5EA-testable-t.build/Objects-normal/arm64/PlayerView.d",
+    "diagnostics" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-19B3995EB3B5EA-testable-t.build/Objects-normal/arm64/PlayerView.dia",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-19B3995EB3B5EA-testable-t.build/Objects-normal/arm64/PlayerView.o",
+    "swift-dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-19B3995EB3B5EA-testable-t.build/Objects-normal/arm64/PlayerView.swiftdeps"
+  }
+}

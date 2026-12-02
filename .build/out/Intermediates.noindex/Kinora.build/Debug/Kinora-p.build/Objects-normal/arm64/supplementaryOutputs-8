@@ -1,0 +1,23 @@
+{
+  "/Users/shahriyar/dev/lumen/Sources/Kinora/Torrents.swift" : {
+    "const-values" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/Torrents.swiftconstvalues",
+    "dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/Torrents.d",
+    "diagnostics" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/Torrents.dia",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/Torrents.o",
+    "swift-dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/Torrents.swiftdeps"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Kinora/Updater.swift" : {
+    "const-values" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/Updater.swiftconstvalues",
+    "dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/Updater.d",
+    "diagnostics" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/Updater.dia",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/Updater.o",
+    "swift-dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/Updater.swiftdeps"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Kinora/Wishlist.swift" : {
+    "const-values" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/Wishlist.swiftconstvalues",
+    "dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/Wishlist.d",
+    "diagnostics" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/Wishlist.dia",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/Wishlist.o",
+    "swift-dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/Wishlist.swiftdeps"
+  }
+}

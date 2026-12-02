@@ -53,8 +53,7 @@ Kinora works without setup. For posters, plots and cast, get a free API key at
 ## Help and contributing
 
 [Open an issue](https://github.com/shahriyardx/kinora/issues) for bugs and ideas. To build the apps,
-see [CONTRIBUTING.md](CONTRIBUTING.md) (Mac) and [desktop/BUILD.md](desktop/BUILD.md) (Windows and
-Linux). Plugins: [PLUGINS.md](PLUGINS.md).
+see [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/building.md](docs/building.md). Plugins: [docs/plugins.md](docs/plugins.md).
 
 Kinora is free software under the [GPL-3.0](LICENSE). Playback by [mpv](https://mpv.io) and FFmpeg.
 This product uses the TMDB API but is not endorsed or certified by TMDB.

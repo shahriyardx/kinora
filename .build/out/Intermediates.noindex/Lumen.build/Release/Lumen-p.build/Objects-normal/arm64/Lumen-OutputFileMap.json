@@ -1,0 +1,141 @@
+{
+  "" : {
+    "const-values" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/Lumen-primary.swiftconstvalues",
+    "dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/Lumen-primary.d",
+    "diagnostics" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/Lumen-primary.dia",
+    "emit-module-dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/Lumen-primary-emit-module.d",
+    "emit-module-diagnostics" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/Lumen-primary-emit-module.dia",
+    "pch" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/Lumen-primary-Bridging-header.pch",
+    "swift-dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/Lumen-primary.swiftdeps"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Lumen/AppModel.swift" : {
+    "index-unit-output-path" : "/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/AppModel.o",
+    "llvm-bc" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/AppModel.bc",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/AppModel.o"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Lumen/DiscoverView.swift" : {
+    "index-unit-output-path" : "/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/DiscoverView.o",
+    "llvm-bc" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/DiscoverView.bc",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/DiscoverView.o"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Lumen/FilenameParser.swift" : {
+    "index-unit-output-path" : "/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/FilenameParser.o",
+    "llvm-bc" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/FilenameParser.bc",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/FilenameParser.o"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Lumen/FolderWatcher.swift" : {
+    "index-unit-output-path" : "/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/FolderWatcher.o",
+    "llvm-bc" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/FolderWatcher.bc",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/FolderWatcher.o"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Lumen/Keymap.swift" : {
+    "index-unit-output-path" : "/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/Keymap.o",
+    "llvm-bc" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/Keymap.bc",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/Keymap.o"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Lumen/Library.swift" : {
+    "index-unit-output-path" : "/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/Library.o",
+    "llvm-bc" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/Library.bc",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/Library.o"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Lumen/LibraryView.swift" : {
+    "index-unit-output-path" : "/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/LibraryView.o",
+    "llvm-bc" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/LibraryView.bc",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/LibraryView.o"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Lumen/LumenApp.swift" : {
+    "index-unit-output-path" : "/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/LumenApp.o",
+    "llvm-bc" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/LumenApp.bc",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/LumenApp.o"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Lumen/MPVPlayer.swift" : {
+    "index-unit-output-path" : "/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/MPVPlayer.o",
+    "llvm-bc" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/MPVPlayer.bc",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/MPVPlayer.o"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Lumen/MPVView.swift" : {
+    "index-unit-output-path" : "/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/MPVView.o",
+    "llvm-bc" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/MPVView.bc",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/MPVView.o"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Lumen/MediaSession.swift" : {
+    "index-unit-output-path" : "/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/MediaSession.o",
+    "llvm-bc" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/MediaSession.bc",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/MediaSession.o"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Lumen/Models.swift" : {
+    "index-unit-output-path" : "/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/Models.o",
+    "llvm-bc" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/Models.bc",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/Models.o"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Lumen/NativeMenu.swift" : {
+    "index-unit-output-path" : "/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/NativeMenu.o",
+    "llvm-bc" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/NativeMenu.bc",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/NativeMenu.o"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Lumen/PlayerView.swift" : {
+    "index-unit-output-path" : "/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/PlayerView.o",
+    "llvm-bc" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/PlayerView.bc",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/PlayerView.o"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Lumen/Plugins.swift" : {
+    "index-unit-output-path" : "/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/Plugins.o",
+    "llvm-bc" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/Plugins.bc",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/Plugins.o"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Lumen/Prefs.swift" : {
+    "index-unit-output-path" : "/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/Prefs.o",
+    "llvm-bc" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/Prefs.bc",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/Prefs.o"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Lumen/SettingsView.swift" : {
+    "index-unit-output-path" : "/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/SettingsView.o",
+    "llvm-bc" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/SettingsView.bc",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/SettingsView.o"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Lumen/Streams.swift" : {
+    "index-unit-output-path" : "/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/Streams.o",
+    "llvm-bc" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/Streams.bc",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/Streams.o"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Lumen/StreamsView.swift" : {
+    "index-unit-output-path" : "/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/StreamsView.o",
+    "llvm-bc" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/StreamsView.bc",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/StreamsView.o"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Lumen/SubtitleSearch.swift" : {
+    "index-unit-output-path" : "/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/SubtitleSearch.o",
+    "llvm-bc" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/SubtitleSearch.bc",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/SubtitleSearch.o"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Lumen/TMDB.swift" : {
+    "index-unit-output-path" : "/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/TMDB.o",
+    "llvm-bc" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/TMDB.bc",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/TMDB.o"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Lumen/Thumbnailer.swift" : {
+    "index-unit-output-path" : "/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/Thumbnailer.o",
+    "llvm-bc" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/Thumbnailer.bc",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/Thumbnailer.o"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Lumen/TitleDetail.swift" : {
+    "index-unit-output-path" : "/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/TitleDetail.o",
+    "llvm-bc" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/TitleDetail.bc",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/TitleDetail.o"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Lumen/Torrents.swift" : {
+    "index-unit-output-path" : "/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/Torrents.o",
+    "llvm-bc" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/Torrents.bc",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/Torrents.o"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Lumen/Updater.swift" : {
+    "index-unit-output-path" : "/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/Updater.o",
+    "llvm-bc" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/Updater.bc",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/Updater.o"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Lumen/Wishlist.swift" : {
+    "index-unit-output-path" : "/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/Wishlist.o",
+    "llvm-bc" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/Wishlist.bc",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Release/Lumen-p.build/Objects-normal/arm64/Wishlist.o"
+  }
+}

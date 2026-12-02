@@ -1,0 +1,23 @@
+{
+  "/Users/shahriyar/dev/lumen/Sources/Lumen/AppModel.swift" : {
+    "const-values" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Debug/Lumen-p.build/Objects-normal/arm64/AppModel.swiftconstvalues",
+    "dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Debug/Lumen-p.build/Objects-normal/arm64/AppModel.d",
+    "diagnostics" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Debug/Lumen-p.build/Objects-normal/arm64/AppModel.dia",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Debug/Lumen-p.build/Objects-normal/arm64/AppModel.o",
+    "swift-dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Debug/Lumen-p.build/Objects-normal/arm64/AppModel.swiftdeps"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Lumen/FilenameParser.swift" : {
+    "const-values" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Debug/Lumen-p.build/Objects-normal/arm64/FilenameParser.swiftconstvalues",
+    "dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Debug/Lumen-p.build/Objects-normal/arm64/FilenameParser.d",
+    "diagnostics" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Debug/Lumen-p.build/Objects-normal/arm64/FilenameParser.dia",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Debug/Lumen-p.build/Objects-normal/arm64/FilenameParser.o",
+    "swift-dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Debug/Lumen-p.build/Objects-normal/arm64/FilenameParser.swiftdeps"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Lumen/Library.swift" : {
+    "const-values" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Debug/Lumen-p.build/Objects-normal/arm64/Library.swiftconstvalues",
+    "dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Debug/Lumen-p.build/Objects-normal/arm64/Library.d",
+    "diagnostics" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Debug/Lumen-p.build/Objects-normal/arm64/Library.dia",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Debug/Lumen-p.build/Objects-normal/arm64/Library.o",
+    "swift-dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Lumen.build/Debug/Lumen-p.build/Objects-normal/arm64/Library.swiftdeps"
+  }
+}

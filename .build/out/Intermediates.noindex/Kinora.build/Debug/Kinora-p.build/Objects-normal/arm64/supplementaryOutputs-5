@@ -1,0 +1,23 @@
+{
+  "/Users/shahriyar/dev/lumen/Sources/Kinora/Prefs.swift" : {
+    "const-values" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/Prefs.swiftconstvalues",
+    "dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/Prefs.d",
+    "diagnostics" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/Prefs.dia",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/Prefs.o",
+    "swift-dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/Prefs.swiftdeps"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Kinora/SettingsView.swift" : {
+    "const-values" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/SettingsView.swiftconstvalues",
+    "dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/SettingsView.d",
+    "diagnostics" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/SettingsView.dia",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/SettingsView.o",
+    "swift-dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/SettingsView.swiftdeps"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Kinora/ShortcutsView.swift" : {
+    "const-values" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/ShortcutsView.swiftconstvalues",
+    "dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/ShortcutsView.d",
+    "diagnostics" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/ShortcutsView.dia",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/ShortcutsView.o",
+    "swift-dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/ShortcutsView.swiftdeps"
+  }
+}

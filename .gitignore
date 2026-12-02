@@ -1,6 +1,7 @@
-.build/
-build/
-.swiftpm/
+# Build output
+/target/
+/dist/
+/build/
+# Editor and OS
 .DS_Store
-*.xcodeproj
-/dist
+.qmlls.ini

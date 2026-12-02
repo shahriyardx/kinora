@@ -1,0 +1,30 @@
+{
+  "/Users/shahriyar/dev/lumen/Sources/Kinora/AppModel.swift" : {
+    "const-values" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-19B3995EB3B5EA-testable-t.build/Objects-normal/arm64/AppModel.swiftconstvalues",
+    "dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-19B3995EB3B5EA-testable-t.build/Objects-normal/arm64/AppModel.d",
+    "diagnostics" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-19B3995EB3B5EA-testable-t.build/Objects-normal/arm64/AppModel.dia",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-19B3995EB3B5EA-testable-t.build/Objects-normal/arm64/AppModel.o",
+    "swift-dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-19B3995EB3B5EA-testable-t.build/Objects-normal/arm64/AppModel.swiftdeps"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Kinora/DiscoverView.swift" : {
+    "const-values" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-19B3995EB3B5EA-testable-t.build/Objects-normal/arm64/DiscoverView.swiftconstvalues",
+    "dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-19B3995EB3B5EA-testable-t.build/Objects-normal/arm64/DiscoverView.d",
+    "diagnostics" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-19B3995EB3B5EA-testable-t.build/Objects-normal/arm64/DiscoverView.dia",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-19B3995EB3B5EA-testable-t.build/Objects-normal/arm64/DiscoverView.o",
+    "swift-dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-19B3995EB3B5EA-testable-t.build/Objects-normal/arm64/DiscoverView.swiftdeps"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Kinora/FilenameParser.swift" : {
+    "const-values" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-19B3995EB3B5EA-testable-t.build/Objects-normal/arm64/FilenameParser.swiftconstvalues",
+    "dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-19B3995EB3B5EA-testable-t.build/Objects-normal/arm64/FilenameParser.d",
+    "diagnostics" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-19B3995EB3B5EA-testable-t.build/Objects-normal/arm64/FilenameParser.dia",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-19B3995EB3B5EA-testable-t.build/Objects-normal/arm64/FilenameParser.o",
+    "swift-dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-19B3995EB3B5EA-testable-t.build/Objects-normal/arm64/FilenameParser.swiftdeps"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Kinora/FolderWatcher.swift" : {
+    "const-values" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-19B3995EB3B5EA-testable-t.build/Objects-normal/arm64/FolderWatcher.swiftconstvalues",
+    "dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-19B3995EB3B5EA-testable-t.build/Objects-normal/arm64/FolderWatcher.d",
+    "diagnostics" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-19B3995EB3B5EA-testable-t.build/Objects-normal/arm64/FolderWatcher.dia",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-19B3995EB3B5EA-testable-t.build/Objects-normal/arm64/FolderWatcher.o",
+    "swift-dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-19B3995EB3B5EA-testable-t.build/Objects-normal/arm64/FolderWatcher.swiftdeps"
+  }
+}

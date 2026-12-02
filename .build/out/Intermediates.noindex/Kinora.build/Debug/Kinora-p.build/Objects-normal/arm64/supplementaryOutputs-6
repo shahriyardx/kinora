@@ -1,0 +1,23 @@
+{
+  "/Users/shahriyar/dev/lumen/Sources/Kinora/Streams.swift" : {
+    "const-values" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/Streams.swiftconstvalues",
+    "dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/Streams.d",
+    "diagnostics" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/Streams.dia",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/Streams.o",
+    "swift-dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/Streams.swiftdeps"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Kinora/StreamsView.swift" : {
+    "const-values" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/StreamsView.swiftconstvalues",
+    "dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/StreamsView.d",
+    "diagnostics" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/StreamsView.dia",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/StreamsView.o",
+    "swift-dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/StreamsView.swiftdeps"
+  },
+  "/Users/shahriyar/dev/lumen/Sources/Kinora/SubtitleSearch.swift" : {
+    "const-values" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/SubtitleSearch.swiftconstvalues",
+    "dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/SubtitleSearch.d",
+    "diagnostics" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/SubtitleSearch.dia",
+    "object" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/SubtitleSearch.o",
+    "swift-dependencies" : "/Users/shahriyar/dev/lumen/.build/out/Intermediates.noindex/Kinora.build/Debug/Kinora-p.build/Objects-normal/arm64/SubtitleSearch.swiftdeps"
+  }
+}
