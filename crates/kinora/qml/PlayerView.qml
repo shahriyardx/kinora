@@ -383,7 +383,7 @@ Item {
     Item {
         id: topBar
         visible: !view.mini
-        anchors { left: parent.left; right: parent.right; top: parent.top; margins: 18; leftMargin: 24; rightMargin: 18 }
+        anchors { left: parent.left; right: parent.right; top: parent.top; margins: 18; leftMargin: 24; rightMargin: 24 }
         height: 44
         opacity: view.controlsVisible ? 1 : 0
         enabled: opacity > 0.5
@@ -410,8 +410,8 @@ Item {
             }
         }
         WindowButtons {
-            // Flush in the window corner: undo the top bar's margins.
-            anchors { right: parent.right; rightMargin: -18; top: parent.top; topMargin: -18 }
+            // Same row as the back button, at the opposite end.
+            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
             fullscreenButton: true
             onFullscreenClicked: view.toggleFullscreen()
         }

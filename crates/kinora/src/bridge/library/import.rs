@@ -3,7 +3,7 @@
 use super::*;
 
 impl qobject::Library {
-    /// Routing of opened things (AppModel.open): links, music, torrents, playlists, then library files.
+    /// Routing of opened things (Finder, command line, drops): links, music, torrents, playlists, then video files.
     pub fn open_targets(self: Pin<&mut Self>, targets: Vec<String>) {
         if let Some(link) = targets.iter().find(|t| t.contains("://") || t.starts_with("magnet:")) {
             return open_link(link.clone());
@@ -26,17 +26,18 @@ impl qobject::Library {
         });
     }
 
-    /// Second half of `open_targets`, back on the Qt thread: adds the videos found and plays the first.
-    pub(super) fn opened(mut self: Pin<&mut Self>, targets: Vec<String>, files: Vec<PathBuf>) {
-        self.as_mut().rust_mut().store.add(&files);
-        self.as_mut().publish();
-        self.as_mut().enrich();
+    /// Second half of `open_targets`, back on the Qt thread: plays the videos found. Opening a file does not add it
+    /// to the library (only Add and watched folders do); one that is already there plays with its saved progress.
+    pub(super) fn opened(self: Pin<&mut Self>, targets: Vec<String>, files: Vec<PathBuf>) {
         match files.first() {
             Some(f) => {
                 let path = f.to_string_lossy().into_owned();
                 if let Some(t) = self.rust().store.title_containing(&path) {
                     let id = QString::from(&t.id.to_string());
                     self.play(&id, &QString::from(&path), false);
+                } else {
+                    let paths: Vec<String> = files.iter().map(|f| f.to_string_lossy().into_owned()).collect();
+                    with_player(move |p| p.open_targets(paths));
                 }
             }
             // Not a video we know: files and folders are ignored like on the Mac (a dropped .srt or .pdf is not
