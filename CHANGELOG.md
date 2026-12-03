@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.0.4 - 2026-12-03
+- Discover: a details page for every film and series: backdrop, runtime or seasons, rating, genres, tagline, director and writers, where to watch, cast and more like this. Also opens from the wishlist
+- Discover: play a title's trailer inside Kinora; going back keeps your place and returns to the previous title
+- Live TV: a TV guide with categories, numbered channels, quality badges and a panel for the selected channel, plus a Last played button
+- Streams: channels you watched recently, playlists with their logos and top categories, and search across all playlists
+- Linux: an ARM64 (aarch64) build for Ubuntu 24.04, Fedora 40 and newer
+- A spinner while a file or stream opens, and a clearer message when a stream does not open
+- Fix match shows posters, and picking a result no longer also plays the film under the pointer
+- Empty Movies and Series pages show how to add them; Refresh Metadata only shows where it applies
+- Round window buttons on Windows and Linux
+
 ## 0.0.3 - 2026-12-03
 - Watched folders: switching a folder back to Auto moves its films and episodes out of Videos again (only plain recordings stay there)
 
