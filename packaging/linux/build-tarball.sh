@@ -4,7 +4,7 @@
 # (fixed name for the releases/latest/download URL install.sh uses) and
 # dist/install.sh.
 #
-#   sh build-tarball.sh --container   release build, runs on glibc 2.36+ (needs podman or docker)
+#   sh build-tarball.sh --container   release build, runs on glibc 2.36+ (ARM64: 2.39+) (needs podman or docker)
 #   sh build-tarball.sh               build with this machine's tools; runs on its glibc or newer
 #
 # The tarball only runs on the build machine's glibc or newer. The container is
@@ -19,8 +19,9 @@ repo=$(cd "$here/../.." && pwd)
 version=$(sed -n 's/^version *= *"\(.*\)"/\1/p' "$repo/Cargo.toml" | head -n 1)
 arch=$(uname -m)
 case $arch in
-x86_64) qt_host=linux qt_arch=linux_gcc_64 qt_dir=gcc_64 go_arch=amd64 ld_tag=x86-64 ;;
-aarch64 | arm64) arch=aarch64 qt_host=linux_arm64 qt_arch=linux_gcc_arm64 qt_dir=gcc_arm64 go_arch=arm64 ld_tag=AArch64 ;;
+x86_64) qt_host=linux qt_arch=linux_gcc_64 qt_dir=gcc_64 go_arch=amd64 ld_tag=x86-64 base=debian:12 ;;
+# Qt's ARM64 build is made on Ubuntu 24.04 and does not run on older glibc, so this one needs glibc 2.39+.
+aarch64 | arm64) arch=aarch64 qt_host=linux_arm64 qt_arch=linux_gcc_arm64 qt_dir=gcc_arm64 go_arch=arm64 ld_tag=AArch64 base=ubuntu:24.04 ;;
 *) echo "Kinora for Linux builds on x86_64 or aarch64, not $arch." >&2; exit 1 ;;
 esac
 
@@ -36,7 +37,7 @@ if [ "${1:-}" = --container ]; then
     # The libxcb*/wayland/xkbcommon/glib packages are what the official Qt
     # binaries link to; they must be present so they can be found and bundled.
     cat >"$ctx/Dockerfile" <<EOF
-FROM docker.io/library/debian:12
+FROM docker.io/library/$base
 ENV DEBIAN_FRONTEND=noninteractive RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo \
     QMAKE=/opt/Qt/$qt_version/$qt_dir/bin/qmake \
     PATH=/opt/cargo/bin:/usr/local/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
