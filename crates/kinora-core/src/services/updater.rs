@@ -86,7 +86,7 @@ pub fn installer(rel: &Release) -> Option<(Asset, String)> {
         } else if cfg!(target_os = "macos") {
             n.starts_with("kinora-") && n.ends_with("-macos-arm64.dmg")
         } else {
-            n == "kinora-linux-x86_64.tar.gz"
+            n == format!("kinora-linux-{}.tar.gz", std::env::consts::ARCH)
         }
     };
     let a = rel.assets.iter().find(|a| wanted(&a.name))?;
@@ -321,11 +321,11 @@ mod tests {
             return; // the override relaxes the URL check
         }
         let name = if cfg!(windows) {
-            "kinora-9-windows-x64-setup.exe"
+            "kinora-9-windows-x64-setup.exe".to_string()
         } else if cfg!(target_os = "macos") {
-            "kinora-9-macos-arm64.dmg"
+            "kinora-9-macos-arm64.dmg".to_string()
         } else {
-            "kinora-linux-x86_64.tar.gz"
+            format!("kinora-linux-{}.tar.gz", std::env::consts::ARCH)
         };
         let url = format!("{DOWNLOADS}v9/{name}");
         let hex = "AB".repeat(32);
@@ -333,13 +333,13 @@ mod tests {
         if cfg!(target_os = "macos") {
             assert!(!can_install()); // the test binary is not an app
         }
-        let (a, sha) = installer(&release(name, &url, Some(&digest))).expect("installable");
+        let (a, sha) = installer(&release(&name, &url, Some(&digest))).expect("installable");
         assert_eq!(a.name, name);
         assert_eq!(sha, "ab".repeat(32));
-        assert!(installer(&release(name, &url, None)).is_none());
-        assert!(installer(&release(name, &url, Some("sha256:abc"))).is_none());
-        assert!(installer(&release(name, &url, Some(&format!("md5:{hex}")))).is_none());
-        assert!(installer(&release(name, "https://evil.example/k.tar.gz", Some(&digest))).is_none());
+        assert!(installer(&release(&name, &url, None)).is_none());
+        assert!(installer(&release(&name, &url, Some("sha256:abc"))).is_none());
+        assert!(installer(&release(&name, &url, Some(&format!("md5:{hex}")))).is_none());
+        assert!(installer(&release(&name, "https://evil.example/k.tar.gz", Some(&digest))).is_none());
         assert!(installer(&release("other.zip", &url, Some(&digest))).is_none());
     }
 }

@@ -31,9 +31,9 @@ signature and swaps it in after Kinora quits. A copy running from the disk image
 ## Linux (needs podman or docker)
 
 ```sh
-sh packaging/linux/build-tarball.sh --container   # dist/kinora-<version>-linux-x86_64.tar.gz
-sh packaging/linux/test-install.sh dist/kinora-<version>-linux-x86_64.tar.gz
-sh packaging/linux/install.sh --from dist/kinora-<version>-linux-x86_64.tar.gz
+sh packaging/linux/build-tarball.sh --container   # dist/kinora-<version>-linux-<arch>.tar.gz
+sh packaging/linux/test-install.sh dist/kinora-<version>-linux-<arch>.tar.gz
+sh packaging/linux/install.sh --from dist/kinora-<version>-linux-<arch>.tar.gz
 ```
 
 `--container` builds inside Debian 12, so the result runs on glibc 2.36 and newer. Without it the
@@ -52,12 +52,12 @@ runs the tests, and writes `dist\kinora-<version>-windows-x64-setup.exe`.
 ## Release files
 
 Upload to one GitHub release:
-- `dist/kinora-<version>-linux-x86_64.tar.gz`, `dist/kinora-linux-x86_64.tar.gz` (fixed name that
+- `dist/kinora-<version>-linux-<arch>.tar.gz`, `dist/kinora-linux-<arch>.tar.gz` (fixed name that
   `install.sh` downloads) and `dist/install.sh`
 - `dist\kinora-<version>-windows-x64-setup.exe`
 - `dist/kinora-<version>-macos-arm64.dmg` (an older Swift-era DMG with the same name is replaced: `gh release upload --clobber`)
 
-In-app updates install `kinora-linux-x86_64.tar.gz`, the Windows setup or the Mac DMG from the latest release,
+In-app updates install `kinora-linux-<arch>.tar.gz`, the Windows setup or the Mac DMG from the latest release,
 after checking each file against the SHA-256 digest GitHub lists for it. They only replace copies
 installed by `install.sh` or the setup; any other copy gets a link to the release page.
 

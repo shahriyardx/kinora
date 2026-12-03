@@ -5,7 +5,6 @@
 #   sh install.sh --uninstall                   (keeps your library and settings)
 set -eu
 
-url=https://github.com/shahriyardx/kinora/releases/latest/download/kinora-linux-x86_64.tar.gz
 data=${XDG_DATA_HOME:-$HOME/.local/share}
 app=$data/kinora/app
 bin=$HOME/.local/bin
@@ -58,7 +57,12 @@ case ${1:-} in
 esac
 
 # 1. Machine and tools.
-[ "$(uname -m)" = x86_64 ] || die "Kinora for Linux is built for x86_64 only; this machine is $(uname -m)."
+case $(uname -m) in
+x86_64) arch=x86_64 ;;
+aarch64 | arm64) arch=aarch64 ;;
+*) die "Kinora for Linux is built for x86_64 and aarch64 (ARM64); this machine is $(uname -m)." ;;
+esac
+url=https://github.com/shahriyardx/kinora/releases/latest/download/kinora-linux-$arch.tar.gz
 have tar || die "tar is needed; install it with your package manager."
 
 tmp=$(mktemp -d)

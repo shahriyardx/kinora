@@ -22,17 +22,22 @@ jobs:
         with: { name: mac, path: dist/*.dmg, if-no-files-found: error }
 
   linux:
-    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       # Builds inside Debian 12 so the tarball runs on glibc 2.36 and newer.
       - run: sh packaging/linux/build-tarball.sh --container
       - uses: actions/upload-artifact@v4
         with:
-          name: linux
+          name: linux-${{ matrix.arch }}
           path: |
-            dist/kinora-*-linux-x86_64.tar.gz
-            dist/kinora-linux-x86_64.tar.gz
+            dist/kinora-*-linux-${{ matrix.arch }}.tar.gz
+            dist/kinora-linux-${{ matrix.arch }}.tar.gz
             dist/install.sh
           if-no-files-found: error
 

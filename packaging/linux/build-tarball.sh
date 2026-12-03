@@ -1,6 +1,6 @@
 #!/bin/sh
-# Builds dist/kinora-<version>-linux-x86_64.tar.gz: one folder with Kinora, its
-# Qt and libmpv, and install.sh. Also writes dist/kinora-linux-x86_64.tar.gz
+# Builds dist/kinora-<version>-linux-<arch>.tar.gz (x86_64 or aarch64, this machine's): one folder with
+# Kinora, its Qt and libmpv, and install.sh. Also writes dist/kinora-linux-<arch>.tar.gz
 # (fixed name for the releases/latest/download URL install.sh uses) and
 # dist/install.sh.
 #
@@ -17,6 +17,12 @@ set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 version=$(sed -n 's/^version *= *"\(.*\)"/\1/p' "$repo/Cargo.toml" | head -n 1)
+arch=$(uname -m)
+case $arch in
+x86_64) qt_host=linux qt_arch=linux_gcc_64 qt_dir=gcc_64 go_arch=amd64 ld_tag=x86-64 ;;
+aarch64 | arm64) arch=aarch64 qt_host=linux_arm64 qt_arch=linux_gcc_arm64 qt_dir=gcc_arm64 go_arch=arm64 ld_tag=AArch64 ;;
+*) echo "Kinora for Linux builds on x86_64 or aarch64, not $arch." >&2; exit 1 ;;
+esac
 
 if [ "${1:-}" = --container ]; then
     engine=$(command -v podman || command -v docker) || {
@@ -32,7 +38,7 @@ if [ "${1:-}" = --container ]; then
     cat >"$ctx/Dockerfile" <<EOF
 FROM docker.io/library/debian:12
 ENV DEBIAN_FRONTEND=noninteractive RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo \
-    QMAKE=/opt/Qt/$qt_version/gcc_64/bin/qmake \
+    QMAKE=/opt/Qt/$qt_version/$qt_dir/bin/qmake \
     PATH=/opt/cargo/bin:/usr/local/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential pkg-config curl ca-certificates git file patchelf python3-venv \
@@ -42,11 +48,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libxcb-render-util0 libxcb-shape0 libxcb-shm0 libxcb-sync1 libxcb-xfixes0 \
     libxcb-xinerama0 libxcb-xinput0 libxcb-xkb1
 RUN python3 -m venv /opt/aqt && /opt/aqt/bin/pip install --quiet aqtinstall==3.3.0 \
-    && /opt/aqt/bin/aqt install-qt -O /opt/Qt linux desktop $qt_version linux_gcc_64
+    && /opt/aqt/bin/aqt install-qt -O /opt/Qt $qt_host desktop $qt_version $qt_arch
 RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal
-RUN curl -fsSL https://go.dev/dl/go$go_version.linux-amd64.tar.gz | tar -C /usr/local -xz
+RUN curl -fsSL https://go.dev/dl/go$go_version.linux-$go_arch.tar.gz | tar -C /usr/local -xz
 EOF
-    "$engine" build -t kinora-build:debian12 "$ctx"
+    "$engine" build -t kinora-build:debian12-$arch "$ctx"
     # Docker runs as real root, so hand the files back to the caller afterwards
     # (rootless podman's root already is the caller).
     own=true
@@ -54,7 +60,7 @@ EOF
     # Separate target dir: objects built against Debian's glibc must not mix
     # with the host's. Caches live in named volumes.
     "$engine" run --rm -v "$repo:/src" -v kinora-cargo:/opt/cargo/registry -v kinora-go:/root/go \
-        -e CARGO_TARGET_DIR=/src/target/debian12 kinora-build:debian12 \
+        -e CARGO_TARGET_DIR=/src/target/debian12 kinora-build:debian12-$arch \
         sh -c "sh /src/packaging/linux/build-tarball.sh; s=\$?; $own 2>/dev/null; exit \$s"
     exit
 fi
@@ -164,7 +170,7 @@ rm "$out/ldd.txt"
 # Qt opens libssl at runtime, so ldd does not list it. Bundled, not taken from
 # the host, because distros are moving to OpenSSL 4 (Fedora 45 has no libssl.so.3).
 for l in libssl.so.3 libcrypto.so.3; do
-    cp -L "$(ldconfig -p | awk -v l="$l" '$1 == l && /x86-64/ { print $NF; exit }')" "$app/lib/$l"
+    cp -L "$(ldconfig -p | awk -v l="$l" '$1 == l && $0 ~ t { print $NF; exit }' t="$ld_tag")" "$app/lib/$l"
 done
 
 # Our own RUNPATHs: the binary finds lib/, and every bundled library finds its
@@ -181,8 +187,8 @@ cp "$here/kinora.desktop" "$here/kinora.png" "$here/install.sh" "$app/"
 cp "$repo/LICENSE" "$app/"
 chmod +x "$app/kinora" "$app/install.sh"
 
-tarball=$out/kinora-$version-linux-x86_64.tar.gz
+tarball=$out/kinora-$version-linux-$arch.tar.gz
 tar -C "$out" -czf "$tarball" kinora
-cp "$tarball" "$out/kinora-linux-x86_64.tar.gz"
+cp "$tarball" "$out/kinora-linux-$arch.tar.gz"
 cp "$here/install.sh" "$out/install.sh"
 echo "Built $tarball ($(du -h "$tarball" | cut -f1))"

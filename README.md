@@ -27,7 +27,7 @@ Kinora plays almost any video and turns your folders into a library with posters
 | --- | --- |
 | **Mac** (macOS 26+, Apple Silicon) | Download the `.dmg` and drag Kinora to Applications. The first time, right-click it and choose **Open**. |
 | **Windows** | Run `kinora-…-windows-x64-setup.exe`. If Windows warns you, choose **More info**, then **Run anyway**. |
-| **Linux** (x86_64) | `curl -fsSL https://github.com/shahriyardx/kinora/releases/latest/download/install.sh \| sh` |
+| **Linux** (x86_64, ARM64) | `curl -fsSL https://github.com/shahriyardx/kinora/releases/latest/download/install.sh \| sh` |
 
 Get the files from the [latest release](https://github.com/shahriyardx/kinora/releases/latest). Kinora tells you when a new version is out.
 
