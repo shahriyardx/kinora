@@ -12,7 +12,7 @@ Item {
     function poster(w) { return w.posterFile ? Library.images + w.posterFile : "" }
     // The details page works with Discover's {id = TMDB id, kind, …}.
     function show(w) {
-        page.shell.discoverItem = { id: w.tmdbID, kind: w.kind, name: w.name, year: w.year, overview: w.overview, poster: poster(w) }
+        page.shell.openDiscover({ id: w.tmdbID, kind: w.kind, name: w.name, year: w.year, overview: w.overview, poster: poster(w) }, false)
     }
     function menu(w) {
         const m = menuC.createObject(page, { items: [{ text: "Remove from Wishlist", action: () => Discover.removeWish(w.kind, w.tmdbID) }] })

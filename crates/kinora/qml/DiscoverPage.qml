@@ -134,7 +134,7 @@ Item {
                     KText { y: cardName.y + cardName.height + 1; text: card.modelData.year || ""; color: Theme.muted; font.pixelSize: 13 }
                 }
                 HoverHandler { id: cardHover; cursorShape: Qt.PointingHandCursor }
-                TapHandler { onTapped: page.shell.discoverItem = card.modelData }
+                TapHandler { onTapped: page.shell.openDiscover(card.modelData, false) }
             }
             }
         }

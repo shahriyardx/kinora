@@ -7,15 +7,27 @@ Item {
     id: page
     property var shell
     property var item                  // {id, kind, name, year, poster} from a Discover card or the wishlist
+    // Details already fetched, by "kind-id", so going back through "More like this" shows them at once.
+    property var cache: ({})
+    readonly property string key: item ? item.kind + "-" + item.id : ""
     readonly property var d: {
+        if (cache[key]) return cache[key]
         const v = JSON.parse(Discover.detail)
-        return item && v.key === item.kind + "-" + item.id ? v : { key: "" }
+        return v.key === key ? v : { key: "" }
+    }
+    Connections {
+        target: Discover
+        function onDetailChanged() {
+            const v = JSON.parse(Discover.detail)
+            if (v.overview !== undefined) { page.cache[v.key] = v; page.cache = page.cache }
+        }
     }
     readonly property bool loaded: d.key !== "" && d.overview !== undefined
     readonly property bool saved: !!item && shell.wishlist.some(w => w.tmdbID === item.id && w.kind === item.kind)
     readonly property bool owned: !!item && shell.titles.some(t => t.tmdbID === item.id && t.kind === item.kind)
     readonly property Flickable scroller: flick
-    onItemChanged: if (item) { Discover.wantDetail(item.kind, item.id); flick.contentY = 0 }
+    // The key from `item` itself: the `key` binding may not have caught up when this runs.
+    onItemChanged: { if (item && !cache[item.kind + "-" + item.id]) Discover.wantDetail(item.kind, item.id); flick.contentY = 0 }
     Component.onCompleted: if (item) Discover.wantDetail(item.kind, item.id)
 
     function runtime(m) { return m >= 60 ? Math.floor(m / 60) + "h " + (m % 60) + "m" : m + "m" }
@@ -220,10 +232,7 @@ Item {
                                 id: provRow
                                 x: 8; anchors.verticalCenter: parent.verticalCenter
                                 spacing: 10
-                                Rectangle {
-                                    width: 36; height: 36; radius: 9; clip: true; color: Theme.card
-                                    Image { anchors.fill: parent; source: prov.modelData.logo; sourceSize.width: 72; fillMode: Image.PreserveAspectCrop; asynchronous: true }
-                                }
+                                Poster { width: 36; height: 36; radius: 9; source: prov.modelData.logo; decodeWidth: 72 }
                                 Column {
                                     anchors.verticalCenter: parent.verticalCenter
                                     KText { text: prov.modelData.name; font.pixelSize: 13; font.weight: Font.DemiBold }
@@ -256,19 +265,13 @@ Item {
                         required property var modelData
                         width: 104
                         spacing: 8
-                        Rectangle {
-                            width: 96; height: 96; radius: 48; clip: true
+                        Poster {
+                            id: face
+                            width: 96; height: 96; radius: 48
                             anchors.horizontalCenter: parent.horizontalCenter
-                            color: Theme.card; border.color: Theme.line
-                            Image {
-                                id: face
-                                anchors.fill: parent
-                                source: person.modelData.photo
-                                sourceSize.width: 192
-                                fillMode: Image.PreserveAspectCrop
-                                asynchronous: true
-                            }
-                            Icon { visible: face.status !== Image.Ready; anchors.centerIn: parent; name: "user"; size: 32; opacity: 0.4 }
+                            source: person.modelData.photo
+                            decodeWidth: 192
+                            Icon { visible: !face.ready; anchors.centerIn: parent; name: "user"; size: 32; opacity: 0.4 }
                         }
                         KText { width: parent.width; text: person.modelData.name; font.pixelSize: 13; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignHCenter }
                         KText { width: parent.width; text: person.modelData.character || ""; font.pixelSize: 12; color: Theme.dim; horizontalAlignment: Text.AlignHCenter }
@@ -305,7 +308,7 @@ Item {
                         KText { y: 218; width: parent.width; text: rec.modelData.name; font.pixelSize: 13; font.weight: Font.DemiBold }
                         KText { y: 237; text: rec.modelData.year || ""; color: Theme.muted; font.pixelSize: 12 }
                         HoverHandler { id: recHover; cursorShape: Qt.PointingHandCursor }
-                        TapHandler { onTapped: page.shell.discoverItem = rec.modelData }
+                        TapHandler { onTapped: page.shell.openDiscover(rec.modelData, true) }
                     }
                 }
             }

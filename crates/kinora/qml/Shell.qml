@@ -16,7 +16,10 @@ Rectangle {
     property string section: "home"
     property string detail: ""          // id of the title whose details are shown
     property string playlist: ""        // id of the open Streams playlist
-    property var discoverItem: null     // a Discover or wishlist title open on its details page
+    // Discover or wishlist titles opened on their details page; "More like this" stacks them, Back goes one down.
+    property var discoverStack: []
+    readonly property var discoverItem: discoverStack.length ? discoverStack[discoverStack.length - 1] : null
+    function openDiscover(it, stacked) { discoverStack = stacked ? discoverStack.concat([it]) : [it] }
     property bool settings: false
     property string tab: "General"
     property string search: ""
@@ -101,8 +104,8 @@ Rectangle {
                  [{ text: "Just Add Once" }, { text: "Watch Folder", accent: true, action: () => folders.forEach(f => Library.watch(f)) }])
     }
 
-    onSectionChanged: { detail = ""; playlist = ""; discoverItem = null }
-    onSearchChanged: if (search) { detail = ""; discoverItem = null }
+    onSectionChanged: { detail = ""; playlist = ""; discoverStack = [] }
+    onSearchChanged: if (search) { detail = ""; discoverStack = [] }
 
     Sidebar {
         id: sidebar
@@ -122,18 +125,29 @@ Rectangle {
         anchors { left: sidebar.right; right: parent.right; top: parent.top; bottom: parent.bottom }
         clip: true
 
-        Loader {
-            id: pageLoader
+        Item {
+            id: pages
             anchors.fill: parent
-            sourceComponent: ui.settings ? settingsC
-                           : ui.detailTitle ? detailC
-                           : ui.discoverItem ? discoverDetailC
-                           : ui.section === "streams" ? streamsC
-                           : ui.section === "discover" ? discoverC
-                           : ui.section === "wishlist" ? wishlistC
-                           : ui.titles.length === 0 ? emptyC
-                           : ui.section === "videos" && ui.detail === "" ? videosC
-                           : ui.section === "home" && !ui.search ? (ui.hasMedia ? homeC : videosC) : gridC
+            Loader {
+                id: pageLoader
+                anchors.fill: parent
+                // Stays loaded under an open details page, so going back does not reload Discover or the wishlist.
+                visible: !detailLoader.active
+                sourceComponent: ui.settings ? settingsC
+                               : ui.detailTitle ? detailC
+                               : ui.section === "streams" ? streamsC
+                               : ui.section === "discover" ? discoverC
+                               : ui.section === "wishlist" ? wishlistC
+                               : ui.titles.length === 0 ? emptyC
+                               : ui.section === "videos" && ui.detail === "" ? videosC
+                               : ui.section === "home" && !ui.search ? (ui.hasMedia ? homeC : videosC) : gridC
+            }
+            Loader {
+                id: detailLoader
+                anchors.fill: parent
+                active: !!ui.discoverItem && !ui.settings && !ui.detailTitle
+                sourceComponent: discoverDetailC
+            }
         }
 
         // Search and tools along the top (also the window's drag area).
@@ -145,7 +159,7 @@ Rectangle {
             // Frosted backdrop once the page has scrolled: the content under the bar is blurred and
             // darkened instead of running into the search box. Invisible at the top of a page.
             readonly property Flickable scroller: {
-                const it = pageLoader.item
+                const it = detailLoader.active ? detailLoader.item : pageLoader.item
                 return !it ? null : it.scroller !== undefined ? it.scroller : it instanceof Flickable ? it : null
             }
             readonly property bool scrolled: !!scroller && scroller.visible && !scroller.atYBeginning
@@ -157,7 +171,7 @@ Rectangle {
                 Behavior on opacity { NumberAnimation { duration: 180 } }
                 ShaderEffectSource {
                     id: under
-                    sourceItem: pageLoader
+                    sourceItem: pages
                     sourceRect: Qt.rect(0, 0, frost.width, frost.height)
                     width: frost.width; height: frost.height
                     live: frost.visible
@@ -180,7 +194,10 @@ Rectangle {
                 visible: !!ui.detailTitle || !!ui.discoverItem || (ui.section === "streams" && ui.playlist !== "")
                 x: 28; y: 22
                 iconName: "arrow-left"; tip: "Back"
-                onClicked: { ui.detail = ""; ui.playlist = ""; ui.discoverItem = null }
+                onClicked: {
+                    if (ui.discoverItem && !ui.detailTitle) ui.discoverStack = ui.discoverStack.slice(0, -1)
+                    else { ui.detail = ""; ui.playlist = "" }
+                }
             }
             // The open playlist's name, after the back button.
             Row {
