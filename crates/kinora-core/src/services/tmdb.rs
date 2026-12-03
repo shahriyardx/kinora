@@ -49,6 +49,31 @@ pub struct Credits {
 }
 
 #[derive(Clone, Debug, Deserialize)]
+pub struct Videos {
+    pub results: Vec<Video>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct Video {
+    pub key: String,
+    pub site: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+    #[serde(default)]
+    pub official: bool,
+}
+
+impl Detail {
+    /// The YouTube link of the trailer, preferring an official one.
+    pub fn trailer(&self) -> Option<String> {
+        let v = self.videos.as_ref()?;
+        let ok = |v: &&Video| v.site == "YouTube" && v.kind == "Trailer" && v.key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+        let t = v.results.iter().filter(ok).max_by_key(|v| v.official)?;
+        Some(format!("https://www.youtube.com/watch?v={}", t.key))
+    }
+}
+
+#[derive(Clone, Debug, Deserialize)]
 pub struct Detail {
     pub id: i64,
     pub title: Option<String>,
@@ -61,6 +86,7 @@ pub struct Detail {
     pub first_air_date: Option<String>,
     pub genres: Option<Vec<Named>>,
     pub credits: Option<Credits>,
+    pub videos: Option<Videos>,
     /// TV only.
     #[serde(default)]
     pub seasons: Vec<SeasonInfo>,
@@ -195,11 +221,11 @@ impl Tmdb {
             .results)
     }
 
-    /// Details with `append_to_response=credits`.
+    /// Details with `append_to_response=credits,videos`.
     pub async fn detail(&self, id: i64, kind: Kind) -> Result<Detail> {
         self.get(
             &format!("{}/{id}", kind_path(kind)),
-            &[("append_to_response", "credits")],
+            &[("append_to_response", "credits,videos")],
         )
         .await
     }

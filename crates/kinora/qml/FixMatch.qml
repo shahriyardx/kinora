@@ -90,7 +90,9 @@ Popup {
                             wrapMode: Text.Wrap; maximumLineCount: 2 }
                 }
                 HoverHandler { id: hov; cursorShape: Qt.PointingHandCursor }
-                TapHandler { onTapped: { Library.rematch(fix.title.id, row.modelData.id); fix.close() } }
+                // A MouseArea, not a TapHandler: it keeps the click, so closing the sheet does not hand it to the
+                // poster underneath (which played that film).
+                MouseArea { anchors.fill: parent; onClicked: { Library.rematch(fix.title.id, row.modelData.id); fix.close() } }
             }
         }
         KButton {

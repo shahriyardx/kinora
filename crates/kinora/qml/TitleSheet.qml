@@ -17,7 +17,7 @@ Sheet {
     function show(it, img) {
         item = it
         poster = img
-        if (!wish) Discover.wantDetail(it.kind, it.id)
+        Discover.wantDetail(it.kind, it.id)   // genres, cast and the trailer (skipped quietly when offline)
         open()
     }
 
@@ -72,6 +72,12 @@ Sheet {
             x: art.width + 22
             anchors.bottom: parent.bottom
             spacing: 10
+            // Plays in Kinora through yt-dlp, like any YouTube link.
+            KButton {
+                visible: !!sheet.detail.trailer
+                iconName: "play"; text: "Trailer"
+                onClicked: { Library.openLink(sheet.detail.trailer); sheet.close() }
+            }
             KButton {
                 visible: sheet.wish
                 iconName: "bookmark-x"; text: "Remove"

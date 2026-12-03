@@ -172,10 +172,11 @@ impl qobject::Discover {
         let thread = self.qt_thread();
         crate::RT.spawn(async move {
             let Ok(d) = tmdb.detail(id, k).await else { return };
+            let trailer = d.trailer();
             let genres: Vec<String> = d.genres.unwrap_or_default().into_iter().map(|g| g.name).collect();
             let cast: Vec<String> = d.credits.map(|c| c.cast).unwrap_or_default().into_iter().take(6).map(|c| c.name).collect();
             let _ = thread.queue(move |d| {
-                d.set_detail(QString::from(&json!({"key": key, "genres": genres, "cast": cast}).to_string()));
+                d.set_detail(QString::from(&json!({"key": key, "genres": genres, "cast": cast, "trailer": trailer}).to_string()));
             });
         });
     }
