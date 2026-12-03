@@ -102,7 +102,11 @@ impl qobject::Library {
                 Ok(hits) => {
                     let v: Vec<Value> = hits
                         .iter()
-                        .map(|h| json!({"id": h.id, "name": h.display_name(), "year": h.year(), "overview": h.overview}))
+                        .map(|h| {
+                            // A fixed https://image.tmdb.org prefix, like Discover's posters.
+                            let poster = h.poster_path.as_deref().filter(|p| p.starts_with('/')).map(|p| format!("https://image.tmdb.org/t/p/w154{p}"));
+                            json!({"id": h.id, "name": h.display_name(), "year": h.year(), "overview": h.overview, "poster": poster})
+                        })
                         .collect();
                     l.set_matches(QString::from(&Value::Array(v).to_string()));
                 }

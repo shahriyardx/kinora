@@ -199,9 +199,15 @@ pub struct Playlist {
     pub channels: Vec<Channel>,
     #[serde(deserialize_with = "legacy_date")]
     pub updated: DateTime<Utc>,
-    /// URL of the channel played last (ids change when the playlist is downloaded again).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last: Option<String>,
+    /// Channels played lately, newest first, by URL (ids change when the playlist is downloaded again).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub played: Vec<Played>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Played {
+    pub url: String,
+    pub at: DateTime<Utc>,
 }
 
 impl Playlist {

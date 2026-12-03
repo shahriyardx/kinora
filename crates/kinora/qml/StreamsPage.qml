@@ -56,41 +56,173 @@ Item {
     }
 
     readonly property Flickable scroller: page.current ? channels : savedLists  // what scrolls under the top bar
-    // Saved playlists.
-    ListView {
+    // Recently watched channels (all playlists), then the playlists. With a search: matching channels from all of them.
+    readonly property var recentChannels: shell.recent.map(r => {
+        const p = lists.find(p => p.id === r.playlist)
+        const c = p ? p.channels.find(c => c.id === r.channel) : null
+        return c ? { playlist: p, channel: c } : null
+    }).filter(x => x)
+    readonly property var found: {
+        const q = shell.search.trim().toLowerCase()
+        if (current || !q) return []
+        const out = []
+        for (const p of lists)
+            for (const c of p.channels)
+                if (c.name.toLowerCase().includes(q) && out.push({ playlist: p, channel: c }) >= 200) return out
+        return out
+    }
+    function ago(ms) {
+        const d = Math.floor((Date.now() - ms) / 86400000)
+        return d <= 0 ? "updated today" : d === 1 ? "updated yesterday" : d < 14 ? "updated " + d + " days ago" : "updated " + Math.floor(d / 7) + " weeks ago"
+    }
+    component Section: KText { font.pixelSize: 12; font.weight: Font.DemiBold; font.letterSpacing: 0.8; color: Theme.muted }
+    component Logo: Item {
+        property string src
+        property real iconSize: 20
+        Image { id: img; anchors.fill: parent; source: parent.src; sourceSize.height: 2 * parent.height; fillMode: Image.PreserveAspectFit; asynchronous: true }
+        Icon { visible: img.status !== Image.Ready; anchors.centerIn: parent; name: "tv"; size: parent.iconSize; opacity: 0.5 }
+    }
+
+    Flickable {
         id: savedLists
         acceptedButtons: Qt.NoButton // desktop app: wheel, touchpad and scrollbar scroll; a mouse drag does not
         visible: page.lists.length > 0 && !page.current
         anchors { fill: parent; leftMargin: 40; rightMargin: 40 }
         clip: true
-        model: page.lists
-        spacing: 4
+        contentHeight: body.height + 40
         ScrollBar.vertical: ScrollBar {}
-        header: Column {
-            topPadding: 96; bottomPadding: 20
-            Heading { text: "Streams" }
-        }
-        delegate: Rectangle {
-            id: row
-            required property var modelData
-            width: ListView.view.width; height: 66
-            radius: 12
-            color: rowHover.hovered ? Theme.hover : Theme.card
-            Icon { name: "list-video"; size: 24; x: 18; anchors.verticalCenter: parent.verticalCenter; opacity: 0.7 }
-            Column {
-                x: 58; width: parent.width - 76
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 2
-                KText { width: parent.width; text: row.modelData.name; font.pixelSize: 15; font.weight: Font.DemiBold }
-                KText {
-                    width: parent.width
-                    text: row.modelData.channels.length + " channels" + (row.modelData.groups.length ? " · " + row.modelData.groups.length + " groups" : "")
-                    color: Theme.muted; font.pixelSize: 12
+        Column {
+            id: body
+            width: parent.width
+            topPadding: 100
+            spacing: 12
+
+            // Search across every playlist.
+            Section { visible: page.shell.search.trim() !== ""; text: page.found.length ? "CHANNELS" : "NO CHANNELS FOUND" }
+            Repeater {
+                model: page.found
+                Rectangle {
+                    id: hit
+                    required property var modelData
+                    width: body.width; height: 52; radius: 10
+                    color: hitHover.hovered ? Theme.hover : "transparent"
+                    Logo { x: 8; width: 48; height: 32; anchors.verticalCenter: parent.verticalCenter; src: hit.modelData.channel.logo }
+                    Column {
+                        x: 70; width: parent.width - x - 12; anchors.verticalCenter: parent.verticalCenter; spacing: 1
+                        KText { width: parent.width; text: hit.modelData.channel.name; font.weight: Font.Medium }
+                        KText { width: parent.width; text: [hit.modelData.playlist.name].concat(hit.modelData.channel.groups).join(" · "); color: Theme.dim; font.pixelSize: 12 }
+                    }
+                    HoverHandler { id: hitHover; cursorShape: Qt.PointingHandCursor }
+                    TapHandler { onTapped: Streams.play(hit.modelData.playlist.id, hit.modelData.channel.id) }
                 }
             }
-            HoverHandler { id: rowHover; cursorShape: Qt.PointingHandCursor }
-            TapHandler { onTapped: page.shell.playlist = row.modelData.id }
-            TapHandler { acceptedButtons: Qt.RightButton; onTapped: page.playlistMenu(row.modelData) }
+
+            Section { visible: page.shell.search.trim() === "" && page.recentChannels.length > 0; text: "WATCHED RECENTLY" }
+            ListView {
+                visible: page.shell.search.trim() === "" && page.recentChannels.length > 0
+                width: body.width; height: 182
+                orientation: ListView.Horizontal
+                spacing: 12
+                clip: true
+                model: page.recentChannels
+                delegate: Rectangle {
+                    id: rc
+                    required property var modelData
+                    width: 220; height: 182; radius: 12
+                    color: rcHover.hovered ? Theme.hover : Theme.card
+                    border.color: Theme.line
+                    clip: true
+                    Rectangle {
+                        width: parent.width; height: 124; color: Theme.alpha(Theme.accent, 0.06)
+                        Logo { anchors.centerIn: parent; width: 110; height: 64; src: rc.modelData.channel.logo; iconSize: 32 }
+                        Rectangle {
+                            x: 8; y: 8; width: liveText.implicitWidth + 12; height: 18; radius: 4; color: Qt.rgba(0.9, 0.2, 0.2, 0.9)
+                            KText { id: liveText; anchors.centerIn: parent; text: "LIVE"; font.pixelSize: 10; font.weight: Font.Bold; color: "white" }
+                        }
+                    }
+                    Column {
+                        x: 12; y: 132; width: parent.width - 24; spacing: 1
+                        KText { width: parent.width; text: rc.modelData.channel.name; font.weight: Font.Medium; font.pixelSize: 13 }
+                        KText { width: parent.width; text: [rc.modelData.playlist.name].concat(rc.modelData.channel.groups.slice(0, 1)).join(" · "); color: Theme.dim; font.pixelSize: 12 }
+                    }
+                    HoverHandler { id: rcHover; cursorShape: Qt.PointingHandCursor }
+                    TapHandler { onTapped: Streams.play(rc.modelData.playlist.id, rc.modelData.channel.id) }
+                }
+            }
+
+            Item { visible: page.shell.search.trim() === "" && page.recentChannels.length > 0; width: 1; height: 8 }
+            Section { visible: page.shell.search.trim() === ""; text: "PLAYLISTS" }
+            Repeater {
+                model: page.shell.search.trim() === "" ? page.lists : []
+                Rectangle {
+                    id: row
+                    required property var modelData
+                    readonly property var logos: modelData.channels.filter(c => c.logo).slice(0, 4)
+                    width: body.width; height: 96; radius: 14
+                    color: rowHover.hovered ? Theme.hover : Theme.card
+                    border.color: Theme.line
+                    // Overlapping round logos of the first channels.
+                    Item {
+                        id: strip
+                        x: 18; width: row.logos.length ? 40 + (row.logos.length - 1) * 30 : 40; height: 40
+                        anchors.verticalCenter: parent.verticalCenter
+                        Icon { visible: row.logos.length === 0; anchors.centerIn: parent; name: "list-video"; size: 24; opacity: 0.7 }
+                        Repeater {
+                            model: row.logos
+                            Rectangle {
+                                required property var modelData
+                                required property int index
+                                x: index * 30; z: -index
+                                width: 40; height: 40; radius: 20
+                                color: "#16242d"; border.color: Theme.bg; border.width: 2
+                                clip: true
+                                Image { anchors.fill: parent; anchors.margins: 6; source: parent.modelData.logo; sourceSize.height: 64; fillMode: Image.PreserveAspectFit; asynchronous: true }
+                            }
+                        }
+                    }
+                    Column {
+                        x: strip.x + strip.width + 18; width: parent.width - x - 60
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 4
+                        KText { width: parent.width; text: row.modelData.name; font.pixelSize: 16; font.weight: Font.DemiBold }
+                        KText {
+                            width: parent.width
+                            text: row.modelData.channels.length.toLocaleString(Qt.locale(), "f", 0) + " channels · " + page.ago(row.modelData.updated)
+                            color: Theme.dim; font.pixelSize: 12
+                        }
+                        // The biggest categories; a chip opens the playlist on it.
+                        Row {
+                            spacing: 6
+                            topPadding: 4
+                            Repeater {
+                                model: row.modelData.groups.slice(0, 4)
+                                AbstractButton {
+                                    id: chip
+                                    required property var modelData
+                                    height: 24; implicitWidth: chipText.implicitWidth + 18
+                                    hoverEnabled: true
+                                    background: Rectangle { radius: 12; color: chip.hovered ? Theme.hover : "transparent"; border.color: Theme.line }
+                                    contentItem: KText { id: chipText; text: chip.modelData.name + "  " + chip.modelData.count; font.pixelSize: 12; color: Theme.muted; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                    onClicked: { page.shell.playlist = row.modelData.id; page.group = chip.modelData.name }
+                                }
+                            }
+                            KText {
+                                visible: row.modelData.groups.length > 4
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "+" + (row.modelData.groups.length - 4); color: Theme.dim; font.pixelSize: 12
+                            }
+                        }
+                    }
+                    IconButton {
+                        anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
+                        iconName: "ellipsis"; tip: "More"
+                        onClicked: page.playlistMenu(row.modelData)
+                    }
+                    HoverHandler { id: rowHover; cursorShape: Qt.PointingHandCursor }
+                    TapHandler { onTapped: page.shell.playlist = row.modelData.id }
+                    TapHandler { acceptedButtons: Qt.RightButton; onTapped: page.playlistMenu(row.modelData) }
+                }
+            }
         }
     }
 

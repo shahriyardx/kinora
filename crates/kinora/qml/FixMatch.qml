@@ -63,12 +63,27 @@ Popup {
                 id: row
                 required property var modelData
                 width: ListView.view.width
-                height: col.implicitHeight + 16
+                height: Math.max(col.implicitHeight, 72) + 16
                 radius: 8
                 color: hov.hovered ? Theme.hover : "transparent"
+                Rectangle {
+                    id: thumb
+                    x: 8; y: 8; width: 48; height: 72; radius: 6
+                    color: Theme.card
+                    clip: true
+                    Image {
+                        id: poster
+                        anchors.fill: parent
+                        source: row.modelData.poster || ""   // fixed https://image.tmdb.org prefix, built in Rust
+                        sourceSize.width: 96
+                        fillMode: Image.PreserveAspectCrop
+                        asynchronous: true
+                    }
+                    Icon { visible: poster.status !== Image.Ready; anchors.centerIn: parent; name: "film"; size: 18; opacity: 0.4 }
+                }
                 Column {
                     id: col
-                    x: 10; y: 8; width: parent.width - 20
+                    x: thumb.x + thumb.width + 12; y: 8; width: parent.width - x - 10
                     spacing: 2
                     KText { width: parent.width; text: row.modelData.name + (row.modelData.year ? " (" + row.modelData.year + ")" : "") }
                     KText { width: parent.width; text: row.modelData.overview || ""; color: Theme.muted; font.pixelSize: 12

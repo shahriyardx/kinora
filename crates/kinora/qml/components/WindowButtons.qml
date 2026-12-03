@@ -2,15 +2,15 @@ import QtQuick
 import QtQuick.Controls.Basic
 import app.kinora
 
-// Our own minimize / maximize (or full screen) / close buttons, shaped like Windows caption
-// buttons: flat 46×32 blocks meant to sit flush in the window's top-right corner, apart from
-// the app's round buttons. Close turns red on hover. Hidden under tiling compositors.
+// Our own minimize / maximize (or full screen) / close buttons: round, like the app's other icon
+// buttons (the back button beside them). Close turns red on hover. Hidden under tiling compositors.
 Row {
     id: r
     property bool fullscreenButton: false   // the middle button toggles full screen instead of maximize
     signal fullscreenClicked()
     property bool trafficLights: false
     visible: !Prefs.tiling
+    spacing: r.trafficLights ? 0 : 6
     z: 10
 
     function zoom() {
@@ -26,12 +26,13 @@ Row {
         property bool danger: false
         property string tip
         property color lightColor: "transparent"
-        implicitWidth: r.trafficLights ? 20 : 46
-        implicitHeight: r.trafficLights ? 24 : 32
+        implicitWidth: r.trafficLights ? 20 : 36
+        implicitHeight: r.trafficLights ? 24 : 36
         hoverEnabled: true
         focusPolicy: Qt.TabFocus
         background: Rectangle {
             visible: !r.trafficLights
+            radius: width / 2
             color: c.danger && (c.hovered || c.pressed) ? (c.pressed ? "#a32518" : "#c42b1c")
                  : c.pressed ? Qt.rgba(1, 1, 1, 0.14) : c.hovered ? Qt.rgba(1, 1, 1, 0.08) : "transparent"
             border.width: c.visualFocus ? 2 : 0

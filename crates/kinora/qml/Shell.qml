@@ -21,12 +21,13 @@ Rectangle {
     property string search: ""
 
     readonly property var playlists: JSON.parse(Streams.playlists)
+    readonly property var recent: JSON.parse(Streams.recent)   // [{playlist, channel}], newest first
     // An open playlist (the TV guide): its name and tools take the header, its search sits in the channel list.
     readonly property var guideList: section === "streams" && playlist !== "" ? playlists.find(p => p.id === playlist) || null : null
     readonly property var lastChannel: {
         if (!guideList) return null
-        const id = JSON.parse(Streams.lastPlayed)[guideList.id]
-        return id ? guideList.channels.find(c => c.id === id) || null : null
+        const r = recent.find(r => r.playlist === guideList.id)
+        return r ? guideList.channels.find(c => c.id === r.channel) || null : null
     }
     readonly property var wishlist: JSON.parse(Discover.wishlist)
     readonly property var detailTitle: detail ? titles.find(t => t.id === detail) || null : null

@@ -24,7 +24,7 @@ pub mod qobject {
         /// JSON [{id, name, groups: [{name, count}], channels: [{id, name, logo, group, live}]}].
         /// `logo` is an http(s) URL or "".
         #[qproperty(QString, playlists)]
-        #[qproperty(QString, last_played, cxx_name = "lastPlayed")]
+        #[qproperty(QString, recent)]
         #[qproperty(bool, busy)]
         /// Error of the last add or refresh; "" when fine.
         #[qproperty(QString, error)]
@@ -54,7 +54,7 @@ pub mod qobject {
 
 pub struct StreamsRust {
     playlists: QString,
-    last_played: QString,
+    recent: QString,
     busy: bool,
     error: QString,
     store: Store,
@@ -64,7 +64,7 @@ impl Default for StreamsRust {
     fn default() -> Self {
         Self {
             playlists: QString::from("[]"),
-            last_played: QString::from("{}"),
+            recent: QString::from("[]"),
             busy: false,
             error: QString::default(),
             store: Store::load(paths::streams_file()),
@@ -142,7 +142,7 @@ fn playlist_json(p: &Playlist) -> Value {
                    "groups": categories(&c.group), "live": c.live})
         })
         .collect();
-    json!({"id": p.id.to_string(), "name": p.name, "groups": groups, "channels": channels})
+    json!({"id": p.id.to_string(), "name": p.name, "groups": groups, "channels": channels, "updated": p.updated.timestamp_millis()})
 }
 
 impl cxx_qt::Initialize for qobject::Streams {
@@ -159,20 +159,20 @@ impl qobject::Streams {
         self.publish_last();
     }
 
-    /// {playlist id: id of the channel played last}; apart from `playlists` so playing does not resend every channel.
+    /// Channels played lately across playlists, newest first: [{playlist, channel}] (ids of the current download).
+    /// Apart from `playlists` so playing does not resend every channel.
     fn publish_last(self: Pin<&mut Self>) {
-        let last: serde_json::Map<String, Value> = self
-            .rust()
-            .store
-            .playlists()
-            .iter()
-            .filter_map(|p| {
-                let url = p.last.as_ref()?;
-                let c = p.channels.iter().find(|c| &c.url == url)?;
-                Some((p.id.to_string(), Value::from(c.id.to_string())))
-            })
-            .collect();
-        self.set_last_played(QString::from(&Value::Object(last).to_string()));
+        let mut recent: Vec<(i64, Value)> = Vec::new();
+        for p in self.rust().store.playlists() {
+            for r in &p.played {
+                if let Some(c) = p.channels.iter().find(|c| c.url == r.url) {
+                    recent.push((r.at.timestamp_millis(), json!({"playlist": p.id.to_string(), "channel": c.id.to_string()})));
+                }
+            }
+        }
+        recent.sort_by(|a, b| b.0.cmp(&a.0));
+        let recent: Vec<Value> = recent.into_iter().take(12).map(|(_, v)| v).collect();
+        self.set_recent(QString::from(&Value::Array(recent).to_string()));
     }
 
     fn id(id: &QString) -> Uuid {
@@ -263,7 +263,7 @@ impl qobject::Streams {
         if let Some(t) = player::THREAD.get() {
             let _ = t.queue(move |p| p.play_entries(entries, index, 0.0));
         }
-        self.as_mut().rust_mut().store.set_last(pid, &url);
+        self.as_mut().rust_mut().store.played(pid, &url);
         self.publish_last();
     }
 }
@@ -283,7 +283,7 @@ mod tests {
             source: "s".into(),
             channels: m3u::parse(text),
             updated: Default::default(),
-            last: None,
+            played: Vec::new(),
         };
         let v = playlist_json(&p);
         assert_eq!(v["groups"], json!([{"name": "News", "count": 2}]));

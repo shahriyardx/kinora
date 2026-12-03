@@ -3,7 +3,7 @@
 //! Adding or refreshing: `let text = m3u::fetch(&source).await?;` then `streams.add(&source, name, &text)?`
 //! on the owning thread. Show `err.to_string()` on failure.
 
-use crate::library::models::{Channel, Playlist};
+use crate::library::models::{Channel, Played, Playlist};
 use crate::{Result, msg};
 use chrono::Utc;
 use regex::Regex;
@@ -244,7 +244,7 @@ impl Streams {
             source: source.to_string(),
             channels,
             updated: Utc::now(),
-            last: None,
+            played: Vec::new(),
         };
         let id = p.id;
         self.playlists.push(p);
@@ -257,10 +257,12 @@ impl Streams {
         self.save();
     }
 
-    /// Remembers the channel played last, for the "Last played" button.
-    pub fn set_last(&mut self, id: Uuid, url: &str) {
+    /// Remembers a played channel (for "Last played" and "Watched recently"); keeps the newest 12 per playlist.
+    pub fn played(&mut self, id: Uuid, url: &str) {
         if let Some(p) = self.playlists.iter_mut().find(|p| p.id == id) {
-            p.last = Some(url.to_string());
+            p.played.retain(|r| r.url != url);
+            p.played.insert(0, Played { url: url.to_string(), at: Utc::now() });
+            p.played.truncate(12);
             self.save();
         }
     }
@@ -422,7 +424,7 @@ mod tests {
             source: source.into(),
             channels: parse("#EXTM3U\n#EXTINF:-1,A\nhttp://a/1\n#EXTINF:-1,B\nedl://x\n#EXTINF:-1,C\nvideos/c.mkv\n"),
             updated: Utc::now(),
-            last: None,
+            played: Vec::new(),
         };
         crate::save_json(&file, &[mk("https://x/tv.m3u"), mk("/home/me/tv.m3u")]).unwrap();
         let names = |p: &Playlist| p.channels.iter().map(|c| c.name.clone()).collect::<Vec<_>>();
