@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.0.3 - 2026-12-03
+- Watched folders: switching a folder back to Auto moves its films and episodes out of Videos again (only plain recordings stay there)
+
 ## 0.0.2 - 2026-12-03
 - New Videos tab for recordings, downloads and phone clips: frame thumbnails from the video, length and progress, folder filters. Each watched folder can be set to Auto, Movies & series or Videos; "Move to Videos" and "Move to Movies or Series" fix any single title
 - Opening a file with Kinora plays it without adding it to the library (use Add, or "Add to Library" in the player menu); only Add and watched folders add
