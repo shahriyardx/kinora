@@ -24,6 +24,7 @@ pub mod qobject {
         /// JSON [{id, name, groups: [{name, count}], channels: [{id, name, logo, group, live}]}].
         /// `logo` is an http(s) URL or "".
         #[qproperty(QString, playlists)]
+        #[qproperty(QString, last_played, cxx_name = "lastPlayed")]
         #[qproperty(bool, busy)]
         /// Error of the last add or refresh; "" when fine.
         #[qproperty(QString, error)]
@@ -44,7 +45,7 @@ pub mod qobject {
         fn rename(self: Pin<&mut Streams>, id: &QString, name: &QString);
         /// Plays channel `channel` with the whole playlist as the queue.
         #[qinvokable]
-        fn play(self: &Streams, id: &QString, channel: &QString);
+        fn play(self: Pin<&mut Streams>, id: &QString, channel: &QString);
     }
 
     impl cxx_qt::Threading for Streams {}
@@ -53,6 +54,7 @@ pub mod qobject {
 
 pub struct StreamsRust {
     playlists: QString,
+    last_played: QString,
     busy: bool,
     error: QString,
     store: Store,
@@ -62,6 +64,7 @@ impl Default for StreamsRust {
     fn default() -> Self {
         Self {
             playlists: QString::from("[]"),
+            last_played: QString::from("{}"),
             busy: false,
             error: QString::default(),
             store: Store::load(paths::streams_file()),
@@ -150,9 +153,26 @@ impl cxx_qt::Initialize for qobject::Streams {
 }
 
 impl qobject::Streams {
-    fn publish(self: Pin<&mut Self>) {
+    fn publish(mut self: Pin<&mut Self>) {
         let all: Vec<Value> = self.rust().store.playlists().iter().map(playlist_json).collect();
-        self.set_playlists(QString::from(&Value::Array(all).to_string()));
+        self.as_mut().set_playlists(QString::from(&Value::Array(all).to_string()));
+        self.publish_last();
+    }
+
+    /// {playlist id: id of the channel played last}; apart from `playlists` so playing does not resend every channel.
+    fn publish_last(self: Pin<&mut Self>) {
+        let last: serde_json::Map<String, Value> = self
+            .rust()
+            .store
+            .playlists()
+            .iter()
+            .filter_map(|p| {
+                let url = p.last.as_ref()?;
+                let c = p.channels.iter().find(|c| &c.url == url)?;
+                Some((p.id.to_string(), Value::from(c.id.to_string())))
+            })
+            .collect();
+        self.set_last_played(QString::from(&Value::Object(last).to_string()));
     }
 
     fn id(id: &QString) -> Uuid {
@@ -227,8 +247,9 @@ impl qobject::Streams {
         }
     }
 
-    pub fn play(&self, id: &QString, channel: &QString) {
-        let Some(p) = self.rust().store.playlist(Self::id(id)) else { return };
+    pub fn play(mut self: Pin<&mut Self>, id: &QString, channel: &QString) {
+        let pid = Self::id(id);
+        let Some(p) = self.rust().store.playlist(pid) else { return };
         let channel = Self::id(channel);
         // Checked again here (also done on add and load): a web playlist must not open local files.
         let remote = m3u::is_remote(&p.source);
@@ -236,11 +257,14 @@ impl qobject::Streams {
         let Some(index) = channels.iter().position(|c| c.id == channel) else { return };
         let entries: Vec<Entry> = channels
             .iter()
-            .map(|c| Entry { name: c.name.clone(), target: c.url.clone(), start: 0.0, live: c.live, library: false })
+            .map(|c| Entry { name: split_tags(&c.name).0.to_string(), target: c.url.clone(), start: 0.0, live: c.live, library: false })
             .collect();
+        let url = channels[index].url.clone();
         if let Some(t) = player::THREAD.get() {
             let _ = t.queue(move |p| p.play_entries(entries, index, 0.0));
         }
+        self.as_mut().rust_mut().store.set_last(pid, &url);
+        self.publish_last();
     }
 }
 
@@ -259,6 +283,7 @@ mod tests {
             source: "s".into(),
             channels: m3u::parse(text),
             updated: Default::default(),
+            last: None,
         };
         let v = playlist_json(&p);
         assert_eq!(v["groups"], json!([{"name": "News", "count": 2}]));

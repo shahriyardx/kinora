@@ -244,6 +244,7 @@ impl Streams {
             source: source.to_string(),
             channels,
             updated: Utc::now(),
+            last: None,
         };
         let id = p.id;
         self.playlists.push(p);
@@ -254,6 +255,14 @@ impl Streams {
     pub fn remove(&mut self, id: Uuid) {
         self.playlists.retain(|p| p.id != id);
         self.save();
+    }
+
+    /// Remembers the channel played last, for the "Last played" button.
+    pub fn set_last(&mut self, id: Uuid, url: &str) {
+        if let Some(p) = self.playlists.iter_mut().find(|p| p.id == id) {
+            p.last = Some(url.to_string());
+            self.save();
+        }
     }
 
     pub fn rename(&mut self, id: Uuid, name: &str) {
@@ -413,6 +422,7 @@ mod tests {
             source: source.into(),
             channels: parse("#EXTM3U\n#EXTINF:-1,A\nhttp://a/1\n#EXTINF:-1,B\nedl://x\n#EXTINF:-1,C\nvideos/c.mkv\n"),
             updated: Utc::now(),
+            last: None,
         };
         crate::save_json(&file, &[mk("https://x/tv.m3u"), mk("/home/me/tv.m3u")]).unwrap();
         let names = |p: &Playlist| p.channels.iter().map(|c| c.name.clone()).collect::<Vec<_>>();

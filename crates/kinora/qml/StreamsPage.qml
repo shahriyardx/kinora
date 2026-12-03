@@ -105,31 +105,15 @@ Item {
         function play(c) { if (c) Streams.play(page.current.id, c.id) }
         function info(c) { return c ? c.groups.concat(c.tags).join(" · ") : "" }
 
-        Heading {
-            id: name
-            y: 96
-            width: Math.min(implicitWidth, parent.width - 260)
-            text: page.current ? page.current.name : ""
-        }
-        KText {
-            anchors { left: name.right; leftMargin: 14; baseline: name.baseline }
-            text: page.current ? page.current.channels.length.toLocaleString(Qt.locale(), "f", 0) + " channels" : ""
-            color: Theme.muted; font.pixelSize: 14
-        }
-        IconButton {
-            anchors { right: parent.right; verticalCenter: name.verticalCenter }
-            iconName: "refresh-cw"; tip: "Download the playlist again"
-            enabled: !Streams.busy
-            onClicked: Streams.refresh(page.current.id)
-        }
-        Rectangle { id: rule; y: name.y + name.height + 18; width: parent.width; height: 1; color: Theme.line }
+        // The header (Shell) shows the playlist's name and tools above this line.
+        Rectangle { id: rule; x: -40; y: 84; width: parent.width + 80; height: 1; color: Theme.line }
 
         // Categories, biggest first ("Animation;Kids" counts under both).
         ListView {
             id: cats
             acceptedButtons: Qt.NoButton // desktop app: wheel, touchpad and scrollbar scroll; a mouse drag does not
             visible: page.current && page.current.groups.length > 0
-            y: rule.y + 12; width: visible ? 190 : 0; height: parent.height - y
+            y: rule.y + 16; width: visible ? 190 : 0; height: parent.height - y
             clip: true
             spacing: 2
             model: page.current ? [{ name: "", count: page.current.channels.length }].concat(page.current.groups) : []
@@ -156,10 +140,22 @@ Item {
         }
         Rectangle { visible: cats.visible; x: cats.width; y: rule.y; width: 1; height: parent.height - y; color: Theme.line }
 
+        Field {
+            id: search
+            x: cats.width + (cats.visible ? 12 : 0); y: rule.y + 16
+            width: channels.width - 12
+            leftPadding: 40
+            placeholderText: "Search channels"
+            text: page.shell.search
+            onTextEdited: page.shell.search = text
+            Keys.onEscapePressed: { page.shell.search = ""; focus = false }
+            Keys.onDownPressed: channels.forceActiveFocus()
+            Icon { name: "search"; size: 16; x: 14; anchors.verticalCenter: parent.verticalCenter; opacity: 0.6 }
+        }
         ListView {
             id: channels
             acceptedButtons: Qt.NoButton // desktop app: wheel, touchpad and scrollbar scroll; a mouse drag does not
-            x: cats.width + (cats.visible ? 12 : 0); y: rule.y + 8
+            x: search.x; y: search.y + search.height + 10
             width: parent.width - x - (guide.wide ? panel.width + 13 : 0); height: parent.height - y
             clip: true
             spacing: 2

@@ -21,6 +21,13 @@ Rectangle {
     property string search: ""
 
     readonly property var playlists: JSON.parse(Streams.playlists)
+    // An open playlist (the TV guide): its name and tools take the header, its search sits in the channel list.
+    readonly property var guideList: section === "streams" && playlist !== "" ? playlists.find(p => p.id === playlist) || null : null
+    readonly property var lastChannel: {
+        if (!guideList) return null
+        const id = JSON.parse(Streams.lastPlayed)[guideList.id]
+        return id ? guideList.channels.find(c => c.id === id) || null : null
+    }
     readonly property var wishlist: JSON.parse(Discover.wishlist)
     readonly property var detailTitle: detail ? titles.find(t => t.id === detail) || null : null
     // The header's right side belongs to the page: how Movies, Series and Videos are ordered (and filtered).
@@ -172,8 +179,27 @@ Rectangle {
                 iconName: "arrow-left"; tip: "Back"
                 onClicked: { ui.detail = ""; ui.playlist = "" }
             }
+            // The open playlist's name, after the back button.
+            Row {
+                visible: !!ui.guideList
+                x: back.x + back.width + 14; height: 40; y: 22
+                spacing: 14
+                Rectangle { width: 1; height: 22; anchors.verticalCenter: parent.verticalCenter; color: Theme.line }
+                KText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: ui.guideList ? ui.guideList.name : ""
+                    font.family: Theme.display; font.pixelSize: 24; font.weight: Font.ExtraBold
+                    width: Math.min(implicitWidth, 320)
+                }
+                KText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: ui.guideList ? ui.guideList.channels.length.toLocaleString(Qt.locale(), "f", 0) + " channels" : ""
+                    color: Theme.muted; font.pixelSize: 14
+                }
+            }
             Rectangle {
                 id: searchBox
+                visible: !ui.guideList
                 x: back.visible ? 80 : 40; y: 22
                 // With window buttons (Windows, floating Linux desktops) the corner holds only those:
                 // add and open-link move into the search box, refresh beside it, settings into the sidebar.
@@ -218,6 +244,52 @@ Rectangle {
                 onClicked: Library.refresh()
                 RotationAnimation on rotation { running: Library.enriching; from: 0; to: 360; duration: 1200; loops: Animation.Infinite
                                                 onStopped: sideRefresh.rotation = 0 }
+            }
+            // The guide's tools: the channel played last, open a link, add a playlist, download this one again.
+            Row {
+                id: guideRow
+                visible: !!ui.guideList
+                spacing: 6
+                y: 22; height: 40
+                x: (Prefs.tiling ? tilingRow.x : winButtons.visible ? winButtons.x : tools.width) - (Prefs.tiling || winButtons.visible ? 12 : 24) - width
+                AbstractButton {
+                    id: lastBtn
+                    visible: !!ui.lastChannel
+                    anchors.verticalCenter: parent.verticalCenter
+                    height: 40; implicitWidth: lastRow.implicitWidth + 24
+                    hoverEnabled: true
+                    background: Rectangle { radius: 10; color: lastBtn.hovered ? Theme.hover : Theme.card; border.color: Theme.line }
+                    contentItem: Item {
+                        Row {
+                            id: lastRow
+                            anchors.centerIn: parent
+                            spacing: 10
+                            Icon { name: "play"; size: 15; anchors.verticalCenter: parent.verticalCenter }
+                            Image {
+                                visible: status === Image.Ready
+                                width: 34; height: 22; anchors.verticalCenter: parent.verticalCenter
+                                source: ui.lastChannel ? ui.lastChannel.logo : ""
+                                sourceSize.height: 44; fillMode: Image.PreserveAspectFit; asynchronous: true
+                            }
+                            KText {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "Last played · " + (ui.lastChannel ? ui.lastChannel.name : "")
+                                font.pixelSize: 13; font.weight: Font.DemiBold
+                                width: Math.min(implicitWidth, 240)
+                            }
+                        }
+                    }
+                    onClicked: Streams.play(ui.guideList.id, ui.lastChannel.id)
+                }
+                Item { width: 6; height: 1 }
+                IconButton { visible: !Prefs.tiling; anchors.verticalCenter: parent.verticalCenter; iconName: "link"; tip: "Open URL (Ctrl+U)"; onClicked: ui.openUrl() }
+                IconButton { visible: !Prefs.tiling; anchors.verticalCenter: parent.verticalCenter; iconName: "plus"; tip: "Add Playlist"; onClicked: ui.addPlaylist() }
+                IconButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    iconName: "refresh-cw"; tip: "Download the playlist again"
+                    enabled: !Streams.busy
+                    onClicked: Streams.refresh(ui.guideList.id)
+                }
             }
             // The page's own control: ordering for Movies, Series and Videos, on the right of the search row.
             KButton {
