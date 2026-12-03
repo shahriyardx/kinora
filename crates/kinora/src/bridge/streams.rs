@@ -87,16 +87,57 @@ fn web_url(s: &Option<String>) -> &str {
     }).unwrap_or("")
 }
 
+/// A channel's categories: playlists like iptv-org's put several in one group-title ("Animation;Kids").
+fn categories(group: &Option<String>) -> Vec<&str> {
+    group.as_deref().map_or_else(Vec::new, |g| g.split(';').map(str::trim).filter(|c| !c.is_empty()).collect())
+}
+
+/// "3TV (1080p) [Geo-blocked]" -> ("3TV", ["1080p", "Geo-blocked"]): trailing quality and note tags become badges.
+fn split_tags(name: &str) -> (&str, Vec<&str>) {
+    let mut rest = name.trim_end();
+    let mut tags = Vec::new();
+    loop {
+        let (open, close) = match rest.chars().last() {
+            Some(')') => ('(', ')'),
+            Some(']') => ('[', ']'),
+            _ => break,
+        };
+        let Some(start) = rest.rfind(open) else { break };
+        let inner = rest[start + 1..rest.len() - close.len_utf8()].trim();
+        // "(720p)" yes, "(Español)" or "(2)" in a real name no; [...] notes always.
+        if start == 0 || (open == '(' && !(inner.ends_with('p') && inner[..inner.len() - 1].chars().all(|c| c.is_ascii_digit()) && inner.len() > 1)) {
+            break;
+        }
+        // "[Not 24/7;Geo-blocked]" holds two notes.
+        for t in inner.rsplit(';').map(str::trim).filter(|t| !t.is_empty()) {
+            tags.insert(0, t);
+        }
+        rest = rest[..start].trim_end();
+    }
+    (rest, tags)
+}
+
 fn playlist_json(p: &Playlist) -> Value {
-    let groups: Vec<Value> = p
-        .groups()
-        .into_iter()
-        .map(|g| json!({"count": p.channels.iter().filter(|c| c.group.as_ref() == Some(&g)).count(), "name": g}))
-        .collect();
+    let mut counts: Vec<(&str, usize)> = Vec::new();
+    for c in &p.channels {
+        for g in categories(&c.group) {
+            match counts.iter_mut().find(|(n, _)| *n == g) {
+                Some(e) => e.1 += 1,
+                None => counts.push((g, 1)),
+            }
+        }
+    }
+    // Biggest first, so the useful categories top the guide's column.
+    counts.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+    let groups: Vec<Value> = counts.iter().map(|(n, c)| json!({"count": c, "name": n})).collect();
     let channels: Vec<Value> = p
         .channels
         .iter()
-        .map(|c| json!({"id": c.id.to_string(), "name": c.name, "logo": web_url(&c.logo), "group": c.group, "live": c.live}))
+        .map(|c| {
+            let (name, tags) = split_tags(&c.name);
+            json!({"id": c.id.to_string(), "name": name, "tags": tags, "logo": web_url(&c.logo),
+                   "groups": categories(&c.group), "live": c.live})
+        })
         .collect();
     json!({"id": p.id.to_string(), "name": p.name, "groups": groups, "channels": channels})
 }
@@ -225,5 +266,15 @@ mod tests {
         assert_eq!(v["channels"][1]["logo"], "");
         assert_eq!(v["channels"][2]["logo"], "");
         assert_eq!(v["channels"][2]["live"], false);
+    }
+
+    #[test]
+    fn categories_and_name_tags() {
+        assert_eq!(categories(&Some("Animation;Kids; Music".into())), ["Animation", "Kids", "Music"]);
+        assert_eq!(split_tags("3TV (1080p) [Geo-blocked]"), ("3TV", vec!["1080p", "Geo-blocked"]));
+        assert_eq!(split_tags("3ABN English (720p)"), ("3ABN English", vec!["720p"]));
+        assert_eq!(split_tags("CN [Not 24/7;Geo-blocked]"), ("CN", vec!["Not 24/7", "Geo-blocked"]));
+        assert_eq!(split_tags("Canal (Español)"), ("Canal (Español)", vec![]));
+        assert_eq!(split_tags("[Info]"), ("[Info]", vec![]));
     }
 }

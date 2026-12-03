@@ -122,6 +122,11 @@ impl qobject::Player {
                     let mut r = self.as_mut().rust_mut();
                     r.file_ready = !r.loading;
                     r.seek_landed = r.seek_from.is_some();
+                    let started = !r.loading;
+                    drop(r);
+                    if started {
+                        self.as_mut().set_waiting(false);
+                    }
                 }
                 Ev::Seek => {
                     // Only seeks while a file plays (not the resume seek while loading).
@@ -146,6 +151,10 @@ impl qobject::Player {
                         why = unsafe { std::ffi::CStr::from_ptr(libmpv2_sys::mpv_error_string(code)) }
                             .to_string_lossy()
                             .into_owned();
+                    }
+                    // When a stream URL fails, mpv's yt-dlp fallback reports its own useless error last.
+                    if why.contains("youtube-dl failed") || why.contains("[generic]") {
+                        why = "the stream did not open (it may be offline, or blocked outside its country)".into();
                     }
                     let name = self.name().to_string();
                     self.as_mut().set_failure(QString::from(&format!("Could not play “{name}”: {why}.")));
@@ -185,6 +194,7 @@ impl qobject::Player {
             ("duration", Val::None) => self.set_duration(0.0),
             ("pause", Val::Flag(b)) => self.set_paused(b),
             ("mute", Val::Flag(b)) => self.set_muted(b),
+            ("paused-for-cache", Val::Flag(b)) if !self.rust().loading => self.set_waiting(b),
             ("volume", Val::Double(v)) => {
                 self.as_mut().set_volume(v);
                 // Dragging the slider sends many changes: save once it settles (and on stop).

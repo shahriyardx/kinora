@@ -28,6 +28,8 @@ pub mod qobject {
         #[qproperty(u64, handle)]
         /// Something is playing (or loading): the player view is shown.
         #[qproperty(bool, active)]
+        /// Opening the file or stream, or refilling the network cache: show a spinner.
+        #[qproperty(bool, waiting)]
         #[qproperty(f64, position)]
         #[qproperty(f64, duration)]
         #[qproperty(bool, paused)]
@@ -166,6 +168,7 @@ pub struct Entry {
 pub struct PlayerRust {
     handle: u64,
     active: bool,
+    waiting: bool,
     position: f64,
     duration: f64,
     paused: bool,
@@ -295,7 +298,7 @@ impl cxx_qt::Initialize for qobject::Player {
             ("time-pos", Format::Double), ("duration", Format::Double), ("pause", Format::Flag),
             ("mute", Format::Flag), ("volume", Format::Double), ("speed", Format::Double),
             ("track-list", Format::String), ("chapter-list", Format::String),
-            ("eof-reached", Format::Flag), ("chapter", Format::Int64),
+            ("eof-reached", Format::Flag), ("chapter", Format::Int64), ("paused-for-cache", Format::Flag),
         ] {
             mpv.observe_property(name, fmt, 0).ok();
         }

@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import app.kinora
 
-// Streams (StreamsView.swift): saved M3U playlists; opening one shows its channels with group chips and search.
+// Streams: saved M3U playlists; opening one shows a TV guide: categories, a numbered channel list and the selected channel.
 Item {
     id: page
     property var shell
@@ -12,7 +12,7 @@ Item {
     readonly property var shown: {
         if (!current) return []
         const q = shell.search.trim().toLowerCase()
-        return current.channels.filter(c => (!group || c.group === group) && (!q || c.name.toLowerCase().includes(q)))
+        return current.channels.filter(c => (!group || c.groups.includes(group)) && (!q || c.name.toLowerCase().includes(q)))
     }
     onCurrentChanged: if (!current) group = ""
 
@@ -94,16 +94,27 @@ Item {
         }
     }
 
-    // One playlist: group chips and channels.
+    // One playlist as a TV guide: categories | channels | the selected channel.
     Item {
+        id: guide
         visible: !!page.current
-        anchors { fill: parent; leftMargin: 40; rightMargin: 40 }
+        anchors { fill: parent; leftMargin: 40; rightMargin: 40; bottomMargin: 16 }
+        // Narrow windows drop the side panel; a click then plays straight away.
+        readonly property bool wide: width > 900
+        readonly property var sel: channels.currentIndex >= 0 && channels.currentIndex < page.shown.length ? page.shown[channels.currentIndex] : null
+        function play(c) { if (c) Streams.play(page.current.id, c.id) }
+        function info(c) { return c ? c.groups.concat(c.tags).join(" · ") : "" }
 
         Heading {
             id: name
             y: 96
-            width: parent.width - 60
+            width: Math.min(implicitWidth, parent.width - 260)
             text: page.current ? page.current.name : ""
+        }
+        KText {
+            anchors { left: name.right; leftMargin: 14; baseline: name.baseline }
+            text: page.current ? page.current.channels.length.toLocaleString(Qt.locale(), "f", 0) + " channels" : ""
+            color: Theme.muted; font.pixelSize: 14
         }
         IconButton {
             anchors { right: parent.right; verticalCenter: name.verticalCenter }
@@ -111,68 +122,69 @@ Item {
             enabled: !Streams.busy
             onClicked: Streams.refresh(page.current.id)
         }
-        // Group chips wrap onto more lines (no sideways scrolling); past three lines the box scrolls with the wheel.
-        Flickable {
+        Rectangle { id: rule; y: name.y + name.height + 18; width: parent.width; height: 1; color: Theme.line }
+
+        // Categories, biggest first ("Animation;Kids" counts under both).
+        ListView {
+            id: cats
             acceptedButtons: Qt.NoButton // desktop app: wheel, touchpad and scrollbar scroll; a mouse drag does not
-            id: chips
             visible: page.current && page.current.groups.length > 0
-            y: name.y + name.height + 16
-            width: parent.width; height: visible ? Math.min(chipFlow.height, 3 * 32 + 2 * 8) : 0
-            contentHeight: chipFlow.height
+            y: rule.y + 12; width: visible ? 190 : 0; height: parent.height - y
             clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar { policy: chipFlow.height > chips.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
-            Flow {
-            id: chipFlow
-            width: chips.width - 12
-            spacing: 8
-            Repeater {
+            spacing: 2
             model: page.current ? [{ name: "", count: page.current.channels.length }].concat(page.current.groups) : []
-            delegate: AbstractButton {
-                id: chip
+            ScrollBar.vertical: ScrollBar {}
+            delegate: Rectangle {
+                id: cat
                 required property var modelData
                 readonly property bool selected: page.group === modelData.name
-                height: 32
-                implicitWidth: chipRow.implicitWidth + 28
-                hoverEnabled: true
-                background: Rectangle {
-                    radius: 16
-                    color: chip.selected ? Theme.alpha(Theme.accent, 0.22) : chip.hovered ? Theme.hover : Theme.card
-                    border.color: chip.selected ? Theme.alpha(Theme.accent, 0.5) : Theme.line
+                width: ListView.view.width - 12; height: 34
+                radius: 8
+                color: selected ? Theme.card : catHover.hovered ? Theme.alpha(Theme.text, 0.05) : "transparent"
+                KText {
+                    x: 10; width: parent.width - 60; anchors.verticalCenter: parent.verticalCenter
+                    text: cat.modelData.name || "All"
+                    color: cat.selected ? Theme.text : Theme.muted; font.weight: cat.selected ? Font.DemiBold : Font.Normal
                 }
-                contentItem: Item {
-                    Row {
-                        id: chipRow
-                        anchors.centerIn: parent
-                        spacing: 6
-                        KText { text: chip.modelData.name || "All"; font.weight: chip.selected ? Font.DemiBold : Font.Normal
-                                color: chip.selected ? Theme.accent : Theme.text; width: Math.min(implicitWidth, 220) }
-                        KText { text: chip.modelData.count; font.pixelSize: 11; font.weight: Font.DemiBold; opacity: 0.65
-                                anchors.verticalCenter: parent.verticalCenter }
-                    }
+                KText {
+                    anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                    text: cat.modelData.count; color: Theme.dim; font.pixelSize: 11
                 }
-                onClicked: page.group = modelData.name
-            }
-            }
+                HoverHandler { id: catHover; cursorShape: Qt.PointingHandCursor }
+                TapHandler { onTapped: { page.group = cat.modelData.name; channels.currentIndex = 0 } }
             }
         }
+        Rectangle { visible: cats.visible; x: cats.width; y: rule.y; width: 1; height: parent.height - y; color: Theme.line }
+
         ListView {
-            acceptedButtons: Qt.NoButton // desktop app: wheel, touchpad and scrollbar scroll; a mouse drag does not
             id: channels
-            y: chips.y + chips.height + 14
-            width: parent.width; height: parent.height - y
+            acceptedButtons: Qt.NoButton // desktop app: wheel, touchpad and scrollbar scroll; a mouse drag does not
+            x: cats.width + (cats.visible ? 12 : 0); y: rule.y + 8
+            width: parent.width - x - (guide.wide ? panel.width + 13 : 0); height: parent.height - y
             clip: true
+            spacing: 2
             model: page.shown
+            keyNavigationEnabled: true
+            highlightMoveDuration: 0
+            Keys.onReturnPressed: guide.play(guide.sel)
+            Keys.onEnterPressed: guide.play(guide.sel)
+            onModelChanged: currentIndex = 0
             ScrollBar.vertical: ScrollBar {}
             delegate: Rectangle {
                 id: ch
                 required property var modelData
-                width: ListView.view.width; height: 52
+                required property int index
+                readonly property bool selected: guide.wide && ListView.isCurrentItem
+                width: ListView.view.width - 12; height: 52
                 radius: 10
-                color: chHover.hovered ? Theme.hover : "transparent"
+                color: selected ? Theme.alpha(Theme.accent, 0.09) : chHover.hovered ? Theme.hover : "transparent"
+                border.color: selected ? Theme.alpha(Theme.accent, 0.35) : "transparent"
+                KText {
+                    x: 4; width: 34; horizontalAlignment: Text.AlignRight; anchors.verticalCenter: parent.verticalCenter
+                    text: ch.index + 1; color: Theme.dim; font.pixelSize: 12; font.features: { "tnum": 1 }
+                }
                 Item {
-                    id: logoBox
-                    x: 8; width: 44; height: 32
+                    x: 50; width: 48; height: 32
                     anchors.verticalCenter: parent.verticalCenter
                     Image {
                         id: logo
@@ -185,22 +197,35 @@ Item {
                     Icon { visible: logo.status !== Image.Ready; anchors.centerIn: parent; name: "tv"; size: 20; opacity: 0.5 }
                 }
                 Column {
-                    x: 66; width: parent.width - x - (live.visible ? live.width + 24 : 12)
+                    x: 112; width: parent.width - x - badges.width - 20
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 1
-                    KText { width: parent.width; text: ch.modelData.name }
-                    KText { width: parent.width; visible: !!ch.modelData.group; text: ch.modelData.group || ""; color: Theme.muted; font.pixelSize: 12 }
+                    KText { width: parent.width; text: ch.modelData.name; font.weight: Font.Medium }
+                    KText { width: parent.width; visible: ch.modelData.groups.length > 0; text: ch.modelData.groups.join(" · "); color: Theme.dim; font.pixelSize: 12 }
                 }
-                Rectangle {
-                    id: live
-                    visible: ch.modelData.live
+                Row {
+                    id: badges
                     anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
-                    width: liveText.implicitWidth + 12; height: 18; radius: 9
-                    color: Qt.rgba(0.9, 0.2, 0.2, 0.85)
-                    KText { id: liveText; anchors.centerIn: parent; text: "LIVE"; font.pixelSize: 10; font.weight: Font.Bold; color: "white" }
+                    spacing: 6
+                    Repeater {
+                        model: ch.modelData.tags
+                        Rectangle {
+                            required property string modelData
+                            width: tagText.implicitWidth + 10; height: 18; radius: 4
+                            color: "transparent"; border.color: Theme.line
+                            KText { id: tagText; anchors.centerIn: parent; text: parent.modelData; font.pixelSize: 10; color: Theme.dim }
+                        }
+                    }
                 }
                 HoverHandler { id: chHover; cursorShape: Qt.PointingHandCursor }
-                TapHandler { onTapped: Streams.play(page.current.id, ch.modelData.id) }
+                TapHandler {
+                    onTapped: {
+                        channels.currentIndex = ch.index
+                        channels.forceActiveFocus()
+                        if (!guide.wide) guide.play(ch.modelData)
+                    }
+                    onDoubleTapped: guide.play(ch.modelData)
+                }
             }
         }
         KText {
@@ -208,6 +233,42 @@ Item {
             anchors.centerIn: channels
             text: "No channels"
             color: Theme.muted; font.pixelSize: 18
+        }
+
+        // The selected channel.
+        Rectangle { visible: guide.wide; x: panel.x - 13; y: rule.y; width: 1; height: parent.height - y; color: Theme.line }
+        Column {
+            id: panel
+            visible: guide.wide && !!guide.sel
+            x: parent.width - width; y: rule.y + 16
+            width: 300
+            spacing: 12
+            Rectangle {
+                width: parent.width; height: width * 9 / 16
+                radius: 10
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0; color: "#1d3440" }
+                    GradientStop { position: 1; color: "#0c1a22" }
+                }
+                Image {
+                    id: big
+                    anchors.centerIn: parent
+                    width: parent.width * 0.5; height: parent.height * 0.5
+                    source: guide.sel ? guide.sel.logo : ""
+                    sourceSize.height: 160
+                    fillMode: Image.PreserveAspectFit
+                    asynchronous: true
+                }
+                Icon { visible: big.status !== Image.Ready; anchors.centerIn: parent; name: "tv"; size: 40; opacity: 0.4 }
+            }
+            Column {
+                width: parent.width
+                spacing: 3
+                KText { width: parent.width; text: guide.sel ? guide.sel.name : ""; font.family: Theme.display; font.pixelSize: 19; font.weight: Font.Bold; wrapMode: Text.Wrap; maximumLineCount: 2 }
+                KText { width: parent.width; visible: text !== ""; text: guide.info(guide.sel); color: Theme.dim; font.pixelSize: 12; wrapMode: Text.Wrap }
+            }
+            KButton { width: parent.width; implicitHeight: 40; accent: true; text: "Watch"; onClicked: guide.play(guide.sel) }
         }
     }
 

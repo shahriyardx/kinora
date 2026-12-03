@@ -17,6 +17,7 @@ impl qobject::Player {
             r.last_error.clear();
         }
         self.as_mut().set_failure(QString::default());
+        self.as_mut().set_waiting(true);
         self.as_mut().set_duration(0.0);
         self.as_mut().set_position(start);
         // The `start` option instead of loadfile's per-file options: their index argument needs mpv 0.38+.
@@ -119,6 +120,7 @@ impl qobject::Player {
             self.as_mut().progress(&target, p, d);
         }
         self.cmd(&["stop"]);
+        self.as_mut().set_waiting(false);
         if let Some(t) = &self.rust().thumbs {
             t.use_target(None);
         }

@@ -328,6 +328,8 @@ Item {
             }
         }
     }
+    // Opening a file or stream, or waiting for the network: a spinner in the middle (a live channel can take a while).
+    Spinner { visible: Player.waiting; anchors.centerIn: parent; size: 44; opacity: 0.8 }
 
     MusicBackdrop { anchors.fill: parent; visible: view.music; compact: view.mini }
 
