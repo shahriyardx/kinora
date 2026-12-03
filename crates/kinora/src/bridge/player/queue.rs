@@ -5,6 +5,8 @@ use super::*;
 impl qobject::Player {
     pub(super) fn load(mut self: Pin<&mut Self>, target: String, start: f64) {
         if !self.rust().video_ready {
+            // The video surface is still being made (first play after launch): spin meanwhile.
+            self.as_mut().set_waiting(true);
             self.as_mut().rust_mut().pending = Some((target, start));
             return;
         }
