@@ -180,7 +180,8 @@ impl Library {
     }
 
     /// A watched folder changed type: its existing titles follow (Videos → plain videos, Media → films and
-    /// series; Auto leaves them as they are). Start an enrichment run afterwards.
+    /// series, Auto → plain videos filed again by name, so switching back from Videos undoes it). Start an
+    /// enrichment run afterwards.
     pub fn refile_folder(&mut self, folder: &str, how: FolderKind) {
         let prefix = if folder.ends_with(MAIN_SEPARATOR_STR) { folder.to_string() } else { format!("{folder}{MAIN_SEPARATOR_STR}") };
         let ids: Vec<Uuid> = self
@@ -189,25 +190,28 @@ impl Library {
             .filter(|t| !t.items.is_empty() && t.items.iter().all(|i| i.path.starts_with(&prefix)))
             .filter(|t| match how {
                 FolderKind::Videos => t.kind != Kind::Video,
-                FolderKind::Media => t.kind == Kind::Video,
-                FolderKind::Auto => false,
+                FolderKind::Media | FolderKind::Auto => t.kind == Kind::Video,
             })
             .map(|t| t.id)
             .collect();
         for id in ids {
             match how {
                 FolderKind::Videos => self.move_to_videos(id),
-                _ => self.move_to_media(id),
+                _ => self.refile(id, how),
             }
         }
     }
 
     /// "Move to Movies or Series": files the video by its name again and queues the lookup (start a run afterwards).
     pub fn move_to_media(&mut self, id: Uuid) {
+        self.refile(id, FolderKind::Media);
+    }
+
+    fn refile(&mut self, id: Uuid, how: FolderKind) {
         let Some(old) = self.titles.iter().position(|t| t.id == id) else { return };
         let t = self.titles.remove(old);
         for i in &t.items {
-            self.insert(Path::new(&i.path), FolderKind::Media);
+            self.insert(Path::new(&i.path), how);
         }
         crate::log_err(self.save());
     }
@@ -777,5 +781,18 @@ mod tests {
         lib.move_to_videos(id);
         assert_eq!(lib.titles()[0].kind, Kind::Video);
         assert_eq!(lib.titles()[0].tmdb_id, None);
+    }
+
+    #[test]
+    fn folder_back_to_auto_restores_films() {
+        let (mut lib, dir) = make();
+        let folder = path_str(dir.path());
+        lib.add_as(&[touch(dir.path(), "Dune.2021.mkv"), touch(dir.path(), "IMG_4821.mp4")], FolderKind::Auto);
+        lib.refile_folder(&folder, FolderKind::Videos);
+        assert!(lib.titles().iter().all(|t| t.kind == Kind::Video));
+        lib.refile_folder(&folder, FolderKind::Auto);
+        let kind = |lib: &Library, name: &str| lib.titles().iter().find(|t| t.name == name).map(|t| t.kind);
+        assert_eq!(kind(&lib, "Dune"), Some(Kind::Movie));
+        assert_eq!(kind(&lib, "IMG 4821"), Some(Kind::Video));
     }
 }
