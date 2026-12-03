@@ -119,11 +119,12 @@ impl qobject::Player {
                 Ev::Prop(name, v) => self.as_mut().property(&name, v),
                 Ev::Error(text) => self.as_mut().rust_mut().last_error = text,
                 Ev::PlaybackRestart => {
-                    let mut r = self.as_mut().rust_mut();
-                    r.file_ready = !r.loading;
-                    r.seek_landed = r.seek_from.is_some();
-                    let started = !r.loading;
-                    drop(r);
+                    let started = !self.rust().loading;
+                    {
+                        let mut r = self.as_mut().rust_mut();
+                        r.file_ready = started;
+                        r.seek_landed = r.seek_from.is_some();
+                    }
                     if started {
                         self.as_mut().set_waiting(false);
                     }
