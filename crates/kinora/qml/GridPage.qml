@@ -14,6 +14,7 @@ Item {
     GridView {
         acceptedButtons: Qt.NoButton // desktop app: wheel, touchpad and scrollbar scroll; a mouse drag does not
         id: grid
+        visible: page.list.length > 0
         // The view starts 16 px left of the content (leftMargin) so the hover zoom of the
         // first column is not cut off by clip.
         anchors { fill: parent; leftMargin: 24; rightMargin: 16 }
@@ -53,11 +54,36 @@ Item {
         }
     }
 
-    KText {
+    // Empty: no heading, just what is missing and how to add it.
+    Column {
         visible: page.list.length === 0
         anchors.centerIn: parent
-        text: page.shell.search ? "No results" : "Nothing here yet"
-        color: Theme.muted
-        font.pixelSize: 18
+        width: Math.min(parent.width - 80, 420)
+        spacing: 12
+        readonly property string what: page.shell.section === "series" ? "series" : "movies"
+        Icon {
+            anchors.horizontalCenter: parent.horizontalCenter
+            name: page.shell.search ? "search" : parent.what === "series" ? "tv" : "film"
+            size: 48; opacity: 0.45
+        }
+        KText {
+            width: parent.width; horizontalAlignment: Text.AlignHCenter
+            text: page.shell.search ? "No results for “" + page.shell.search.trim() + "”" : "No " + parent.what + " yet"
+            font.pixelSize: 20; font.weight: Font.DemiBold
+        }
+        KText {
+            width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
+            visible: !page.shell.search
+            text: "Add a folder with your " + parent.what + ". Kinora finds posters and details, and keeps the folder in sync."
+            color: Theme.muted
+        }
+        Row {
+            visible: !page.shell.search
+            anchors.horizontalCenter: parent.horizontalCenter
+            topPadding: 6
+            spacing: 10
+            KButton { accent: true; implicitHeight: 42; iconName: "folder"; text: "Add Folder"; onClicked: page.shell.addFolder() }
+            KButton { implicitHeight: 42; text: "Add Files"; onClicked: page.shell.addFiles() }
+        }
     }
 }

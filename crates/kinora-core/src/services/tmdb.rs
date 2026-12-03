@@ -45,7 +45,47 @@ pub struct Named {
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Credits {
-    pub cast: Vec<Named>,
+    #[serde(default)]
+    pub cast: Vec<Person>,
+    #[serde(default)]
+    pub crew: Vec<Person>,
+}
+
+/// A cast or crew member (or a series' creator).
+#[derive(Clone, Debug, Deserialize)]
+pub struct Person {
+    pub name: String,
+    pub character: Option<String>,
+    pub job: Option<String>,
+    pub profile_path: Option<String>,
+}
+
+/// `watch/providers`: per country code ("US"), where a title streams.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Providers {
+    #[serde(default)]
+    pub results: std::collections::HashMap<String, RegionProviders>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct RegionProviders {
+    pub link: Option<String>,
+    #[serde(default)]
+    pub flatrate: Vec<Provider>,
+    #[serde(default)]
+    pub free: Vec<Provider>,
+    #[serde(default)]
+    pub ads: Vec<Provider>,
+    #[serde(default)]
+    pub rent: Vec<Provider>,
+    #[serde(default)]
+    pub buy: Vec<Provider>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct Provider {
+    pub provider_name: String,
+    pub logo_path: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -87,6 +127,21 @@ pub struct Detail {
     pub genres: Option<Vec<Named>>,
     pub credits: Option<Credits>,
     pub videos: Option<Videos>,
+    pub tagline: Option<String>,
+    pub status: Option<String>,
+    pub vote_count: Option<i64>,
+    /// Minutes (films).
+    pub runtime: Option<i64>,
+    /// Minutes per episode (series).
+    #[serde(default)]
+    pub episode_run_time: Vec<i64>,
+    pub number_of_seasons: Option<i64>,
+    pub number_of_episodes: Option<i64>,
+    #[serde(default)]
+    pub created_by: Vec<Person>,
+    pub recommendations: Option<Page>,
+    #[serde(rename = "watch/providers")]
+    pub providers: Option<Providers>,
     /// TV only.
     #[serde(default)]
     pub seasons: Vec<SeasonInfo>,
@@ -128,9 +183,9 @@ pub struct Season {
     pub episodes: Vec<Episode>,
 }
 
-#[derive(Deserialize)]
-struct Page {
-    results: Vec<SearchResult>,
+#[derive(Clone, Debug, Deserialize)]
+pub struct Page {
+    pub results: Vec<SearchResult>,
 }
 
 /// Cheap to clone; share one per key/language.
@@ -221,13 +276,23 @@ impl Tmdb {
             .results)
     }
 
-    /// Details with `append_to_response=credits,videos`.
+    /// Details with `append_to_response=credits`.
     pub async fn detail(&self, id: i64, kind: Kind) -> Result<Detail> {
+        self.get(&format!("{}/{id}", kind_path(kind)), &[("append_to_response", "credits")]).await
+    }
+
+    /// Everything a details page shows: credits, trailers, similar titles and where it streams.
+    pub async fn full_detail(&self, id: i64, kind: Kind) -> Result<Detail> {
         self.get(
             &format!("{}/{id}", kind_path(kind)),
-            &[("append_to_response", "credits,videos")],
+            &[("append_to_response", "credits,videos,recommendations,watch/providers")],
         )
         .await
+    }
+
+    /// The country for "where to watch": the region part of the language setting ("en-US" → "US").
+    pub fn region(&self) -> &str {
+        self.language.split('-').nth(1).filter(|r| r.len() == 2).unwrap_or("US")
     }
 
     pub async fn season(&self, id: i64, n: i32) -> Result<Season> {

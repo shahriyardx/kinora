@@ -16,6 +16,7 @@ Rectangle {
     property string section: "home"
     property string detail: ""          // id of the title whose details are shown
     property string playlist: ""        // id of the open Streams playlist
+    property var discoverItem: null     // a Discover or wishlist title open on its details page
     property bool settings: false
     property string tab: "General"
     property string search: ""
@@ -100,8 +101,8 @@ Rectangle {
                  [{ text: "Just Add Once" }, { text: "Watch Folder", accent: true, action: () => folders.forEach(f => Library.watch(f)) }])
     }
 
-    onSectionChanged: { detail = ""; playlist = "" }
-    onSearchChanged: if (search) detail = ""
+    onSectionChanged: { detail = ""; playlist = ""; discoverItem = null }
+    onSearchChanged: if (search) { detail = ""; discoverItem = null }
 
     Sidebar {
         id: sidebar
@@ -126,6 +127,7 @@ Rectangle {
             anchors.fill: parent
             sourceComponent: ui.settings ? settingsC
                            : ui.detailTitle ? detailC
+                           : ui.discoverItem ? discoverDetailC
                            : ui.section === "streams" ? streamsC
                            : ui.section === "discover" ? discoverC
                            : ui.section === "wishlist" ? wishlistC
@@ -175,10 +177,10 @@ Rectangle {
 
             IconButton {
                 id: back
-                visible: !!ui.detailTitle || (ui.section === "streams" && ui.playlist !== "")
+                visible: !!ui.detailTitle || !!ui.discoverItem || (ui.section === "streams" && ui.playlist !== "")
                 x: 28; y: 22
                 iconName: "arrow-left"; tip: "Back"
-                onClicked: { ui.detail = ""; ui.playlist = "" }
+                onClicked: { ui.detail = ""; ui.playlist = ""; ui.discoverItem = null }
             }
             // The open playlist's name, after the back button.
             Row {
@@ -295,7 +297,8 @@ Rectangle {
             // The page's own control: ordering for Movies, Series and Videos, on the right of the search row.
             KButton {
                 id: sortBtn
-                visible: ui.sortable
+                // Nothing to order on an empty page.
+                visible: ui.sortable && (ui.section === "videos" ? ui.videos.length > 0 : ui.titles.some(t => t.kind === (ui.section === "series" ? "series" : "movie")))
                 iconName: "arrow-up-down"
                 text: ui.sortLabel()
                 implicitHeight: 36
@@ -359,6 +362,7 @@ Rectangle {
     }
     Component { id: videosC; VideosPage { shell: ui; list: ui.matches(ui.videos) } }
     Component { id: detailC; TitlePage { shell: ui; title: ui.detailTitle } }
+    Component { id: discoverDetailC; DiscoverDetail { shell: ui; item: ui.discoverItem } }
     Component { id: settingsC; SettingsPage { shell: ui; tab: ui.tab } }
     Component { id: streamsC; StreamsPage { shell: ui } }
     Component { id: discoverC; DiscoverPage { shell: ui } }

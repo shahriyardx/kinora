@@ -91,6 +91,11 @@ fn kind(k: &QString) -> Kind {
     if k.to_string() == "series" { Kind::Series } else { Kind::Movie }
 }
 
+/// A TMDB image URL; paths start with "/" and the fixed https prefix keeps images on TMDB's server.
+fn image(path: Option<&str>, size: &str) -> String {
+    path.filter(|p| p.starts_with('/')).map(|p| format!("https://image.tmdb.org/t/p/{size}{p}")).unwrap_or_default()
+}
+
 fn result_json(r: &SearchResult, kind: Kind) -> Value {
     // TMDB paths start with "/"; the fixed https prefix keeps posters on TMDB's image server.
     let poster = r.poster_path.as_deref().filter(|p| p.starts_with('/')).map(|p| format!("https://image.tmdb.org/t/p/w342{p}"));
@@ -171,12 +176,57 @@ impl qobject::Discover {
         let tmdb = tmdb();
         let thread = self.qt_thread();
         crate::RT.spawn(async move {
-            let Ok(d) = tmdb.detail(id, k).await else { return };
+            let d = match tmdb.full_detail(id, k).await {
+                Ok(d) => d,
+                Err(e) => return eprintln!("discover detail {key}: {e}"),
+            };
             let trailer = d.trailer();
-            let genres: Vec<String> = d.genres.unwrap_or_default().into_iter().map(|g| g.name).collect();
-            let cast: Vec<String> = d.credits.map(|c| c.cast).unwrap_or_default().into_iter().take(6).map(|c| c.name).collect();
-            let _ = thread.queue(move |d| {
-                d.set_detail(QString::from(&json!({"key": key, "genres": genres, "cast": cast, "trailer": trailer}).to_string()));
+            let credits = d.credits.clone();
+            let cast: Vec<Value> = credits.as_ref().map(|c| c.cast.as_slice()).unwrap_or_default().iter().take(16)
+                .map(|p| json!({"name": p.name, "character": p.character, "photo": image(p.profile_path.as_deref(), "w185")}))
+                .collect();
+            let crew = |jobs: &[&str]| -> Vec<String> {
+                let mut out: Vec<String> = Vec::new();
+                for p in credits.as_ref().map(|c| c.crew.as_slice()).unwrap_or_default() {
+                    if p.job.as_deref().is_some_and(|j| jobs.contains(&j)) && !out.contains(&p.name) {
+                        out.push(p.name.clone());
+                    }
+                }
+                out.truncate(3);
+                out
+            };
+            let directors = if k == Kind::Series { d.created_by.iter().map(|p| p.name.clone()).take(3).collect() } else { crew(&["Director"]) };
+            let writers = crew(&["Screenplay", "Writer", "Story", "Novel"]);
+            let recs: Vec<SearchResult> = d.recommendations.clone().map(|p| p.results).unwrap_or_default().into_iter().take(18).collect();
+            let region = d.providers.as_ref().and_then(|p| p.results.get(tmdb.region())).cloned().unwrap_or_default();
+            let mut providers: Vec<Value> = Vec::new();
+            for (how, list) in [("Stream", &region.flatrate), ("Free", &region.free), ("Free with ads", &region.ads), ("Rent", &region.rent), ("Buy", &region.buy)] {
+                for p in list {
+                    if !providers.iter().any(|v| v["name"] == p.provider_name.as_str()) {
+                        providers.push(json!({"name": p.provider_name, "logo": image(p.logo_path.as_deref(), "w92"), "how": how}));
+                    }
+                }
+            }
+            let runtime = d.runtime.filter(|m| *m > 0).or(d.episode_run_time.first().copied());
+            let genres: Vec<String> = d.genres.clone().unwrap_or_default().into_iter().map(|g| g.name).collect();
+            let date = d.release_date.clone().or(d.first_air_date.clone()).unwrap_or_default();
+            let v = json!({
+                "key": key, "genres": genres, "cast": cast, "trailer": trailer,
+                "directors": directors, "writers": writers,
+                "tagline": d.tagline.clone().filter(|t| !t.is_empty()), "status": d.status, "date": date,
+                "runtime": runtime, "seasons": d.number_of_seasons, "episodes": d.number_of_episodes,
+                "rating": d.vote_average.filter(|v| *v > 0.0), "votes": d.vote_count,
+                "overview": d.overview.clone().unwrap_or_default(),
+                "backdrop": image(d.backdrop_path.as_deref(), "w1280"), "poster": image(d.poster_path.as_deref(), "w500"),
+                "recommendations": recs.iter().map(|r| result_json(r, k)).collect::<Vec<_>>(),
+                "providers": providers, "providersLink": region.link, "region": tmdb.region(),
+            });
+            let _ = thread.queue(move |mut q| {
+                // Similar titles can be added to the wishlist like search results.
+                for r in recs {
+                    q.as_mut().rust_mut().results.insert((k, r.id), r);
+                }
+                q.set_detail(QString::from(&v.to_string()));
             });
         });
     }

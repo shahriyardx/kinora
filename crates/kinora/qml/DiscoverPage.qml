@@ -2,14 +2,13 @@ import QtQuick
 import QtQuick.Controls.Basic
 import app.kinora
 
-// Discover (DiscoverView.swift): trending titles or TMDB search results, saved to the wishlist from the detail sheet.
+// Discover (DiscoverView.swift): trending titles or TMDB search results, a card opens its details page (DiscoverDetail).
 Item {
     id: page
     property var shell
     readonly property var movies: JSON.parse(Discover.movies)
     readonly property var shows: JSON.parse(Discover.shows)
     readonly property bool empty: movies.length === 0 && shows.length === 0
-    property var selected: null
 
     function saved(d) { return page.shell.wishlist.some(w => w.tmdbID === d.id && w.kind === d.kind) }
     function owned(d) { return page.shell.titles.some(t => t.tmdbID === d.id && t.kind === d.kind) }
@@ -135,15 +134,10 @@ Item {
                     KText { y: cardName.y + cardName.height + 1; text: card.modelData.year || ""; color: Theme.muted; font.pixelSize: 13 }
                 }
                 HoverHandler { id: cardHover; cursorShape: Qt.PointingHandCursor }
-                TapHandler { onTapped: { page.selected = card.modelData; sheet.show(card.modelData, card.modelData.poster) } }
+                TapHandler { onTapped: page.shell.discoverItem = card.modelData }
             }
             }
         }
     }
 
-    TitleSheet {
-        id: sheet
-        saved: !!page.selected && page.saved(page.selected)
-        owned: !!page.selected && page.owned(page.selected)
-    }
 }

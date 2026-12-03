@@ -10,9 +10,9 @@ Item {
 
     function owned(w) { return page.shell.titles.some(t => t.tmdbID === w.tmdbID && t.kind === w.kind) }
     function poster(w) { return w.posterFile ? Library.images + w.posterFile : "" }
-    // The sheet works with Discover's {id = TMDB id, kind, …}.
+    // The details page works with Discover's {id = TMDB id, kind, …}.
     function show(w) {
-        sheet.show({ id: w.tmdbID, kind: w.kind, name: w.name, year: w.year, rating: w.rating, overview: w.overview }, poster(w))
+        page.shell.discoverItem = { id: w.tmdbID, kind: w.kind, name: w.name, year: w.year, overview: w.overview, poster: poster(w) }
     }
     function menu(w) {
         const m = menuC.createObject(page, { items: [{ text: "Remove from Wishlist", action: () => Discover.removeWish(w.kind, w.tmdbID) }] })
@@ -104,5 +104,4 @@ Item {
     }
 
     Component { id: menuC; KMenu {} }
-    TitleSheet { id: sheet; wish: true }
 }
