@@ -5,6 +5,7 @@
 - Discover: play a title's trailer inside Kinora; going back keeps your place and returns to the previous title
 - Live TV: a TV guide with categories, numbered channels, quality badges and a panel for the selected channel, plus a Last played button
 - Streams: channels you watched recently, playlists with their logos and top categories, and search across all playlists
+- Mac: runs on macOS 15 Sequoia or newer (was 26)
 - Linux: an ARM64 (aarch64) build for Ubuntu 24.04, Fedora 40 and newer
 - A spinner while a file or stream opens, and a clearer message when a stream does not open
 - Fix match shows posters, and picking a result no longer also plays the film under the pointer

@@ -9,13 +9,3 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: cargo test -p kinora-core --locked
-  mac:
-    runs-on: macos-26
-    steps:
-      - uses: actions/checkout@v4
-      - run: brew install qtbase qtdeclarative qtsvg mpv
-      - run: cargo build --release --locked -p kinora
-        env:
-          QMAKE: /opt/homebrew/opt/qtbase/bin/qmake
-          RUSTFLAGS: -L native=/opt/homebrew/lib
-          CXXFLAGS: -I/opt/homebrew/include

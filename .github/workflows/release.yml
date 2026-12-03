@@ -1,6 +1,8 @@
-# Builds Kinora for Mac, Linux and Windows and publishes one GitHub release.
-#   git tag v0.0.2 && git push origin v0.0.2     builds everything and creates the release
-#   Actions → Release → Run workflow              builds everything, keeps the files as workflow artifacts only
+# Builds Kinora for Linux and Windows and publishes one GitHub release. The Mac disk image is built on a Mac
+# and added to the release afterwards (GitHub's Mac runners are often unavailable):
+#   git tag v0.0.2 && git push origin v0.0.2     builds Linux and Windows and creates the release
+#   packaging/macos/build.sh && gh release upload v0.0.2 dist/kinora-0.0.2-macos-arm64.dmg
+#   Actions → Release → Run workflow              builds Linux and Windows, keeps the files as workflow artifacts only
 name: Release
 on:
   push:
@@ -11,16 +13,6 @@ permissions:
   contents: write
 
 jobs:
-  mac:
-    runs-on: macos-26
-    steps:
-      - uses: actions/checkout@v4
-      - uses: Swatinem/rust-cache@v2
-      - run: brew install qtbase qtdeclarative qtsvg mpv go uv
-      - run: packaging/macos/build.sh
-      - uses: actions/upload-artifact@v4
-        with: { name: mac, path: dist/*.dmg, if-no-files-found: error }
-
   linux:
     strategy:
       matrix:
@@ -62,7 +54,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [mac, linux, windows]
+    needs: [linux, windows]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

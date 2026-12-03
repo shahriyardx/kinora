@@ -5,24 +5,33 @@ on a developer machine, not in CI.
 
 ## macOS (Apple Silicon)
 
-Install Xcode Command Line Tools, a current Rust toolchain, and the Homebrew dependencies.
+Install Xcode Command Line Tools, a current Rust toolchain, Go and uv (`brew install go uv`).
 
 ```sh
-brew install qtbase qtdeclarative qtsvg mpv go uv
 packaging/macos/build.sh
 ```
+
+The first run of `packaging/macos/deps.sh` (called by the build) downloads into `build/macos-deps`: the official Qt
+6.12.1 through aqtinstall, and IINA's libmpv 0.42 build with its libraries (LuaJIT, so yt-dlp and plugins work), each
+file checked against `packaging/macos/mpv-libs.sha256`. Homebrew's Qt and mpv are not used for releases: Homebrew
+builds them only for the newest macOS, and the app could not run on anything older. For day-to-day development,
+`cargo run -p kinora` with Homebrew's `qtbase qtdeclarative qtsvg mpv` still works.
 
 The script builds an ad-hoc signed DMG in `dist/`, with a styled window (background picture, arrow, icon
 positions) made by [dmgbuild](https://github.com/dmgbuild/dmgbuild) through `uvx`; without `uv` it falls back to a
 plain disk image. The picture is `packaging/macos/dmg/background.tiff`; redraw it with
-`swift packaging/macos/dmg/make-background.swift`. It fails if the bundle still links to Homebrew
-libraries outside itself. The first launch imports the old SwiftUI app's library, streams, wishlist,
+`swift packaging/macos/dmg/make-background.swift`. It fails if the bundle still links to libraries outside
+itself. The first launch imports the old SwiftUI app's library, streams, wishlist,
 learned intros, artwork, plugins and preferences into `~/Library/Application Support/Kinora/desktop`.
 It is a one-time copy: the old files stay where they were, but later changes to them are not picked up.
 
-The bundle's minimum macOS version is the highest one required by the bundled Homebrew libraries
-(`LSMinimumSystemVersion` in its `Info.plist`, 27.2 for the 0.0.1 build). Build on the oldest macOS you
-intend to support, check that value, and keep the README's Mac line in step with it.
+The oldest supported macOS is `minimum_macos` in `build.sh` (15.0). The build targets it and fails if any file
+in the bundle needs a newer macOS (the official Qt needs 14.4, the mpv libraries 12), then writes it to
+`LSMinimumSystemVersion`. Keep the README's Mac line in step with it.
+
+The Mac DMG is built on a Mac, not on GitHub (its Mac runners are often unavailable). After pushing a version tag,
+which builds and publishes Linux and Windows, add it to the release:
+`gh release upload v<version> dist/kinora-<version>-macos-arm64.dmg`.
 
 In-app updates work for a copy in a writable folder such as Applications: the app downloads the DMG,
 checks it against the SHA-256 GitHub lists, copies the new app next to the old one, checks its
