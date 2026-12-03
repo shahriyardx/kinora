@@ -27,6 +27,8 @@ Rectangle {
     property var sortBy: ({ movies: "name", series: "name", videos: "new" })
     property bool hideWatched: false
     readonly property bool sortable: section === "movies" || section === "series" || section === "videos"
+    // Refresh Metadata only where posters and details show: not Videos, Live TV, Discover or the wishlist.
+    readonly property bool hasMetadata: section === "home" || section === "movies" || section === "series"
     function sorted(list, key) {
         const by = {
             name: (a, b) => a.name.localeCompare(b.name),
@@ -209,7 +211,7 @@ Rectangle {
             }
             IconButton {
                 id: sideRefresh
-                visible: !Prefs.tiling
+                visible: !Prefs.tiling && ui.hasMetadata
                 x: searchBox.x + searchBox.width + 8; y: 22
                 iconName: "refresh-cw"; tip: "Refresh Metadata"
                 enabled: !Library.enriching
@@ -247,6 +249,7 @@ Rectangle {
                 IconButton { iconName: "link"; tip: "Open URL (Ctrl+U)"; onClicked: ui.openUrl() }
                 IconButton {
                     id: refresh
+                    visible: ui.hasMetadata
                     iconName: "refresh-cw"; tip: "Refresh Metadata"
                     enabled: !Library.enriching
                     onClicked: Library.refresh()
