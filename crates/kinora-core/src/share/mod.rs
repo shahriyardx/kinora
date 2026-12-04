@@ -7,7 +7,7 @@ pub mod identity;
 pub mod pairing;
 pub mod peers;
 pub mod progress;
-// pub mod relay;
+pub mod relay;
 pub mod server;
 pub mod tls;
 
