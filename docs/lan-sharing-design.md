@@ -129,8 +129,9 @@ and autostart.
   all: when full, the oldest one that is not serving a request (still in the handshake, or unpaired and idle)
   is closed to admit the newcomer, so no one can hold the pool forever and a paired device that retries gets
   through. Only when all 16 are serving a request is the newcomer dropped. As soon as the handshake shows a
-  paired certificate, the connection moves to its own pool of 48 and can no longer be evicted. TLS handshake
-  and each request head: 10 s. Unpaired connections serve one request each (no keep-alive). Request bodies
+  paired certificate, the connection moves to its own pool of 48 and can no longer be evicted. TLS handshake,
+  each request head and each request body: 10 s (a body that does not arrive in time gets 408 and the
+  connection closes). A stream whose client takes no chunk for 30 s ends. Unpaired connections serve one request each (no keep-alive). Request bodies
   (pairing, progress): at most 64 KiB, else 413. Unpaired certificates reach only `/v1/pair/start` and
   `/v1/pair/finish`; everything else is 403 without reading the body.
 - Remove deletes the peer from `peers.json` and closes its open connections at once.

@@ -114,6 +114,8 @@ pub(crate) struct Limits {
     pub strangers: usize,
     /// Connections of paired devices (their own pool, so strangers cannot use it up).
     pub paired: usize,
+    /// For each chunk of a stream to be taken by the client; then the stream ends.
+    pub send: Duration,
 }
 
 impl Default for Limits {
@@ -123,6 +125,7 @@ impl Default for Limits {
             per_address: 4,
             strangers: 16,
             paired: 48,
+            send: Duration::from_secs(30),
         }
     }
 }
@@ -534,11 +537,11 @@ async fn send_file(
                 Ok(0) | Err(_) => break,
                 Ok(n) => n,
             };
-            if tx
-                .send_data(Bytes::copy_from_slice(&buf[..n]))
-                .await
-                .is_err()
-            {
+            let sent = tokio::time::timeout(
+                ctx.limits.send,
+                tx.send_data(Bytes::copy_from_slice(&buf[..n])),
+            );
+            if !matches!(sent.await, Ok(Ok(()))) {
                 break;
             }
             left -= n as u64;
@@ -1404,6 +1407,20 @@ mod tests {
         drop(second);
         wait_for(|| log().len() == 2).await;
         assert_eq!(log(), vec![Some(item.clone()), None]);
+    }
+
+    #[tokio::test]
+    async fn a_stream_nobody_reads_ends_after_the_send_timeout() {
+        let (a, b, host, _dirs) = streaming_setup().await;
+        let limits = Limits {
+            send: Duration::from_millis(200),
+            ..Limits::default()
+        };
+        let addr = serve_limited(a.clone(), host.clone(), limits).await;
+        let _held = stream(open(&b, &a, "127.0.0.1", addr).await, &host.item()).await;
+        let ended = || host.state.lock().unwrap().watching.last() == Some(&None);
+        wait_for(ended).await;
+        assert!(ended());
     }
 
     #[tokio::test]
