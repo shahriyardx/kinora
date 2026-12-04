@@ -1,12 +1,9 @@
-# Builds Kinora for Linux and Windows and publishes one GitHub release. The Mac disk image is built on a Mac
-# and added to the release afterwards (GitHub's Mac runners are often unavailable):
-#   git tag v0.0.2 && git push origin v0.0.2     builds Linux and Windows and creates the release
-#   packaging/macos/build.sh && gh release upload v0.0.2 dist/kinora-0.0.2-macos-arm64.dmg
-#   Actions → Release → Run workflow              builds Linux and Windows, keeps the files as workflow artifacts only
+# Releases are built on the developer's machines (see docs/building.md): Linux x86_64 and ARM64 in
+# containers, Windows on a Windows PC or VM, the Mac DMG on a Mac. This workflow is only a manual fallback:
+#   Actions → Release → Run workflow   builds Linux and Windows, keeps the files as workflow artifacts only
+# (pushing a tag no longer builds or publishes anything).
 name: Release
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
 
 permissions:

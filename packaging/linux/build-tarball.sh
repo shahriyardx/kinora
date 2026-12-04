@@ -5,6 +5,7 @@
 # dist/install.sh.
 #
 #   sh build-tarball.sh --container   release build, runs on glibc 2.36+ (ARM64: 2.39+) (needs podman or docker)
+#   sh build-tarball.sh --container aarch64   the ARM64 tarball on an x86_64 machine, under QEMU emulation (slow)
 #   sh build-tarball.sh               build with this machine's tools; runs on its glibc or newer
 #
 # The tarball only runs on the build machine's glibc or newer. The container is
@@ -18,6 +19,13 @@ here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 version=$(sed -n 's/^version *= *"\(.*\)"/\1/p' "$repo/Cargo.toml" | head -n 1)
 arch=$(uname -m)
+# `--container aarch64` on an x86_64 machine builds the ARM64 tarball under QEMU emulation
+# (needs qemu-user-static / binfmt for aarch64; slow, but no ARM machine needed).
+platform=
+if [ "${1:-}" = --container ] && [ -n "${2:-}" ] && [ "$2" != "$arch" ]; then
+    arch=$2
+    platform="--platform linux/arm64"
+fi
 case $arch in
 x86_64) qt_host=linux qt_arch=linux_gcc_64 qt_dir=gcc_64 go_arch=amd64 ld_tag=x86-64 base=debian:12 ;;
 # Qt's ARM64 build is made on Ubuntu 24.04 and does not run on older glibc, so this one needs glibc 2.39+.
@@ -53,15 +61,17 @@ RUN python3 -m venv /opt/aqt && /opt/aqt/bin/pip install --quiet aqtinstall==3.3
 RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal
 RUN curl -fsSL https://go.dev/dl/go$go_version.linux-$go_arch.tar.gz | tar -C /usr/local -xz
 EOF
-    "$engine" build -t kinora-build:debian12-$arch "$ctx"
+    # shellcheck disable=SC2086 # $platform is empty or one --platform option
+    "$engine" build $platform -t kinora-build:debian12-$arch "$ctx"
     # Docker runs as real root, so hand the files back to the caller afterwards
     # (rootless podman's root already is the caller).
     own=true
-    case $engine in */docker) own="chown -R $(id -u):$(id -g) /src/dist /src/target/debian12" ;; esac
+    case $engine in */docker) own="chown -R $(id -u):$(id -g) /src/dist /src/target/linux-$arch" ;; esac
     # Separate target dir: objects built against Debian's glibc must not mix
     # with the host's. Caches live in named volumes.
-    "$engine" run --rm -v "$repo:/src" -v kinora-cargo:/opt/cargo/registry -v kinora-go:/root/go \
-        -e CARGO_TARGET_DIR=/src/target/debian12 kinora-build:debian12-$arch \
+    # shellcheck disable=SC2086
+    "$engine" run --rm $platform -v "$repo:/src" -v kinora-cargo:/opt/cargo/registry -v kinora-go:/root/go \
+        -e CARGO_TARGET_DIR=/src/target/linux-$arch kinora-build:debian12-$arch \
         sh -c "sh /src/packaging/linux/build-tarball.sh; s=\$?; $own 2>/dev/null; exit \$s"
     exit
 fi

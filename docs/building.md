@@ -29,9 +29,8 @@ The oldest supported macOS is `minimum_macos` in `build.sh` (15.0). The build ta
 in the bundle needs a newer macOS (the official Qt needs 14.4, the mpv libraries 12), then writes it to
 `LSMinimumSystemVersion`. Keep the README's Mac line in step with it.
 
-The Mac DMG is built on a Mac, not on GitHub (its Mac runners are often unavailable). After pushing a version tag,
-which builds and publishes Linux and Windows, add it to the release:
-`gh release upload v<version> dist/kinora-<version>-macos-arm64.dmg`.
+The Mac DMG is built on a Mac, not on GitHub (its Mac runners are often unavailable), and added to the
+release with `gh release upload v<version> dist/kinora-<version>-macos-arm64.dmg`.
 
 In-app updates work for a copy in a writable folder such as Applications: the app downloads the DMG,
 checks it against the SHA-256 GitHub lists, copies the new app next to the old one, checks its
@@ -57,6 +56,19 @@ powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1
 It checks for Visual Studio Build Tools, Rust (MSVC), Go, Python, 7-Zip and Inno Setup and prints
 the `winget` command for anything missing. It downloads Qt and libmpv into `build\windows-deps`,
 runs the tests, and writes `dist\kinora-<version>-windows-x64-setup.exe`.
+
+## Making a release
+
+All builds are made locally; the GitHub Release workflow only runs when started by hand.
+
+1. Set `version` in `Cargo.toml`, rename the CHANGELOG's "Unreleased" heading to `## <version> - <date>`, commit and push.
+2. Linux x86_64: `sh packaging/linux/build-tarball.sh --container`, then `sh packaging/linux/test-install.sh dist/kinora-<version>-linux-x86_64.tar.gz`.
+3. Linux ARM64 on an x86_64 machine: `sh packaging/linux/build-tarball.sh --container aarch64` (QEMU emulation through
+   binfmt, slow).
+4. Windows: `packaging\windows\build.ps1` on a Windows PC or VM; copy `dist\kinora-<version>-windows-x64-setup.exe` into `dist/`.
+5. `git tag v<version> && git push origin v<version>`, then
+   `gh release create v<version> --title "Kinora <version>" --notes "<the CHANGELOG section>" --verify-tag` with the files below.
+6. Mac: build the DMG on a Mac and `gh release upload v<version> dist/kinora-<version>-macos-arm64.dmg`.
 
 ## Release files
 
