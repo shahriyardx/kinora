@@ -606,6 +606,8 @@ impl Host for Svc {
         }
         let (tx, rx) = oneshot::channel();
         *self.answer.lock().unwrap() = Some(tx);
+        // The window may be hidden in the tray (or minimized): bring it up, as the tray's Open does.
+        super::library::open_later(vec![]);
         queue(move |mut s| {
             s.as_mut().set_error(QString::default());
             s.set_pairing(QString::from(&json!({"kind": "allow", "name": name, "code": code}).to_string()));
