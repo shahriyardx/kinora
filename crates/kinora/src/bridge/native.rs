@@ -6,9 +6,15 @@ pub mod ffi {
     extern "Rust" {
         fn kinora_open_from_finder(target: &str);
     }
+    // The tray menu's Open Kinora and Sharing items.
+    extern "Rust" {
+        fn kinora_tray_open();
+        fn kinora_tray_sharing(on: bool);
+    }
     unsafe extern "C++" {
         include!("kinora/cpp/mpvitem.h");
         include!("kinora/cpp/thumbs.h");
+        include!("kinora/cpp/tray.h");
         include!("cxx-qt-lib/qqmlapplicationengine.h");
         type QQmlApplicationEngine = cxx_qt_lib::QQmlApplicationEngine;
 
@@ -26,10 +32,28 @@ pub mod ffi {
         /// Stores a BGR0 frame as the current preview. Callable from any thread.
         fn kinora_set_thumb(w: i32, h: i32, stride: i32, data: &[u8]);
         fn kinora_clear_thumb();
+        /// Creates the QApplication (Qt Widgets, for the tray) from these arguments.
+        fn kinora_create_app(args: &Vec<String>);
+        fn kinora_exec() -> i32;
+        fn kinora_tray_available() -> bool;
+        /// Shows the tray icon while sharing is on; `watching` is "<device> is watching <title>" or "".
+        fn kinora_tray_update(sharing: bool, watching: &str);
     }
 }
 
 #[cfg(target_os = "macos")]
 fn kinora_open_from_finder(target: &str) {
     crate::bridge::library::open_later(vec![target.to_owned()]);
+}
+
+fn kinora_tray_open() {
+    crate::bridge::library::open_later(vec![]);
+}
+
+fn kinora_tray_sharing(on: bool) {
+    crate::bridge::share::set_enabled_later(on);
+    if !on {
+        // Without sharing there is no tray icon: bring the window back.
+        crate::bridge::library::open_later(vec![]);
+    }
 }

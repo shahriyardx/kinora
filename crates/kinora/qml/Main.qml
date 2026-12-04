@@ -10,7 +10,8 @@ Window {
     minimumHeight: pinned.height > 0 ? pinned.height : mini ? 112 : Math.min(560, Screen.desktopAvailableHeight || 560)
     maximumWidth: pinned.width > 0 ? pinned.width : 16777215
     maximumHeight: pinned.height > 0 ? pinned.height : 16777215
-    visible: true
+    // `--background` (start at login with sharing on): no window until Kinora is opened again or from the tray.
+    visible: !Qt.application.arguments.includes("--background")
     title: "Kinora"
     color: Theme.bg
     // Windows: startSystemMove/Resize only work with a system menu (WS_SYSMENU), and the
@@ -59,6 +60,16 @@ Window {
                 y = screen.virtualY + screen.desktopAvailableHeight - height - 16
             }
         }
+    }
+
+    // With sharing on, closing keeps Kinora running for the other devices: in the tray, or minimized
+    // where there is no tray. Otherwise it quits (the app no longer quits by itself on the last window).
+    onClosing: close => {
+        if (!Share.enabled) { Qt.quit(); return }
+        close.accepted = false
+        if (Player.active) Player.stop()
+        if (Share.tray) win.hide()
+        else win.showMinimized()
     }
 
     function openUrls(urls) {

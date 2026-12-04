@@ -49,6 +49,8 @@ pub mod qobject {
         #[qproperty(QString, pairing)]
         /// Why the last pairing failed ("" when fine).
         #[qproperty(QString, error)]
+        /// The desktop has a system tray: closing the window with sharing on hides it there.
+        #[qproperty(bool, tray, READ, CONSTANT)]
         type Share = super::ShareRust;
 
         #[qinvokable]
@@ -156,6 +158,11 @@ fn queue(f: impl FnOnce(Pin<&mut qobject::Share>) + Send + 'static) {
     if let Some(t) = THREAD.get() {
         let _ = t.queue(f);
     }
+}
+
+/// Turns sharing on or off from another thread (the tray menu).
+pub fn set_enabled_later(on: bool) {
+    queue(move |s| s.set_enabled(on));
 }
 
 /// Publishes the device lists to QML again.
@@ -653,6 +660,7 @@ pub struct ShareRust {
     peers: QString,
     pairing: QString,
     error: QString,
+    tray: bool,
     /// Held while a paired device streams from here.
     awake: Option<KeepAwake>,
 }
@@ -666,6 +674,7 @@ impl Default for ShareRust {
             peers: QString::from("[]"),
             pairing: QString::default(),
             error: QString::default(),
+            tray: super::native::ffi::kinora_tray_available(),
             awake: None,
         }
     }
@@ -707,16 +716,25 @@ impl qobject::Share {
         }
         let opts = json!({"enabled": o.enabled, "name": o.name, "movies": o.movies, "series": o.series, "videos": o.videos, "atLogin": o.at_login});
         self.as_mut().set_options(QString::from(&opts.to_string()));
-        let Some(svc) = svc() else { return };
-        let (nearby, peers, streaming) = {
+        let Some(svc) = svc() else {
+            return super::native::ffi::kinora_tray_update(o.enabled, "");
+        };
+        let (nearby, peers, streaming, line) = {
             let peers = svc.peers.lock().unwrap();
             let watching = svc.watching.lock().unwrap();
+            // The tray menu's "<device> is watching <title>".
+            let line = watching.iter().next().map_or_else(String::new, |(id, title)| {
+                let name = peers.get(id).map_or("A device", |p| p.name.as_str());
+                if title.is_empty() { format!("{name} is watching") } else { format!("{name} is watching {title}") }
+            });
             (
                 nearby_json(&svc.found.lock().unwrap(), peers.all()),
                 peers_json(peers.all(), &svc.online.lock().unwrap(), &watching),
                 !watching.is_empty(),
+                line,
             )
         };
+        super::native::ffi::kinora_tray_update(o.enabled, &line);
         self.as_mut().set_nearby(QString::from(&nearby.to_string()));
         self.as_mut().set_peers(QString::from(&peers.to_string()));
         if streaming != self.rust().awake.is_some() {
@@ -758,6 +776,15 @@ impl qobject::Share {
             && let Some(svc) = svc()
         {
             crate::RT.spawn(async { svc.announce() });
+        }
+        if key == "atLogin" {
+            let on = options().at_login;
+            crate::RT.spawn_blocking(move || {
+                if let Err(e) = crate::platform::autostart::set(on) {
+                    let text = format!("Could not change the start at login: {e}");
+                    queue(move |s| s.set_error(QString::from(&text)));
+                }
+            });
         }
         self.refresh();
     }
