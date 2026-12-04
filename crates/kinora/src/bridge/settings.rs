@@ -418,9 +418,12 @@ impl qobject::Prefs {
                     }
                     _ if silent => return,
                     Ok(_) => ("You are up to date".into(), format!("Kinora {current} is the latest version."), String::new(), false),
-                    Err(_) => (
+                    Err(e) => (
                         "Could not check for updates".into(),
-                        "Check your internet connection and try again.".into(),
+                        match e {
+                            kinora_core::Error::Offline => "Check your internet connection and try again.".into(),
+                            other => other.to_string(),
+                        },
                         String::new(),
                         false,
                     ),

@@ -1,12 +1,17 @@
 //! Latest GitHub release check (port of Updater.swift) plus self-install. The UI shows the dialogs:
-//! failed → "Could not check for updates" / "Check your internet connection and try again." (skip when silent);
+//! failed → "Could not check for updates" / "Check your internet connection and try again." or the reason, e.g. [`RATE_LIMITED`] (skip when silent);
 //! newer → "Kinora <tag> is available" with Install and Restart (when [`installer`] and
 //! [`can_install`] allow it) or Download (opens `html_url`), and Later;
 //! not newer → "You are up to date" / "Kinora <current> is the latest version." (skip when silent).
 //!
-//! Self-install trusts what the GitHub API says over TLS: the file must come from this repo's
-//! release downloads and match the SHA-256 digest GitHub lists for the asset. An asset without a
-//! digest is never installed (the user gets the release page instead).
+//! The check reads `latest.json` from the latest release's downloads (made by
+//! `packaging/release-manifest.sh` from GitHub's own asset list): release downloads are not
+//! rate-limited like GitHub's API, which allows 60 unauthenticated requests per hour per address.
+//! Releases without that file fall back to the API.
+//!
+//! Self-install trusts what GitHub serves over TLS: the file must come from this repo's release
+//! downloads and match the SHA-256 digest listed for the asset. An asset without a digest is
+//! never installed (the user gets the release page instead).
 
 use crate::{Result, msg};
 use serde::Deserialize;
@@ -19,6 +24,10 @@ use std::process::Command;
 use std::process::Stdio;
 
 const API: &str = "https://api.github.com/repos/shahriyardx/kinora/releases/latest";
+const MANIFEST: &str = "https://github.com/shahriyardx/kinora/releases/latest/download/latest.json";
+const RELEASES: &str = "https://github.com/shahriyardx/kinora/releases/tag/";
+/// Shown when GitHub's API refuses because too many checks came from this network address.
+pub const RATE_LIMITED: &str = "GitHub is limiting update checks right now. Try again in an hour.";
 const DOWNLOADS: &str = "https://github.com/shahriyardx/kinora/releases/download/";
 
 #[derive(Clone, Debug, Deserialize)]
@@ -45,13 +54,73 @@ fn test_api() -> Option<String> {
     if cfg!(debug_assertions) { std::env::var("KINORA_UPDATE_API").ok() } else { None }
 }
 
+/// `latest.json`: `{"tag": "v0.0.9", "assets": [{"name", "size", "sha256"}]}`.
+#[derive(Debug, Deserialize)]
+struct Manifest {
+    tag: String,
+    assets: Vec<ManifestAsset>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ManifestAsset {
+    name: String,
+    size: u64,
+    sha256: String,
+}
+
+/// The manifest as a [`Release`]; None when the tag or a name could leave the release's URLs.
+fn from_manifest(m: Manifest) -> Option<Release> {
+    let plain = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c));
+    if !m.tag.starts_with('v') || !plain(&m.tag) || !m.assets.iter().all(|a| plain(&a.name)) {
+        return None;
+    }
+    let assets = m
+        .assets
+        .into_iter()
+        .map(|a| Asset {
+            browser_download_url: format!("{DOWNLOADS}{}/{}", m.tag, a.name),
+            digest: (!a.sha256.is_empty()).then(|| format!("sha256:{}", a.sha256)),
+            name: a.name,
+            size: a.size,
+        })
+        .collect();
+    Some(Release { html_url: format!("{RELEASES}{}", m.tag), tag_name: m.tag, name: None, assets })
+}
+
+/// GitHub's API answers 429, or 403 with no requests left, when this address asked too often.
+fn rate_limited(status: u16, remaining: Option<&str>) -> bool {
+    status == 429 || (status == 403 && remaining == Some("0"))
+}
+
 pub async fn latest() -> Result<Release> {
+    if let Some(api) = test_api() {
+        return from_api(&api).await;
+    }
+    match from_manifest_url().await {
+        Ok(r) => Ok(r),
+        Err(crate::Error::Offline) => Err(crate::Error::Offline),
+        // Releases before 0.0.9 have no latest.json.
+        Err(_) => from_api(API).await,
+    }
+}
+
+async fn from_manifest_url() -> Result<Release> {
+    let resp = crate::http_client().get(MANIFEST).send().await?.error_for_status()?;
+    let m: Manifest = serde_json::from_slice(&resp.bytes().await?)?;
+    from_manifest(m).ok_or_else(|| msg("The update information is not valid."))
+}
+
+async fn from_api(url: &str) -> Result<Release> {
     let resp = crate::http_client()
-        .get(test_api().unwrap_or_else(|| API.into()))
+        .get(url)
         .header("Accept", "application/vnd.github+json")
         .send()
-        .await?
-        .error_for_status()?;
+        .await?;
+    let remaining = resp.headers().get("x-ratelimit-remaining").and_then(|v| v.to_str().ok());
+    if rate_limited(resp.status().as_u16(), remaining) {
+        return Err(msg(RATE_LIMITED));
+    }
+    let resp = resp.error_for_status()?;
     Ok(serde_json::from_slice(&resp.bytes().await?)?)
 }
 
@@ -313,6 +382,39 @@ mod tests {
                 digest: digest.map(Into::into),
             }],
         }
+    }
+
+    #[test]
+    fn manifest_becomes_a_release_the_installer_accepts() {
+        if test_api().is_some() {
+            return;
+        }
+        let name = if cfg!(windows) {
+            "kinora-9-windows-x64-setup.exe".to_string()
+        } else if cfg!(target_os = "macos") {
+            "kinora-9-macos-arm64.dmg".to_string()
+        } else {
+            format!("kinora-linux-{}.tar.gz", std::env::consts::ARCH)
+        };
+        let json = format!(r#"{{"tag": "v0.0.9", "assets": [{{"name": "{name}", "size": 5, "sha256": "{}"}}]}}"#, "ab".repeat(32));
+        let rel = from_manifest(serde_json::from_str(&json).unwrap()).unwrap();
+        assert_eq!(rel.tag_name, "v0.0.9");
+        assert_eq!(rel.html_url, "https://github.com/shahriyardx/kinora/releases/tag/v0.0.9");
+        let (a, sha) = installer(&rel).expect("installable");
+        assert_eq!(a.browser_download_url, format!("{DOWNLOADS}v0.0.9/{name}"));
+        assert_eq!(sha, "ab".repeat(32));
+        for bad in [r#"{"tag": "v1/../x", "assets": []}"#, r#"{"tag": "1.0", "assets": []}"#, r#"{"tag": "v1", "assets": [{"name": "../x", "size": 1, "sha256": ""}]}"#] {
+            assert!(from_manifest(serde_json::from_str(bad).unwrap()).is_none(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn rate_limit_detection() {
+        assert!(rate_limited(429, None));
+        assert!(rate_limited(403, Some("0")));
+        assert!(!rate_limited(403, Some("12")));
+        assert!(!rate_limited(403, None));
+        assert!(!rate_limited(200, Some("0")));
     }
 
     #[test]

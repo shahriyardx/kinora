@@ -5,6 +5,7 @@
 - Titles from other computers join Home, Movies, Series and Videos with the device's name; chips filter by device; watch progress goes back to the computer that has the file
 - With sharing on, closing the window keeps Kinora in the system tray; it can also start in the background when you log in
 - Settings open from the sidebar on every system
+- The update check no longer runs into GitHub's hourly limit, and says so plainly when GitHub refuses
 
 ## 0.0.7 - 2026-12-04
 - Series pages scroll all the way to the last episode

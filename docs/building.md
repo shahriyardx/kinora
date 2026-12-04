@@ -68,7 +68,10 @@ All builds are made locally; the GitHub Release workflow only runs when started 
 4. Windows: `packaging\windows\build.ps1` on a Windows PC or VM; copy `dist\kinora-<version>-windows-x64-setup.exe` into `dist/`.
 5. `git tag v<version> && git push origin v<version>`, then
    `gh release create v<version> --title "Kinora <version>" --notes "<the CHANGELOG section>" --verify-tag` with the files below.
-6. Mac: build the DMG on a Mac and `gh release upload v<version> dist/kinora-<version>-macos-arm64.dmg`.
+6. `sh packaging/release-manifest.sh <version>`: writes and uploads `latest.json` (the update check reads it).
+7. Mac: build the DMG on a Mac, `gh release upload v<version> dist/kinora-<version>-macos-arm64.dmg`, then run
+   `sh packaging/release-manifest.sh <version>` again so `latest.json` lists the DMG. Do the same after adding
+   any file later (for example the ARM64 tarball).
 
 ## Release files
 
