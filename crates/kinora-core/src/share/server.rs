@@ -81,11 +81,12 @@ struct Ctx {
 }
 
 /// Connection limits against devices that only tie up the server. A certificate costs nothing to
-/// make, so nothing here is keyed on an unpaired fingerprint.
+/// make, so nothing here is keyed on an unpaired fingerprint. A full strangers pool closes its
+/// oldest idle connection for a newcomer, so no one can hold it forever.
 pub(crate) struct Limits {
     /// For the TLS handshake, and then for each request head.
     pub handshake: Duration,
-    /// "Strangers" (in the handshake, or unpaired after it) per source IP address.
+    /// "Strangers" (in the handshake, or unpaired after it) per source (see `source`).
     pub per_address: usize,
     /// Strangers from all addresses together.
     pub strangers: usize,
@@ -109,11 +110,51 @@ pub async fn serve(listener: tokio::net::TcpListener, id: Arc<Identity>, host: A
     serve_with(listener, id, host, Limits::default()).await
 }
 
+/// The per-source key: an IPv4 address, or the /64 prefix of an IPv6 address (one device can
+/// hold many addresses in its /64); an IPv4-mapped IPv6 address counts as its IPv4 address.
+fn source(ip: IpAddr) -> IpAddr {
+    match ip {
+        IpAddr::V4(_) => ip,
+        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+            Some(v4) => IpAddr::V4(v4),
+            None => {
+                let mut seg = v6.segments();
+                seg[4..].fill(0);
+                IpAddr::V6(seg.into())
+            }
+        },
+    }
+}
+
+/// A connection in the strangers pool.
+struct Entry {
+    source: IpAddr,
+    /// Closes the connection when it is evicted.
+    kick: Option<tokio::sync::oneshot::Sender<()>>,
+    /// Serving its one request (for example a pairing that waits for the user): not evicted.
+    busy: bool,
+}
+
 #[derive(Default)]
 struct Counts {
-    per_address: HashMap<IpAddr, usize>,
-    strangers: usize,
+    per_source: HashMap<IpAddr, usize>,
+    /// By age: the oldest has the lowest number.
+    strangers: std::collections::BTreeMap<u64, Entry>,
+    next: u64,
     paired: usize,
+}
+
+impl Counts {
+    fn forget(&mut self, seq: u64) -> Option<Entry> {
+        let e = self.strangers.remove(&seq)?;
+        if let Some(n) = self.per_source.get_mut(&e.source) {
+            *n -= 1;
+            if *n == 0 {
+                self.per_source.remove(&e.source);
+            }
+        }
+        Some(e)
+    }
 }
 
 struct Pools {
@@ -122,21 +163,52 @@ struct Pools {
 }
 
 /// A place in the strangers pool, given back on drop.
-struct Stranger(Arc<Pools>, IpAddr);
+struct Stranger(Arc<Pools>, u64);
 
 /// A place in the paired pool, given back on drop.
 struct Paired(Arc<Pools>);
 
 impl Pools {
-    fn stranger(self: &Arc<Self>, ip: IpAddr) -> Option<Stranger> {
+    /// A place for a new connection from `ip`. Over the per-source limit: None. With the pool full,
+    /// the oldest connection that is not serving a request is closed to make room.
+    fn stranger(
+        self: &Arc<Self>,
+        ip: IpAddr,
+    ) -> Option<(Stranger, tokio::sync::oneshot::Receiver<()>)> {
         let mut c = self.counts.lock().expect("pools");
-        let n = c.per_address.get(&ip).copied().unwrap_or(0);
-        if n >= self.limits.per_address || c.strangers >= self.limits.strangers {
+        let key = source(ip);
+        if c.per_source.get(&key).copied().unwrap_or(0) >= self.limits.per_address {
             return None;
         }
-        c.per_address.insert(ip, n + 1);
-        c.strangers += 1;
-        Some(Stranger(self.clone(), ip))
+        if c.strangers.len() >= self.limits.strangers {
+            let oldest = c
+                .strangers
+                .iter()
+                .find(|(_, e)| !e.busy)
+                .map(|(seq, _)| *seq)?;
+            if let Some(kick) = c.forget(oldest).and_then(|e| e.kick) {
+                let _ = kick.send(());
+            }
+        }
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let seq = c.next;
+        c.next += 1;
+        c.strangers.insert(
+            seq,
+            Entry {
+                source: key,
+                kick: Some(tx),
+                busy: false,
+            },
+        );
+        *c.per_source.entry(key).or_default() += 1;
+        Some((Stranger(self.clone(), seq), rx))
+    }
+
+    fn busy(&self, seq: u64) {
+        if let Some(e) = self.counts.lock().expect("pools").strangers.get_mut(&seq) {
+            e.busy = true;
+        }
     }
 
     fn paired(self: &Arc<Self>) -> Option<Paired> {
@@ -151,14 +223,7 @@ impl Pools {
 
 impl Drop for Stranger {
     fn drop(&mut self) {
-        let mut c = self.0.counts.lock().expect("pools");
-        c.strangers -= 1;
-        if let Some(n) = c.per_address.get_mut(&self.1) {
-            *n -= 1;
-            if *n == 0 {
-                c.per_address.remove(&self.1);
-            }
-        }
+        self.0.counts.lock().expect("pools").forget(self.1);
     }
 }
 
@@ -190,19 +255,20 @@ pub(crate) async fn serve_with(
             tokio::time::sleep(Duration::from_millis(100)).await; // e.g. too many open files
             continue;
         };
-        let Some(stranger) = pools.stranger(from.ip()) else {
-            continue; // full: drop the new connection
+        let Some((stranger, kick)) = pools.stranger(from.ip()) else {
+            continue; // over the per-source limit: drop the new connection
         };
         let (acceptor, ctx, pools) = (acceptor.clone(), ctx.clone(), pools.clone());
-        tokio::spawn(async move {
+        let work = async move {
             let Ok(Ok(tls)) = tokio::time::timeout(wait, acceptor.accept(tcp)).await else {
                 return;
             };
             let Some(fp) = tls::peer_fingerprint(tls.get_ref().1.peer_certificates()) else {
                 return;
             };
-            // A paired device leaves the strangers pool for its own.
+            // A paired device leaves the strangers pool for its own (and can no longer be evicted).
             let paired = ctx.host.peer(&fp).is_some();
+            let seq = stranger.1;
             let _place: (Option<Stranger>, Option<Paired>) = if paired {
                 drop(stranger);
                 match pools.paired() {
@@ -213,6 +279,9 @@ pub(crate) async fn serve_with(
                 (Some(stranger), None)
             };
             let service = hyper::service::service_fn(move |req| {
+                if !paired {
+                    pools.busy(seq);
+                }
                 let (ctx, fp) = (ctx.clone(), fp.clone());
                 async move { Ok::<_, std::convert::Infallible>(handle(ctx, &fp, req).await) }
             });
@@ -223,6 +292,18 @@ pub(crate) async fn serve_with(
                 .keep_alive(paired)
                 .serve_connection(TokioIo::new(tls), service)
                 .await;
+        };
+        tokio::spawn(async move {
+            // Evicted: the kick arrives. Left the pool (paired): the sender is gone, keep going.
+            let kicked = async {
+                if kick.await.is_err() {
+                    std::future::pending::<()>().await
+                }
+            };
+            tokio::select! {
+                _ = kicked => {}
+                _ = work => {}
+            }
         });
     }
 }
@@ -1028,26 +1109,55 @@ mod tests {
         }
     }
 
+    #[test]
+    fn sources_by_ipv4_address_and_ipv6_slash_64() {
+        let ip = |s: &str| s.parse::<IpAddr>().unwrap();
+        assert_eq!(source(ip("192.168.1.5")), ip("192.168.1.5"));
+        assert_ne!(source(ip("192.168.1.5")), source(ip("192.168.1.6")));
+        assert_eq!(source(ip("::ffff:192.168.1.5")), ip("192.168.1.5"));
+        assert_eq!(
+            source(ip("2001:db8:1:2::1")),
+            source(ip("2001:db8:1:2:aaaa:bbbb:cccc:dddd"))
+        );
+        assert_eq!(source(ip("fe80::1")), source(ip("fe80::2")));
+        assert_ne!(source(ip("2001:db8:1:2::1")), source(ip("2001:db8:1:3::1")));
+    }
+
     #[tokio::test]
-    async fn at_most_sixteen_strangers_in_all() {
-        let (a, _da) = identity();
-        // The global cap, made small; per address it is not reached.
+    async fn a_full_pool_evicts_the_oldest_stranger() {
+        let ((a, _da), (b, _db)) = (identity(), identity());
+        let host = Fake::new();
+        host.paired(Peer {
+            id: b.device_id.clone(),
+            name: "Laptop".into(),
+            fingerprint: b.fingerprint.clone(),
+            added: chrono::Utc::now(),
+        });
+        // The global cap made small; per address it is not reached.
         let limits = Limits {
             handshake: Duration::from_secs(3),
             per_address: 100,
             strangers: 2,
             ..Limits::default()
         };
-        let addr = serve_limited(a, Fake::new(), limits).await;
-        let mut held = vec![
-            stalled("127.0.0.1", addr).await,
-            stalled("127.0.0.1", addr).await,
-        ];
+        let addr = serve_limited(a.clone(), host, limits).await;
+        let mut first = stalled("127.0.0.1", addr).await;
+        let mut second = stalled("127.0.0.1", addr).await;
         let mut third = stalled("127.0.0.1", addr).await;
-        assert!(closed(&mut third, Duration::from_millis(500)).await);
-        for tcp in &mut held {
-            assert!(!closed(tcp, Duration::from_millis(50)).await);
-        }
+        assert!(
+            closed(&mut first, Duration::from_millis(500)).await,
+            "the oldest is closed"
+        );
+        assert!(!closed(&mut second, Duration::from_millis(50)).await);
+        assert!(!closed(&mut third, Duration::from_millis(50)).await);
+        // A paired device gets through a pool full of stalled connections.
+        assert_eq!(
+            library(open(&b, &a, "127.0.0.1", addr).await)
+                .await
+                .unwrap(),
+            200
+        );
+        assert!(closed(&mut second, Duration::from_millis(500)).await);
     }
 
     /// Strangers on another address hold their 4 connections after the handshake; a paired

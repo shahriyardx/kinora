@@ -114,13 +114,16 @@ and autostart.
   someone on the same network can use up the budget (or hold the slot for 15 s at a time) and so delay a real
   pairing; they cannot get in, a dialog shows only after a valid finish, and turning sharing off stops it.
 - Connection limits (nothing is keyed on an unpaired certificate, since one costs nothing to make):
-  "strangers" are connections still in the TLS handshake or from an unpaired certificate; at most 4 per source
-  IP address and 16 in all, over that a new connection is dropped at once. As soon as the handshake shows a
-  paired certificate, the connection moves to its own pool of 48, so strangers cannot use up the places paired
-  devices need after the handshake (before it, devices look alike: strangers on 4 or more addresses can delay a
-  new connection, not get in). TLS handshake and each request head: 10 s. Unpaired connections serve one request
-  each (no keep-alive). Request bodies (pairing, progress): at most 64 KiB, else 413. Unpaired certificates
-  reach only `/v1/pair/start` and `/v1/pair/finish`; everything else is 403 without reading the body.
+  "strangers" are connections still in the TLS handshake or from an unpaired certificate. At most 4 per source
+  (an IPv4 address; an IPv6 /64 prefix, since one device can hold many addresses in it; an IPv4-mapped IPv6
+  address counts as its IPv4 address); over that a new connection is dropped at once. At most 16 strangers in
+  all: when full, the oldest one that is not serving a request (still in the handshake, or unpaired and idle)
+  is closed to admit the newcomer, so no one can hold the pool forever and a paired device that retries gets
+  through. Only when all 16 are serving a request is the newcomer dropped. As soon as the handshake shows a
+  paired certificate, the connection moves to its own pool of 48 and can no longer be evicted. TLS handshake
+  and each request head: 10 s. Unpaired connections serve one request each (no keep-alive). Request bodies
+  (pairing, progress): at most 64 KiB, else 413. Unpaired certificates reach only `/v1/pair/start` and
+  `/v1/pair/finish`; everything else is 403 without reading the body.
 - Remove deletes the peer from `peers.json` and closes its open connections at once.
 - Only items of shared categories, by ID; no request carries a path; full paths are never sent.
 - mDNS announces only name, device ID and protocol version. Library counts are shown only after pairing (the
