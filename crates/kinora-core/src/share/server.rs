@@ -15,9 +15,9 @@ use hyper_util::rt::{TokioIo, TokioTimer};
 use serde::Deserialize;
 use std::collections::{HashMap, VecDeque};
 use std::future::Future;
+use std::net::IpAddr;
 use std::path::PathBuf;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
@@ -80,22 +80,26 @@ struct Ctx {
     pair: Mutex<PairState>,
 }
 
-/// Connection limits against devices that only tie up the server.
+/// Connection limits against devices that only tie up the server. A certificate costs nothing to
+/// make, so nothing here is keyed on an unpaired fingerprint.
 pub(crate) struct Limits {
     /// For the TLS handshake, and then for each request head.
     pub handshake: Duration,
-    /// Connections at once (checked before the handshake; over it the connection is dropped).
-    pub connections: usize,
-    /// Connections at once from devices that are not paired (checked after the handshake).
-    pub unpaired: usize,
+    /// "Strangers" (in the handshake, or unpaired after it) per source IP address.
+    pub per_address: usize,
+    /// Strangers from all addresses together.
+    pub strangers: usize,
+    /// Connections of paired devices (their own pool, so strangers cannot use it up).
+    pub paired: usize,
 }
 
 impl Default for Limits {
     fn default() -> Self {
         Limits {
             handshake: Duration::from_secs(10),
-            connections: 64,
-            unpaired: 4,
+            per_address: 4,
+            strangers: 16,
+            paired: 48,
         }
     }
 }
@@ -105,12 +109,62 @@ pub async fn serve(listener: tokio::net::TcpListener, id: Arc<Identity>, host: A
     serve_with(listener, id, host, Limits::default()).await
 }
 
-/// Counts an open unpaired connection while it lives.
-struct Unpaired(Arc<AtomicUsize>);
+#[derive(Default)]
+struct Counts {
+    per_address: HashMap<IpAddr, usize>,
+    strangers: usize,
+    paired: usize,
+}
 
-impl Drop for Unpaired {
+struct Pools {
+    limits: Limits,
+    counts: Mutex<Counts>,
+}
+
+/// A place in the strangers pool, given back on drop.
+struct Stranger(Arc<Pools>, IpAddr);
+
+/// A place in the paired pool, given back on drop.
+struct Paired(Arc<Pools>);
+
+impl Pools {
+    fn stranger(self: &Arc<Self>, ip: IpAddr) -> Option<Stranger> {
+        let mut c = self.counts.lock().expect("pools");
+        let n = c.per_address.get(&ip).copied().unwrap_or(0);
+        if n >= self.limits.per_address || c.strangers >= self.limits.strangers {
+            return None;
+        }
+        c.per_address.insert(ip, n + 1);
+        c.strangers += 1;
+        Some(Stranger(self.clone(), ip))
+    }
+
+    fn paired(self: &Arc<Self>) -> Option<Paired> {
+        let mut c = self.counts.lock().expect("pools");
+        if c.paired >= self.limits.paired {
+            return None;
+        }
+        c.paired += 1;
+        Some(Paired(self.clone()))
+    }
+}
+
+impl Drop for Stranger {
     fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::SeqCst);
+        let mut c = self.0.counts.lock().expect("pools");
+        c.strangers -= 1;
+        if let Some(n) = c.per_address.get_mut(&self.1) {
+            *n -= 1;
+            if *n == 0 {
+                c.per_address.remove(&self.1);
+            }
+        }
+    }
+}
+
+impl Drop for Paired {
+    fn drop(&mut self) {
+        self.0.counts.lock().expect("pools").paired -= 1;
     }
 }
 
@@ -126,35 +180,37 @@ pub(crate) async fn serve_with(
         host,
         pair: Mutex::default(),
     });
-    let slots = Arc::new(tokio::sync::Semaphore::new(limits.connections));
-    let unpaired = Arc::new(AtomicUsize::new(0));
-    let (wait, max_unpaired) = (limits.handshake, limits.unpaired);
+    let wait = limits.handshake;
+    let pools = Arc::new(Pools {
+        limits,
+        counts: Mutex::default(),
+    });
     loop {
-        let Ok((tcp, _)) = listener.accept().await else {
+        let Ok((tcp, from)) = listener.accept().await else {
             tokio::time::sleep(Duration::from_millis(100)).await; // e.g. too many open files
             continue;
         };
-        let Ok(slot) = slots.clone().try_acquire_owned() else {
+        let Some(stranger) = pools.stranger(from.ip()) else {
             continue; // full: drop the new connection
         };
-        let (acceptor, ctx, unpaired) = (acceptor.clone(), ctx.clone(), unpaired.clone());
+        let (acceptor, ctx, pools) = (acceptor.clone(), ctx.clone(), pools.clone());
         tokio::spawn(async move {
-            let _slot = slot;
             let Ok(Ok(tls)) = tokio::time::timeout(wait, acceptor.accept(tcp)).await else {
                 return;
             };
             let Some(fp) = tls::peer_fingerprint(tls.get_ref().1.peer_certificates()) else {
                 return;
             };
+            // A paired device leaves the strangers pool for its own.
             let paired = ctx.host.peer(&fp).is_some();
-            let _count = if paired {
-                None
-            } else {
-                if unpaired.fetch_add(1, Ordering::SeqCst) >= max_unpaired {
-                    unpaired.fetch_sub(1, Ordering::SeqCst);
-                    return;
+            let _place: (Option<Stranger>, Option<Paired>) = if paired {
+                drop(stranger);
+                match pools.paired() {
+                    Some(p) => (None, Some(p)),
+                    None => return,
                 }
-                Some(Unpaired(unpaired))
+            } else {
+                (Some(stranger), None)
             };
             let service = hyper::service::service_fn(move |req| {
                 let (ctx, fp) = (ctx.clone(), fp.clone());
@@ -867,65 +923,203 @@ mod tests {
         assert_eq!(r.0, 413);
     }
 
-    #[tokio::test]
-    async fn silent_client_is_dropped_after_the_handshake_timeout() {
-        use tokio::io::AsyncReadExt;
-        let (a, _da) = identity();
+    async fn serve_limited(
+        id: Arc<Identity>,
+        host: Arc<Fake>,
+        limits: Limits,
+    ) -> std::net::SocketAddr {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
+        tokio::spawn(serve_with(listener, id, host, limits));
+        addr
+    }
+
+    /// A TCP connection from `from` that sends nothing.
+    async fn stalled(from: &str, to: std::net::SocketAddr) -> tokio::net::TcpStream {
+        let sock = tokio::net::TcpSocket::new_v4().unwrap();
+        sock.bind(format!("{from}:0").parse().unwrap()).unwrap();
+        let tcp = sock.connect(to).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(20)).await; // accepted in this order
+        tcp
+    }
+
+    /// True when the server closed the connection within `wait`.
+    async fn closed(tcp: &mut tokio::net::TcpStream, wait: Duration) -> bool {
+        use tokio::io::AsyncReadExt;
+        let mut buf = [0u8; 16];
+        matches!(
+            tokio::time::timeout(wait, tcp.read(&mut buf)).await,
+            Ok(Ok(0)) | Ok(Err(_))
+        )
+    }
+
+    /// A finished TLS connection, ready for requests.
+    async fn open(
+        me: &Identity,
+        server: &Identity,
+        from: &str,
+        addr: std::net::SocketAddr,
+    ) -> hyper::client::conn::http1::SendRequest<Full<Bytes>> {
+        let sock = tokio::net::TcpSocket::new_v4().unwrap();
+        sock.bind(format!("{from}:0").parse().unwrap()).unwrap();
+        let tcp = sock.connect(addr).await.unwrap();
+        let connector = tokio_rustls::TlsConnector::from(tls::client_config(
+            me,
+            Some(server.fingerprint.clone()),
+        ));
+        let tls = connector
+            .connect(ServerName::try_from("kinora.local").unwrap(), tcp)
+            .await
+            .unwrap();
+        let (send, conn) = hyper::client::conn::http1::handshake(hyper_util::rt::TokioIo::new(tls))
+            .await
+            .unwrap();
+        tokio::spawn(conn);
+        send
+    }
+
+    async fn library(
+        mut send: hyper::client::conn::http1::SendRequest<Full<Bytes>>,
+    ) -> hyper::Result<u16> {
+        let req = Request::builder()
+            .uri("/v1/library")
+            .header("host", "kinora.local")
+            .body(Full::new(Bytes::new()))
+            .unwrap();
+        send.send_request(req).await.map(|r| r.status().as_u16())
+    }
+
+    #[tokio::test]
+    async fn silent_client_is_dropped_after_the_handshake_timeout() {
+        let (a, _da) = identity();
         let limits = Limits {
             handshake: Duration::from_millis(200),
             ..Limits::default()
         };
-        tokio::spawn(serve_with(listener, a, Fake::new(), limits));
-        let mut tcp = tokio::net::TcpStream::connect(addr).await.unwrap();
+        let addr = serve_limited(a, Fake::new(), limits).await;
+        let mut tcp = stalled("127.0.0.1", addr).await;
         let t = Instant::now();
-        let mut buf = [0u8; 16];
-        let n = tokio::time::timeout(Duration::from_secs(2), tcp.read(&mut buf)).await;
-        assert!(matches!(n, Ok(Ok(0)) | Ok(Err(_))), "not closed: {n:?}");
+        assert!(closed(&mut tcp, Duration::from_secs(2)).await);
         assert!(t.elapsed() < Duration::from_secs(1));
     }
 
     #[tokio::test]
-    async fn at_most_four_unpaired_connections() {
-        let ((a, _da), (b, _db)) = (identity(), identity());
-        let addr = start(a.clone(), Fake::new()).await;
-        let open = |me: Arc<Identity>, pin: String| async move {
-            let tcp = tokio::net::TcpStream::connect(addr).await.unwrap();
-            let connector = tokio_rustls::TlsConnector::from(tls::client_config(&me, Some(pin)));
-            let tls = connector
-                .connect(ServerName::try_from("kinora.local").unwrap(), tcp)
-                .await
-                .unwrap();
-            let (send, conn) =
-                hyper::client::conn::http1::handshake(hyper_util::rt::TokioIo::new(tls))
-                    .await
-                    .unwrap();
-            tokio::spawn(conn);
-            send
+    async fn at_most_four_strangers_per_address() {
+        let (a, _da) = identity();
+        let limits = Limits {
+            handshake: Duration::from_secs(3),
+            ..Limits::default()
         };
-        let ask = |mut send: hyper::client::conn::http1::SendRequest<Full<Bytes>>| async move {
-            let req = Request::builder()
-                .uri("/v1/library")
-                .header("host", "kinora.local")
-                .body(Full::new(Bytes::new()))
-                .unwrap();
-            send.send_request(req).await.map(|r| r.status().as_u16())
-        };
+        let addr = serve_limited(a, Fake::new(), limits).await;
         let mut held = vec![];
         for _ in 0..4 {
-            held.push(open(b.clone(), a.fingerprint.clone()).await);
+            held.push(stalled("127.0.0.1", addr).await);
         }
-        tokio::time::sleep(Duration::from_millis(200)).await;
-        let fifth = open(b.clone(), a.fingerprint.clone()).await;
+        let mut fifth = stalled("127.0.0.1", addr).await;
         assert!(
-            ask(fifth).await.is_err(),
-            "the 5th unpaired connection is closed"
+            closed(&mut fifth, Duration::from_millis(500)).await,
+            "the 5th is dropped"
+        );
+        for tcp in &mut held {
+            assert!(
+                !closed(tcp, Duration::from_millis(50)).await,
+                "the first 4 wait"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn at_most_sixteen_strangers_in_all() {
+        let (a, _da) = identity();
+        // The global cap, made small; per address it is not reached.
+        let limits = Limits {
+            handshake: Duration::from_secs(3),
+            per_address: 100,
+            strangers: 2,
+            ..Limits::default()
+        };
+        let addr = serve_limited(a, Fake::new(), limits).await;
+        let mut held = vec![
+            stalled("127.0.0.1", addr).await,
+            stalled("127.0.0.1", addr).await,
+        ];
+        let mut third = stalled("127.0.0.1", addr).await;
+        assert!(closed(&mut third, Duration::from_millis(500)).await);
+        for tcp in &mut held {
+            assert!(!closed(tcp, Duration::from_millis(50)).await);
+        }
+    }
+
+    /// Strangers on another address hold their 4 connections after the handshake; a paired
+    /// device still gets in. (127.0.0.2 is loopback on Linux.)
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn paired_device_gets_in_while_strangers_hold_connections() {
+        let ((a, _da), (b, _db), (c, _dc)) = (identity(), identity(), identity());
+        let host = Fake::new();
+        host.paired(Peer {
+            id: b.device_id.clone(),
+            name: "Laptop".into(),
+            fingerprint: b.fingerprint.clone(),
+            added: chrono::Utc::now(),
+        });
+        let addr = start(a.clone(), host).await;
+        let mut held = vec![];
+        for _ in 0..4 {
+            held.push(open(&c, &a, "127.0.0.2", addr).await);
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let mut fifth = stalled("127.0.0.2", addr).await;
+        assert!(
+            closed(&mut fifth, Duration::from_millis(500)).await,
+            "the 5th stranger is dropped"
+        );
+        assert_eq!(
+            library(open(&b, &a, "127.0.0.1", addr).await)
+                .await
+                .unwrap(),
+            200
         );
         drop(held.pop());
-        tokio::time::sleep(Duration::from_millis(200)).await;
-        let again = open(b.clone(), a.fingerprint.clone()).await;
-        assert_eq!(ask(again).await.unwrap(), 403);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(
+            library(open(&c, &a, "127.0.0.2", addr).await)
+                .await
+                .unwrap(),
+            403
+        );
+    }
+
+    #[tokio::test]
+    async fn paired_connections_have_their_own_cap() {
+        let ((a, _da), (b, _db)) = (identity(), identity());
+        let host = Fake::new();
+        host.paired(Peer {
+            id: b.device_id.clone(),
+            name: "Laptop".into(),
+            fingerprint: b.fingerprint.clone(),
+            added: chrono::Utc::now(),
+        });
+        let limits = Limits {
+            paired: 1,
+            ..Limits::default()
+        };
+        let addr = serve_limited(a.clone(), host, limits).await;
+        let first = open(&b, &a, "127.0.0.1", addr).await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(
+            library(open(&b, &a, "127.0.0.1", addr).await)
+                .await
+                .is_err()
+        );
+        drop(first);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(
+            library(open(&b, &a, "127.0.0.1", addr).await)
+                .await
+                .unwrap(),
+            200
+        );
     }
 
     #[tokio::test]
