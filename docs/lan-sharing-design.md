@@ -116,8 +116,9 @@ and autostart.
   the middle learns the code of its own session with the sharer from a `start` alone (it can compute the
   code before it finishes, and never finishes when it does not match). The bound that matters: it must hit
   the code the watcher shows while the real user's single pairing attempt is open, and the watcher waits at
-  most 70 s. In that time the global cap allows at most about 12 starts (10 per rolling minute), so per user
-  attempt the success probability is at most about 12 in 1 000 000 (1.2e-5), and the watcher's user must
+  most 70 s. In that time the global cap allows at most 20 starts (10 at once, then 10 more when the first
+  leave the rolling minute), so per user attempt the success probability is at most 20 in 1 000 000 (2e-5),
+  and the watcher's user must
   still press "Codes match" (and the sharer's user Allow). Accepted cost: someone on the same network can
   use up the global budget and so delay a real pairing by up to a minute at a time; they cannot get in, a
   dialog shows only after a valid finish, and turning sharing off stops it.
