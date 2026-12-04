@@ -10,7 +10,6 @@ Window {
     minimumHeight: pinned.height > 0 ? pinned.height : mini ? 112 : Math.min(560, Screen.desktopAvailableHeight || 560)
     maximumWidth: pinned.width > 0 ? pinned.width : 16777215
     maximumHeight: pinned.height > 0 ? pinned.height : 16777215
-    visible: true
     title: "Kinora"
     color: Theme.bg
     // Windows: startSystemMove/Resize only work with a system menu (WS_SYSMENU), and the
@@ -59,6 +58,22 @@ Window {
                 y = screen.virtualY + screen.desktopAvailableHeight - height - 16
             }
         }
+    }
+
+    // With sharing on, closing keeps Kinora running for the other devices: in the tray, or minimized
+    // where there is no tray. Otherwise it quits (the app no longer quits by itself on the last window).
+    onClosing: close => {
+        if (!Share.enabled) { Qt.quit(); return }
+        close.accepted = false
+        if (Player.active) Player.stop()
+        if (Share.tray) win.hide()
+        else win.showMinimized()
+    }
+
+    // Hidden in a tray that went away: show the window, or Kinora could not be reached.
+    Connections {
+        target: Share
+        function onTrayChanged() { if (!Share.tray && !win.visible) win.showNormal() }
     }
 
     function openUrls(urls) {
@@ -150,6 +165,7 @@ Window {
         function onUpdateInstalled() { Qt.quit() }
     }
     Ask { id: ask }
+    PairDialog {}
 
     // Self-install progress.
     Rectangle {
@@ -178,6 +194,12 @@ Window {
     Connections {
         target: Player
         function onProgress(target, position, duration) { Library.updateProgress(target, position, duration) }
+        // A paired device went away while its file played.
+        function onUnreachable(device, position, queue, index) {
+            ask.show(device + " is no longer reachable",
+                     "Playback stopped at " + Theme.time(position) + ". Kinora keeps your place and resumes when " + device + " is back.",
+                     [{ text: "Back to library" }, { text: "Try again", accent: true, action: () => Player.playQueue(queue, index) }])
+        }
         function onStopped() {
             Torrents.playerStopped()
             if (win.mini) win.toggleMini()
@@ -194,6 +216,9 @@ Window {
             x = Screen.virtualX + Math.round((aw - width) / 2)
             y = Screen.virtualY + Math.round((ah - height) / 2)
         }
+        // `--background` (start at login with sharing on): no window until Kinora is opened again or
+        // from the tray, as long as there is a tray icon to open it from.
+        if (!(Qt.application.arguments.includes("--background") && Share.tray)) win.visible = true
         const files = Qt.application.arguments.slice(1).filter(a => !a.startsWith("-"))
         if (files.length) Library.open(files)
         if (Config.s.autoCheckUpdates) Prefs.checkUpdates(true)

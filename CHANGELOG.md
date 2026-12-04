@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+- LAN sharing: watch the library of another computer on the same home network, without copying files. Turn it on in Settings → Sharing, connect from the other computer and allow it with a 6-digit code
+- Titles from other computers join Home, Movies, Series and Videos with the device's name; chips filter by device; watch progress goes back to the computer that has the file
+- With sharing on, closing the window keeps Kinora in the system tray; it can also start in the background when you log in
+
 ## 0.0.7 - 2026-12-04
 - Series pages scroll all the way to the last episode
 

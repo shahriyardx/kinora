@@ -1,0 +1,1104 @@
+//! LAN sharing for QML (docs/lan-sharing-design.md): the `Share` singleton (settings, devices nearby,
+//! pairing dialogs, paired devices) and the service behind it on `crate::RT`: the HTTPS server, mDNS,
+//! polling paired devices' libraries, the relay for mpv and the progress outbox.
+use crate::platform::keep_awake::KeepAwake;
+use core::pin::Pin;
+use cxx_qt::{CxxQtThread, CxxQtType, Threading};
+use cxx_qt_lib::QString;
+use kinora_core::library::models::Title;
+use kinora_core::share::client::Client;
+use kinora_core::share::discovery::{Discovery, DiscoveryEvent, Found};
+use kinora_core::share::export::{self, Shared, Snapshot, WireLibrary};
+use kinora_core::share::identity::Identity;
+use kinora_core::share::peers::{Peer, Peers};
+use kinora_core::share::merge;
+use kinora_core::share::progress::{Outbox, ProgressUpdate};
+use kinora_core::share::relay::Relay;
+use kinora_core::share::server::{self, Host};
+use kinora_core::{paths, share};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::future::Future;
+use std::hash::{Hash, Hasher};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock};
+use std::time::{Duration, Instant};
+use tokio::sync::oneshot;
+
+#[cxx_qt::bridge]
+pub mod qobject {
+    unsafe extern "C++" {
+        include!("cxx-qt-lib/qstring.h");
+        type QString = cxx_qt_lib::QString;
+    }
+
+    extern "RustQt" {
+        #[qobject]
+        #[qml_element]
+        #[qml_singleton]
+        /// "Let my devices watch this library" (change it with `setEnabled`).
+        #[qproperty(bool, enabled, READ, NOTIFY)]
+        /// JSON {enabled, name, movies, series, videos, atLogin} (change one with `setOption`).
+        #[qproperty(QString, options)]
+        /// JSON [{id, name, paired}]: devices sharing on this network.
+        #[qproperty(QString, nearby)]
+        /// JSON [{id, name, online, watching}]: paired devices; `watching` is the title it plays from here.
+        #[qproperty(QString, peers)]
+        /// JSON of the open pairing dialog, "" when none: {kind: "connect" | "allow", id, name, code, waiting}.
+        #[qproperty(QString, pairing)]
+        /// Why the last pairing failed ("" when fine).
+        #[qproperty(QString, error)]
+        /// The desktop has a system tray: closing the window with sharing on hides it there. Checked
+        /// again by `refresh` (a tray can appear after Kinora started at login).
+        #[qproperty(bool, tray, READ, NOTIFY)]
+        type Share = super::ShareRust;
+
+        #[qinvokable]
+        #[cxx_name = "setEnabled"]
+        fn set_enabled(self: Pin<&mut Share>, on: bool);
+        /// Sets one of `options`; `json` is the JSON-encoded value.
+        #[qinvokable]
+        #[cxx_name = "setOption"]
+        fn set_option(self: Pin<&mut Share>, key: &QString, json: &QString);
+        /// Starts pairing with a nearby device (the Connect dialog).
+        #[qinvokable]
+        #[cxx_name = "connectTo"]
+        fn connect_to(self: Pin<&mut Share>, id: &QString);
+        #[qinvokable]
+        #[cxx_name = "cancelPairing"]
+        fn cancel_pairing(self: Pin<&mut Share>);
+        /// Allow / Deny in the Allow dialog; "Codes match" (true) or Cancel in the Connect dialog.
+        #[qinvokable]
+        #[cxx_name = "answerPairing"]
+        fn answer_pairing(self: Pin<&mut Share>, allow: bool);
+        #[qinvokable]
+        #[cxx_name = "removePeer"]
+        fn remove_peer(self: Pin<&mut Share>, id: &QString);
+        #[qinvokable]
+        fn refresh(self: Pin<&mut Share>);
+    }
+
+    impl cxx_qt::Threading for Share {}
+    impl cxx_qt::Initialize for Share {}
+}
+
+/// Sharing settings (`share/settings.json`). Off by default.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Options {
+    pub enabled: bool,
+    pub name: String,
+    pub movies: bool,
+    pub series: bool,
+    pub videos: bool,
+    pub at_login: bool,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Options { enabled: false, name: device_name(), movies: true, series: true, videos: true, at_login: false }
+    }
+}
+
+impl Options {
+    fn shared(&self) -> Shared {
+        Shared { movies: self.movies, series: self.series, videos: self.videos }
+    }
+}
+
+/// This computer's name (the default "Name on the network"); "Kinora" when unknown.
+fn device_name() -> String {
+    let name = if cfg!(windows) {
+        std::env::var("COMPUTERNAME").ok()
+    } else if cfg!(target_os = "macos") {
+        std::process::Command::new("scutil").args(["--get", "ComputerName"]).output().ok().map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+    } else {
+        std::fs::read_to_string("/proc/sys/kernel/hostname").or_else(|_| std::fs::read_to_string("/etc/hostname")).ok()
+    };
+    name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| "Kinora".into())
+}
+
+static OPTIONS: LazyLock<Mutex<Options>> = LazyLock::new(|| {
+    let o = std::fs::read(share::dir().join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok());
+    Mutex::new(o.unwrap_or_default())
+});
+
+pub fn options() -> Options {
+    OPTIONS.lock().unwrap().clone()
+}
+
+fn change_options(f: impl FnOnce(&mut Options)) {
+    let mut o = OPTIONS.lock().unwrap();
+    f(&mut o);
+    let dir = share::dir();
+    let r = std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(dir.join("settings.json"), serde_json::to_vec_pretty(&*o).unwrap_or_default()));
+    if let Err(e) = r {
+        eprintln!("kinora: could not save the sharing settings: {e}");
+    }
+}
+
+/// The local library as the library bridge last published it (and its `shape`), and what the server
+/// serves from it (built on first use after a change: it lists subtitle files on disk).
+struct Local {
+    titles: Option<Arc<Vec<Title>>>,
+    shape: u64,
+    built: Option<Built>,
+}
+
+/// A snapshot and what it was built from.
+struct Built {
+    shared: Shared,
+    shape: u64,
+    titles: Arc<Vec<Title>>,
+    at: Instant,
+    snap: Arc<Snapshot>,
+}
+
+static LOCAL: Mutex<Local> = Mutex::new(Local { titles: None, shape: 0, built: None });
+
+/// While only watch progress changed, the snapshot is rebuilt at most this often.
+const PROGRESS_REBUILD: Duration = Duration::from_secs(10);
+
+/// A hash of the titles without watch progress (position, duration, last played, watched): it changes
+/// when titles, items, names or pictures do, not every few seconds while something plays.
+fn shape(titles: &[Title]) -> u64 {
+    let mut titles = titles.to_vec();
+    for i in titles.iter_mut().flat_map(|t| &mut t.items) {
+        (i.position, i.duration, i.last_played, i.watched) = (0.0, 0.0, None, false);
+    }
+    let mut h = std::hash::DefaultHasher::new();
+    serde_json::to_vec(&titles).unwrap_or_default().hash(&mut h);
+    h.finish()
+}
+
+/// Called by the library bridge whenever its titles change (also on every progress save).
+pub fn set_local(titles: Vec<Title>) {
+    let shape = shape(&titles);
+    let mut l = LOCAL.lock().unwrap();
+    (l.titles, l.shape) = (Some(Arc::new(titles)), shape);
+}
+
+fn local() -> Arc<Vec<Title>> {
+    LOCAL.lock().unwrap().titles.clone().unwrap_or_default()
+}
+
+/// The kind of the open pairing dialog ("connect" or "allow"), None when `pairing` is "". Claimed here
+/// (any thread) before the dialog shows, so a pairing request and Connect cannot replace each other's dialog.
+static DIALOG: Mutex<Option<&'static str>> = Mutex::new(None);
+
+/// Opens the dialog of `kind` in `open` unless another one is open (which stays as it is).
+fn claim_dialog(open: &mut Option<&'static str>, kind: &'static str) -> bool {
+    if open.is_some() {
+        return false;
+    }
+    *open = Some(kind);
+    true
+}
+
+static THREAD: OnceLock<CxxQtThread<qobject::Share>> = OnceLock::new();
+static SVC: OnceLock<Arc<Svc>> = OnceLock::new();
+
+fn queue(f: impl FnOnce(Pin<&mut qobject::Share>) + Send + 'static) {
+    if let Some(t) = THREAD.get() {
+        let _ = t.queue(f);
+    }
+}
+
+/// Turns sharing on or off from another thread (the tray menu).
+pub fn set_enabled_later(on: bool) {
+    queue(move |s| s.set_enabled(on));
+}
+
+/// Publishes the device lists to QML again.
+fn changed() {
+    queue(|s| s.refresh());
+}
+
+/// The running service (None until it has started, a moment after launch).
+fn svc() -> Option<&'static Arc<Svc>> {
+    SVC.get()
+}
+
+struct Svc {
+    id: Arc<Identity>,
+    peers: Mutex<Peers>,
+    outbox: Mutex<Outbox>,
+    discovery: Option<Discovery>,
+    sharing: AtomicBool,
+    /// Devices seen on the network, by id.
+    found: Mutex<HashMap<String, Found>>,
+    /// Paired devices whose last library request worked.
+    online: Mutex<HashSet<String>>,
+    /// Cached libraries of paired devices (image names point into their cache), by id.
+    remote: Mutex<BTreeMap<String, WireLibrary>>,
+    /// Peers whose images are being downloaded.
+    fetching: Mutex<HashSet<String>>,
+    /// What paired devices play from here: peer id → title name.
+    watching: Mutex<HashMap<String, String>>,
+    /// The Allow dialog's answer.
+    answer: Mutex<Option<oneshot::Sender<bool>>>,
+    /// The Connect dialog's pairing task, and its "Codes match" answer once the code shows.
+    connecting: Mutex<Option<tokio::task::AbortHandle>>,
+    confirm: Mutex<Option<oneshot::Sender<bool>>>,
+    /// The HTTPS server task and its port while sharing is on.
+    server: Mutex<Option<(tokio::task::JoinHandle<()>, u16)>>,
+    /// Serializes `serve` and `stop_serving` (sharing turned on and off quickly).
+    toggle: tokio::sync::Mutex<()>,
+    /// Wakes the poll loop at once (a device appeared, was paired, or progress was queued).
+    poll: tokio::sync::Notify,
+}
+
+fn peer_dir(id: &str) -> PathBuf {
+    share::dir().join("peers").join(id)
+}
+
+/// A plain image name from another device, safe to join to a folder (see `safe_image_name`).
+fn plain(name: &str) -> bool {
+    kinora_core::share::client::safe_image_name(name)
+}
+
+/// Points a peer library's image names into its cache folder, relative to the images folder
+/// (`Library.images + posterFile` then finds them); names that are not plain file names are dropped.
+fn localize(mut lib: WireLibrary, peer: &str) -> WireLibrary {
+    let fix = |f: &mut Option<String>| *f = f.take().filter(|n| plain(n)).map(|n| format!("../share/peers/{peer}/images/{n}"));
+    for t in &mut lib.titles {
+        fix(&mut t.poster_file);
+        fix(&mut t.backdrop_file);
+        for i in &mut t.items {
+            fix(&mut i.still_file);
+        }
+    }
+    lib
+}
+
+/// Image names of a library (as the peer sent them).
+fn image_names(lib: &WireLibrary) -> Vec<String> {
+    let mut names: Vec<String> = lib
+        .titles
+        .iter()
+        .flat_map(|t| [&t.poster_file, &t.backdrop_file].into_iter().chain(t.items.iter().map(|i| &i.still_file)))
+        .flatten()
+        .filter(|n| plain(n))
+        .cloned()
+        .collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
+/// `nearby` for QML: devices on the network, by name.
+fn nearby_json(found: &HashMap<String, Found>, peers: &[Peer]) -> Value {
+    let mut list: Vec<&Found> = found.values().collect();
+    list.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then(a.id.cmp(&b.id)));
+    list.iter().map(|f| json!({"id": f.id, "name": f.name, "paired": peers.iter().any(|p| p.id == f.id)})).collect()
+}
+
+/// `peers` for QML: paired devices, by name.
+fn peers_json(peers: &[Peer], online: &HashSet<String>, watching: &HashMap<String, String>) -> Value {
+    let mut list: Vec<&Peer> = peers.iter().collect();
+    list.sort_by_key(|p| p.name.to_lowercase());
+    list.iter()
+        .map(|p| {
+            let w = watching.get(&p.id).map_or("", String::as_str);
+            json!({"id": p.id, "name": p.name, "online": online.contains(&p.id), "watching": w})
+        })
+        .collect()
+}
+
+impl Svc {
+    async fn start() -> kinora_core::Result<Arc<Svc>> {
+        let dir = share::dir();
+        let id = Arc::new(Identity::load_or_create(&dir)?);
+        let peers = Peers::load(dir.join("peers.json"));
+        let mut remote = BTreeMap::new();
+        for p in peers.all() {
+            let cached = tokio::fs::read(peer_dir(&p.id).join("library.json")).await.ok();
+            if let Some(lib) = cached.and_then(|b| serde_json::from_slice::<WireLibrary>(&b).ok()) {
+                remote.insert(p.id.clone(), localize(lib, &p.id));
+            }
+        }
+        let discovery = Discovery::new().map_err(|e| eprintln!("kinora: {e}")).ok();
+        Ok(Arc::new(Svc {
+            id,
+            peers: Mutex::new(peers),
+            outbox: Mutex::new(Outbox::load(dir.join("outbox.json"))),
+            discovery,
+            sharing: AtomicBool::new(options().enabled),
+            found: Mutex::default(),
+            online: Mutex::default(),
+            remote: Mutex::new(remote),
+            fetching: Mutex::default(),
+            watching: Mutex::default(),
+            answer: Mutex::default(),
+            connecting: Mutex::default(),
+            confirm: Mutex::default(),
+            server: Mutex::default(),
+            toggle: tokio::sync::Mutex::new(()),
+            poll: tokio::sync::Notify::new(),
+        }))
+    }
+
+    fn peer(&self, id: &str) -> Option<Peer> {
+        self.peers.lock().unwrap().get(id).cloned()
+    }
+
+    /// A pinned client for paired device `id`, when it is on the network.
+    fn client(&self, id: &str) -> Option<Client> {
+        let p = self.peer(id)?;
+        let addr = self.found.lock().unwrap().get(id)?.addr;
+        Some(Client::new(self.id.clone(), addr, p.fingerprint).named(&p.name))
+    }
+
+    fn discovered(&self, ev: DiscoveryEvent) {
+        match ev {
+            DiscoveryEvent::Found(f) => {
+                let paired = self.peer(&f.id).is_some();
+                self.found.lock().unwrap().insert(f.id.clone(), f);
+                if paired {
+                    self.poll.notify_one();
+                }
+            }
+            DiscoveryEvent::Lost(id) => {
+                self.found.lock().unwrap().remove(&id);
+            }
+        }
+        changed();
+    }
+
+    /// Serves and announces this library (port 47821, or a free one when that is taken), unless
+    /// sharing was turned off meanwhile (then `stop_serving` follows).
+    async fn serve(self: &Arc<Self>) {
+        let _one = self.toggle.lock().await;
+        if !self.sharing() || self.server.lock().unwrap().is_some() {
+            return;
+        }
+        let listener = match tokio::net::TcpListener::bind(("0.0.0.0", share::PORT)).await {
+            Ok(l) => Ok(l),
+            Err(_) => tokio::net::TcpListener::bind(("0.0.0.0", 0)).await,
+        };
+        let listener = match listener {
+            Ok(l) => l,
+            Err(e) => {
+                let text = format!("Could not start sharing: {e}");
+                return queue(move |s| s.set_error(QString::from(&text)));
+            }
+        };
+        let port = listener.local_addr().map_or(share::PORT, |a| a.port());
+        let (id, host) = (self.id.clone(), self.clone());
+        let task = tokio::spawn(async move {
+            if let Err(e) = server::serve(listener, id, host).await {
+                let text = format!("Could not start sharing: {e}");
+                queue(move |s| s.set_error(QString::from(&text)));
+            }
+        });
+        if let Some((old, _)) = self.server.lock().unwrap().replace((task, port)) {
+            old.abort();
+        }
+        self.announce();
+    }
+
+    fn announce(&self) {
+        let Some(port) = self.server.lock().unwrap().as_ref().map(|s| s.1) else { return };
+        if let Some(d) = &self.discovery {
+            d.withdraw(&self.id.device_id);
+            if let Err(e) = d.announce(&self.id.device_id, &options().name, port) {
+                eprintln!("kinora: {e}");
+            }
+        }
+    }
+
+    /// Open connections see `sharing() == false` and stop at once. Nothing when sharing was turned
+    /// on again meanwhile (then `serve` follows, or already runs).
+    async fn stop_serving(&self) {
+        let _one = self.toggle.lock().await;
+        if self.sharing() {
+            return;
+        }
+        if let Some((task, _)) = self.server.lock().unwrap().take() {
+            task.abort();
+        }
+        if let Some(d) = &self.discovery {
+            d.withdraw(&self.id.device_id);
+        }
+    }
+
+    /// Every 10 s (or when woken): asks each paired device on the network for its library.
+    async fn poll_loop(self: Arc<Self>) {
+        loop {
+            let peers: Vec<Peer> = self.peers.lock().unwrap().all().to_vec();
+            let (mut online, mut changed_libs) = (HashSet::new(), false);
+            for p in &peers {
+                let Some(c) = self.client(&p.id) else { continue };
+                let since = self.remote.lock().unwrap().get(&p.id).map_or(0, |l| l.version);
+                match c.library(since).await {
+                    Ok(lib) => {
+                        online.insert(p.id.clone());
+                        if let Some(lib) = lib {
+                            changed_libs |= self.keep_library(p, lib, &c).await;
+                        }
+                        self.flush(&p.id, &c).await;
+                    }
+                    Err(e) if self.online.lock().unwrap().contains(&p.id) => eprintln!("kinora: {}: {e}", p.name),
+                    Err(_) => {}
+                }
+            }
+            let before = std::mem::replace(&mut *self.online.lock().unwrap(), online.clone());
+            if changed_libs || before != online {
+                super::library::republish_later();
+                changed();
+            }
+            tokio::select! {
+                _ = tokio::time::sleep(Duration::from_secs(10)) => {}
+                _ = self.poll.notified() => {}
+            }
+        }
+    }
+
+    /// Whether `id` is still paired. When it is not (removed meanwhile), its cache folder is removed
+    /// (again: a write may have raced the removal).
+    async fn still_paired(&self, id: &str) -> bool {
+        if is_paired(self.peers.lock().unwrap().all(), id) {
+            return true;
+        }
+        let _ = tokio::fs::remove_dir_all(peer_dir(id)).await;
+        false
+    }
+
+    /// Caches a new library of `p` (file and memory) and downloads its missing images.
+    async fn keep_library(self: &Arc<Self>, p: &Peer, lib: WireLibrary, c: &Client) -> bool {
+        if !self.still_paired(&p.id).await {
+            return false;
+        }
+        let dir = peer_dir(&p.id);
+        let _ = tokio::fs::create_dir_all(dir.join("images")).await;
+        if let Err(e) = tokio::fs::write(dir.join("library.json"), serde_json::to_vec(&lib).unwrap_or_default()).await {
+            eprintln!("kinora: could not cache the library of {}: {e}", p.name);
+        }
+        if !self.still_paired(&p.id).await {
+            return false;
+        }
+        let names = image_names(&lib);
+        {
+            // Under the peers lock: `unpair` drops the cached library only after removing the peer.
+            let peers = self.peers.lock().unwrap();
+            if !is_paired(peers.all(), &p.id) {
+                return false;
+            }
+            self.remote.lock().unwrap().insert(p.id.clone(), localize(lib, &p.id));
+        }
+        if self.fetching.lock().unwrap().insert(p.id.clone()) {
+            let (svc, c, id) = (self.clone(), c.clone(), p.id.clone());
+            tokio::spawn(async move {
+                let mut got = false;
+                for n in names {
+                    if !svc.still_paired(&id).await {
+                        break;
+                    }
+                    let file = dir.join("images").join(&n);
+                    if tokio::fs::try_exists(&file).await.unwrap_or(false) {
+                        continue;
+                    }
+                    if let Ok(data) = c.image(&n).await {
+                        got |= tokio::fs::write(&file, data).await.is_ok();
+                    }
+                }
+                svc.still_paired(&id).await; // removes what the last write left after a Remove
+                svc.fetching.lock().unwrap().remove(&id);
+                if got {
+                    super::library::republish_later();
+                }
+            });
+        }
+        true
+    }
+
+    /// Sends progress queued for `peer`; what fails stays queued.
+    async fn flush(&self, peer: &str, c: &Client) {
+        let pending = self.outbox.lock().unwrap().pending(peer);
+        let mut sent = Vec::new();
+        for u in pending {
+            if c.progress(&u).await.is_err() {
+                break;
+            }
+            sent.push(u);
+        }
+        if !sent.is_empty() {
+            self.outbox.lock().unwrap().sent(peer, &sent);
+            self.poll.notify_one(); // the owner's library changed: fetch it
+        }
+    }
+}
+
+impl Host for Svc {
+    fn sharing(&self) -> bool {
+        self.sharing.load(Ordering::SeqCst)
+    }
+
+    fn name(&self) -> String {
+        options().name
+    }
+
+    /// Called on a blocking thread (it may build the snapshot).
+    fn snapshot(&self) -> Arc<Snapshot> {
+        let shared = options().shared();
+        let (titles, shape) = {
+            let l = LOCAL.lock().unwrap();
+            let titles = l.titles.clone().unwrap_or_default();
+            if let Some(b) = &l.built
+                && b.shared == shared
+                && b.shape == l.shape
+                && (Arc::ptr_eq(&b.titles, &titles) || b.at.elapsed() < PROGRESS_REBUILD)
+            {
+                return b.snap.clone();
+            }
+            (titles, l.shape)
+        };
+        // Built without the lock: `set_local` (GUI thread) must never wait for the disk.
+        let snap = Arc::new(Snapshot::new(&titles, shared, paths::images_dir()));
+        let mut l = LOCAL.lock().unwrap();
+        if l.titles.as_ref().is_some_and(|t| Arc::ptr_eq(t, &titles)) {
+            l.built = Some(Built { shared, shape, titles, at: Instant::now(), snap: snap.clone() });
+        }
+        snap
+    }
+
+    fn peer(&self, fingerprint: &str) -> Option<Peer> {
+        self.peers.lock().unwrap().by_fingerprint(fingerprint).cloned()
+    }
+
+    fn paired(&self, peer: Peer) {
+        self.peers.lock().unwrap().add(peer);
+        self.poll.notify_one();
+        changed();
+    }
+
+    fn progress(&self, _from: &Peer, update: ProgressUpdate) {
+        // Not on this async worker: the snapshot may need building.
+        crate::RT.spawn_blocking(move || {
+            let Some(svc) = svc() else { return };
+            if let Some(path) = svc.snapshot().file(&update.item) {
+                super::library::apply_remote_progress_later(path.to_string_lossy().into_owned(), update);
+            }
+        });
+    }
+
+    fn watching(&self, from: &Peer, item: Option<&str>) {
+        match item {
+            Some(item) => {
+                let name = local()
+                    .iter()
+                    .find(|t| t.items.iter().any(|i| export::item_id(&i.path) == item))
+                    .map_or_else(String::new, |t| t.name.clone());
+                self.watching.lock().unwrap().insert(from.id.clone(), name);
+            }
+            None => {
+                self.watching.lock().unwrap().remove(&from.id);
+            }
+        }
+        changed();
+    }
+
+    fn ask_pair(&self, name: String, code: String) -> Pin<Box<dyn Future<Output = bool> + Send>> {
+        // This device's own Connect dialog is open: Deny, and leave that dialog alone.
+        if !claim_dialog(&mut DIALOG.lock().unwrap(), "allow") {
+            return Box::pin(async { false });
+        }
+        let (tx, rx) = oneshot::channel();
+        *self.answer.lock().unwrap() = Some(tx);
+        // The window may be hidden in the tray (or minimized): bring it up, as the tray's Open does.
+        super::library::open_later(vec![]);
+        queue(move |mut s| {
+            s.as_mut().set_error(QString::default());
+            s.set_pairing(QString::from(&json!({"kind": "allow", "name": name, "code": code}).to_string()));
+        });
+        Box::pin(async move {
+            // Answered, timed out or cancelled by the other device: the dialog closes.
+            struct Close;
+            impl Drop for Close {
+                fn drop(&mut self) {
+                    queue(|s| s.close_dialog("allow"));
+                }
+            }
+            let _close = Close;
+            rx.await.unwrap_or(false)
+        })
+    }
+}
+
+/// Paired devices' cached libraries (for the merged library).
+pub fn remote_libraries() -> Vec<(String, WireLibrary)> {
+    svc().map(|s| s.remote.lock().unwrap().iter().map(|(id, l)| (id.clone(), l.clone())).collect()).unwrap_or_default()
+}
+
+/// Paired device id → (name, online).
+pub fn devices() -> HashMap<String, (String, bool)> {
+    let Some(s) = svc() else { return HashMap::new() };
+    // Locks in the order `refresh` takes them: peers, then online.
+    let peers = s.peers.lock().unwrap();
+    let online = s.online.lock().unwrap();
+    peers.all().iter().map(|p| (p.id.clone(), (p.name.clone(), online.contains(&p.id)))).collect()
+}
+
+/// Whether device `id` is among `peers` (cached data and queued progress are kept only for those).
+fn is_paired(peers: &[Peer], id: &str) -> bool {
+    peers.iter().any(|p| p.id == id)
+}
+
+/// Whether paired device `id` can be reached now: its last library request worked and it is still
+/// announced on the network (a device that quits or stops sharing withdraws at once).
+pub fn reachable(id: &str) -> bool {
+    let Some(s) = svc() else { return false };
+    // One lock at a time (`refresh` takes found before online).
+    let online = s.online.lock().unwrap().contains(id);
+    online && s.found.lock().unwrap().contains_key(id)
+}
+
+/// Watch progress for an item of paired device `peer`: queued, and sent at once when it can be.
+/// Nothing for a device that is no longer paired.
+pub fn send_progress(peer: &str, u: ProgressUpdate) {
+    let Some(svc) = svc() else { return };
+    {
+        // Under the peers lock: `unpair` clears the queue only after removing the peer.
+        let peers = svc.peers.lock().unwrap();
+        if !is_paired(peers.all(), peer) {
+            return;
+        }
+        svc.outbox.lock().unwrap().push(peer, u);
+    }
+    if let Some(c) = svc.client(peer) {
+        let peer = peer.to_string();
+        crate::RT.spawn(async move { svc.flush(&peer, &c).await });
+    }
+}
+
+/// The relay mpv plays paired devices' files through (127.0.0.1 only); started on the first remote play.
+static RELAY: OnceLock<Relay> = OnceLock::new();
+
+/// What mpv opens for `target`: a paired device's item (`kinora://<device>/<item>`) goes through the
+/// relay, anything else as it is. None for a remote item while the relay is not running yet.
+pub fn mpv_target(target: &str) -> Option<String> {
+    resolve(target, RELAY.get())
+}
+
+fn resolve(target: &str, relay: Option<&Relay>) -> Option<String> {
+    match merge::parse_remote(target) {
+        Some((peer, item)) => relay.map(|r| r.url(peer, item)),
+        None => Some(target.to_string()),
+    }
+}
+
+/// Starts the relay (once); false when it could not.
+pub async fn start_relay() -> bool {
+    if RELAY.get().is_some() {
+        return true;
+    }
+    match Relay::start(Arc::new(|peer: &str| svc()?.client(peer))).await {
+        Ok(r) => {
+            let _ = RELAY.set(r); // started twice at once: the spare one stops when dropped
+            true
+        }
+        Err(e) => {
+            eprintln!("kinora: could not start the relay: {e}");
+            false
+        }
+    }
+}
+
+/// Relay URLs and file names of the subtitles next to a paired device's video.
+pub fn sub_urls(target: &str) -> Vec<(String, String)> {
+    let (Some((peer, item)), Some(relay), Some(svc)) = (merge::parse_remote(target), RELAY.get(), svc()) else { return vec![] };
+    let remote = svc.remote.lock().unwrap();
+    let subs = remote.get(peer).and_then(|l| l.titles.iter().flat_map(|t| &t.items).find(|i| i.id == item)).map(|i| i.subs.clone());
+    subs.unwrap_or_default().into_iter().enumerate().map(|(n, name)| (relay.sub_url(peer, item, n), name)).collect()
+}
+
+/// The name of paired device `id`.
+pub fn device_name_of(id: &str) -> String {
+    svc().and_then(|s| s.peer(id)).map_or_else(|| "The other device".into(), |p| p.name)
+}
+
+/// Starts pairing with `found`; the dialog follows the steps.
+fn pair(svc: &'static Arc<Svc>, found: Found) {
+    let task = crate::RT.spawn(async move {
+        let client = Client::for_pairing(svc.id.clone(), found.addr).named(&found.name);
+        let confirm = {
+            let id = found.id.clone();
+            move |code: String| {
+                let (tx, rx) = oneshot::channel();
+                *svc.confirm.lock().unwrap() = Some(tx);
+                queue(move |s| s.update_connect(&id, |d| d["code"] = code.into()));
+                async move { rx.await.unwrap_or(false) }
+            }
+        };
+        let r = client.pair(&options().name, confirm).await;
+        svc.connecting.lock().unwrap().take();
+        match r {
+            Ok(peer) => {
+                svc.peers.lock().unwrap().add(peer);
+                svc.poll.notify_one();
+                queue(move |s| s.close_dialog("connect"));
+            }
+            Err(e) => {
+                let text = match e {
+                    kinora_core::Error::Offline => format!("{} is not reachable. Check that it is on and on the same network.", found.name),
+                    e => e.to_string(),
+                };
+                queue(move |s| s.set_error(QString::from(&text)));
+            }
+        }
+        changed();
+    });
+    if let Some(old) = svc.connecting.lock().unwrap().replace(task.abort_handle()) {
+        old.abort();
+    }
+}
+
+/// Removes paired device `id` here: its cached library, queued progress and open connections go too.
+fn unpair(svc: &Arc<Svc>, id: &str) {
+    svc.peers.lock().unwrap().remove(id);
+    svc.remote.lock().unwrap().remove(id);
+    svc.online.lock().unwrap().remove(id);
+    svc.watching.lock().unwrap().remove(id);
+    let queued = svc.outbox.lock().unwrap().pending(id);
+    svc.outbox.lock().unwrap().sent(id, &queued);
+    let dir = peer_dir(id);
+    crate::RT.spawn(async move {
+        let _ = tokio::fs::remove_dir_all(dir).await;
+    });
+}
+
+pub struct ShareRust {
+    enabled: bool,
+    options: QString,
+    nearby: QString,
+    peers: QString,
+    pairing: QString,
+    error: QString,
+    tray: bool,
+    /// Held while a paired device streams from here.
+    awake: Option<KeepAwake>,
+}
+
+impl Default for ShareRust {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            options: QString::from("{}"),
+            nearby: QString::from("[]"),
+            peers: QString::from("[]"),
+            pairing: QString::default(),
+            error: QString::default(),
+            tray: super::native::ffi::kinora_tray_available(),
+            awake: None,
+        }
+    }
+}
+
+impl cxx_qt::Initialize for qobject::Share {
+    fn initialize(self: Pin<&mut Self>) {
+        let _ = THREAD.set(self.qt_thread());
+        self.refresh();
+        // At login the tray may come up after Kinora: look again for a while (its icon then shows).
+        crate::RT.spawn(async {
+            for _ in 0..15 {
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                changed();
+            }
+        });
+        crate::RT.spawn(async {
+            let svc = match Svc::start().await {
+                Ok(s) => s,
+                Err(e) => return eprintln!("kinora: sharing is not available: {e}"),
+            };
+            let svc = SVC.get_or_init(|| svc);
+            if let Some(d) = &svc.discovery {
+                let s = svc.clone();
+                if let Err(e) = d.browse(move |ev| s.discovered(ev)) {
+                    eprintln!("kinora: {e}");
+                }
+            }
+            if svc.sharing.load(Ordering::SeqCst) {
+                svc.serve().await;
+            }
+            tokio::spawn(svc.clone().poll_loop());
+            super::library::republish_later();
+            changed();
+        });
+    }
+}
+
+impl qobject::Share {
+    /// Publishes settings and device lists to QML; keeps this device awake while someone watches.
+    pub fn refresh(mut self: Pin<&mut Self>) {
+        let tray = super::native::ffi::kinora_tray_available();
+        if *self.tray() != tray {
+            self.as_mut().rust_mut().tray = tray;
+            self.as_mut().tray_changed();
+        }
+        let o = options();
+        if *self.enabled() != o.enabled {
+            self.as_mut().rust_mut().enabled = o.enabled;
+            self.as_mut().enabled_changed();
+        }
+        let opts = json!({"enabled": o.enabled, "name": o.name, "movies": o.movies, "series": o.series, "videos": o.videos, "atLogin": o.at_login});
+        self.as_mut().set_options(QString::from(&opts.to_string()));
+        let Some(svc) = svc() else {
+            return super::native::ffi::kinora_tray_update(o.enabled, "");
+        };
+        let (nearby, peers, streaming, line) = {
+            let peers = svc.peers.lock().unwrap();
+            let watching = svc.watching.lock().unwrap();
+            // The tray menu's "<device> is watching <title>".
+            let line = watching.iter().next().map_or_else(String::new, |(id, title)| {
+                let name = peers.get(id).map_or("A device", |p| p.name.as_str());
+                if title.is_empty() { format!("{name} is watching") } else { format!("{name} is watching {title}") }
+            });
+            (
+                nearby_json(&svc.found.lock().unwrap(), peers.all()),
+                peers_json(peers.all(), &svc.online.lock().unwrap(), &watching),
+                !watching.is_empty(),
+                line,
+            )
+        };
+        super::native::ffi::kinora_tray_update(o.enabled, &line);
+        self.as_mut().set_nearby(QString::from(&nearby.to_string()));
+        self.as_mut().set_peers(QString::from(&peers.to_string()));
+        if streaming != self.rust().awake.is_some() {
+            self.as_mut().rust_mut().awake = streaming.then(KeepAwake::new);
+        }
+    }
+
+    pub fn set_enabled(mut self: Pin<&mut Self>, on: bool) {
+        change_options(|o| o.enabled = on);
+        self.as_mut().refresh();
+        let Some(svc) = svc() else { return };
+        svc.sharing.store(on, Ordering::SeqCst);
+        if on {
+            crate::RT.spawn(svc.serve());
+        } else {
+            crate::RT.spawn(svc.stop_serving());
+        }
+    }
+
+    pub fn set_option(self: Pin<&mut Self>, key: &QString, json: &QString) {
+        let Ok(value) = serde_json::from_str::<Value>(&json.to_string()) else { return };
+        let key = key.to_string();
+        if key == "enabled" {
+            return self.set_enabled(value.as_bool().unwrap_or(false));
+        }
+        change_options(|o| {
+            let mut obj = serde_json::to_value(&*o).unwrap_or_default();
+            obj[key.as_str()] = value;
+            match serde_json::from_value::<Options>(obj) {
+                Ok(new) => *o = new,
+                Err(e) => eprintln!("kinora: bad value for sharing option {key}: {e}"),
+            }
+            if o.name.trim().is_empty() {
+                o.name = device_name();
+            }
+            o.name = o.name.trim().chars().take(64).collect();
+        });
+        if key == "name"
+            && let Some(svc) = svc()
+        {
+            crate::RT.spawn(async { svc.announce() });
+        }
+        if key == "atLogin" {
+            let on = options().at_login;
+            crate::RT.spawn_blocking(move || {
+                if let Err(e) = crate::platform::autostart::set(on) {
+                    let text = format!("Could not change the start at login: {e}");
+                    queue(move |s| s.set_error(QString::from(&text)));
+                }
+            });
+        }
+        self.refresh();
+    }
+
+    pub fn connect_to(mut self: Pin<&mut Self>, id: &QString) {
+        let Some(svc) = svc() else { return };
+        let id = id.to_string();
+        let Some(found) = svc.found.lock().unwrap().get(&id).cloned() else { return };
+        // The error would land in the open dialog (and hide its buttons), so this is only logged; the
+        // dialog is modal, so this is a click racing a pairing request that just opened.
+        if !claim_dialog(&mut DIALOG.lock().unwrap(), "connect") {
+            return eprintln!("kinora: Finish the open pairing first.");
+        }
+        self.as_mut().set_error(QString::default());
+        let dialog = json!({"kind": "connect", "id": id, "name": found.name, "code": "", "waiting": false});
+        self.as_mut().set_pairing(QString::from(&dialog.to_string()));
+        pair(svc, found);
+    }
+
+    pub fn cancel_pairing(mut self: Pin<&mut Self>) {
+        if let Some(svc) = svc() {
+            if let Some(task) = svc.connecting.lock().unwrap().take() {
+                task.abort();
+            }
+            svc.confirm.lock().unwrap().take();
+            if let Some(tx) = svc.answer.lock().unwrap().take() {
+                let _ = tx.send(false);
+            }
+        }
+        self.as_mut().set_error(QString::default());
+        self.clear_pairing();
+    }
+
+    pub fn answer_pairing(self: Pin<&mut Self>, allow: bool) {
+        let Some(svc) = svc() else { return };
+        let kind = serde_json::from_str::<Value>(&self.pairing().to_string()).ok().and_then(|d| d["kind"].as_str().map(String::from));
+        match kind.as_deref() {
+            Some("allow") => {
+                if let Some(tx) = svc.answer.lock().unwrap().take() {
+                    let _ = tx.send(allow);
+                }
+                self.clear_pairing();
+            }
+            Some("connect") if allow => {
+                let tx = svc.confirm.lock().unwrap().take();
+                if let Some(tx) = tx {
+                    let _ = tx.send(true);
+                    let id = self.pairing_id();
+                    self.update_connect(&id, |d| d["waiting"] = true.into());
+                }
+            }
+            Some("connect") => self.cancel_pairing(),
+            _ => {}
+        }
+    }
+
+    pub fn remove_peer(self: Pin<&mut Self>, id: &QString) {
+        let Some(svc) = svc() else { return };
+        unpair(svc, &id.to_string());
+        super::library::republish_later();
+        self.refresh();
+    }
+
+    fn pairing_id(&self) -> String {
+        serde_json::from_str::<Value>(&self.pairing().to_string()).ok().and_then(|d| d["id"].as_str().map(String::from)).unwrap_or_default()
+    }
+
+    /// Changes the Connect dialog for device `id` (if it is still the open one).
+    fn update_connect(self: Pin<&mut Self>, id: &str, f: impl FnOnce(&mut Value)) {
+        let Ok(mut d) = serde_json::from_str::<Value>(&self.pairing().to_string()) else { return };
+        if d["kind"] == "connect" && d["id"] == id {
+            f(&mut d);
+            self.set_pairing(QString::from(&d.to_string()));
+        }
+    }
+
+    /// Closes the dialog if it is of `kind` (an error stays up until Cancel).
+    fn close_dialog(self: Pin<&mut Self>, kind: &str) {
+        let open = serde_json::from_str::<Value>(&self.pairing().to_string()).is_ok_and(|d| d["kind"] == kind);
+        if open && self.error().is_empty() {
+            self.clear_pairing();
+        }
+    }
+
+    /// Closes the pairing dialog, whichever it is.
+    fn clear_pairing(self: Pin<&mut Self>) {
+        *DIALOG.lock().unwrap() = None;
+        self.set_pairing(QString::default());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kinora_core::library::models::Kind;
+
+    fn found(id: &str, name: &str) -> Found {
+        Found { id: id.into(), name: name.into(), addr: "192.168.1.5:47821".parse().unwrap(), protocol: 1 }
+    }
+
+    fn peer(id: &str, name: &str) -> Peer {
+        Peer { id: id.into(), name: name.into(), fingerprint: "f".into(), added: Default::default() }
+    }
+
+    #[test]
+    fn device_lists_for_qml() {
+        let found: HashMap<String, Found> = [found("b", "pc"), found("a", "Laptop")].into_iter().map(|f| (f.id.clone(), f)).collect();
+        let peers = [peer("b", "PC"), peer("c", "Attic")];
+        assert_eq!(
+            nearby_json(&found, &peers),
+            json!([{"id": "a", "name": "Laptop", "paired": false}, {"id": "b", "name": "pc", "paired": true}])
+        );
+        let online = HashSet::from(["b".to_string()]);
+        let watching = HashMap::from([("b".to_string(), "Film".to_string())]);
+        assert_eq!(
+            peers_json(&peers, &online, &watching),
+            json!([{"id": "c", "name": "Attic", "online": false, "watching": ""}, {"id": "b", "name": "PC", "online": true, "watching": "Film"}])
+        );
+    }
+
+    #[test]
+    fn watch_progress_does_not_change_the_shape() {
+        let t = Title::new(Kind::Movie, "Film".into(), None, vec![Default::default()]);
+        let mut played = t.clone();
+        played.items[0].position = 600.0;
+        played.items[0].duration = 5400.0;
+        played.items[0].watched = true;
+        played.items[0].last_played = Some(Default::default());
+        assert_eq!(shape(std::slice::from_ref(&t)), shape(&[played]));
+        let mut renamed = t.clone();
+        renamed.name = "Other".into();
+        assert_ne!(shape(std::slice::from_ref(&t)), shape(&[renamed]));
+        assert_ne!(shape(std::slice::from_ref(&t)), shape(&[]));
+    }
+
+    #[test]
+    fn data_is_kept_only_for_paired_devices() {
+        let peers = [peer("a", "PC"), peer("b", "Laptop")];
+        assert!(is_paired(&peers, "a"));
+        assert!(!is_paired(&peers, "c"));
+        assert!(!is_paired(&peers[1..], "a")); // removed
+        assert!(!is_paired(&[], "a"));
+    }
+
+    #[test]
+    fn one_pairing_dialog_at_a_time() {
+        let mut open = None;
+        assert!(claim_dialog(&mut open, "connect"));
+        // A pairing request while Connect is open is denied; the Connect dialog stays.
+        assert!(!claim_dialog(&mut open, "allow"));
+        assert_eq!(open, Some("connect"));
+        open = None;
+        assert!(claim_dialog(&mut open, "allow"));
+        // Connect while the Allow dialog is open is refused.
+        assert!(!claim_dialog(&mut open, "connect"));
+        assert_eq!(open, Some("allow"));
+    }
+
+    #[test]
+    fn remote_targets_play_through_the_relay() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let relay = rt.block_on(Relay::start(Arc::new(|_: &str| None))).unwrap();
+        let url = resolve("kinora://pc/ab", Some(&relay)).unwrap();
+        assert!(url.starts_with("http://127.0.0.1:") && url.ends_with("/pc/ab"), "{url}");
+        assert_eq!(resolve("kinora://pc/ab", None), None);
+        assert_eq!(resolve("/films/a.mkv", None).as_deref(), Some("/films/a.mkv"));
+        assert_eq!(resolve("https://x.tv/a.m3u8", Some(&relay)).as_deref(), Some("https://x.tv/a.m3u8"));
+        drop(relay);
+    }
+
+    #[test]
+    fn peer_images_stay_in_their_cache() {
+        let mut t = Title::new(Kind::Movie, "Film".into(), None, vec![Default::default()]);
+        t.poster_file = Some("w500_a.jpg".into());
+        t.backdrop_file = Some("../../etc/passwd".into());
+        t.items[0].still_file = Some(".hidden".into());
+        let mut bad = Title::new(Kind::Movie, "Other".into(), None, vec![Default::default(), Default::default()]);
+        bad.poster_file = Some("%2e%2e%2fx.jpg".into());
+        bad.backdrop_file = Some("a b.jpg".into());
+        bad.items[0].still_file = Some("x?y.jpg".into());
+        bad.items[1].still_file = Some("x#y\n".into());
+        let lib = export::library(&[t, bad], Shared { movies: true, series: true, videos: true });
+        assert_eq!(image_names(&lib), ["w500_a.jpg"]);
+        let lib = localize(lib, "pc");
+        assert_eq!(lib.titles[0].poster_file.as_deref(), Some("../share/peers/pc/images/w500_a.jpg"));
+        assert_eq!(lib.titles[0].backdrop_file, None);
+        assert_eq!(lib.titles[0].items[0].still_file, None);
+    }
+}

@@ -10,6 +10,27 @@ impl qobject::Player {
             self.as_mut().rust_mut().pending = Some((target, start));
             return;
         }
+        // A paired device's file plays through the local relay, which starts on first use.
+        let Some(url) = share::mpv_target(&target) else {
+            self.as_mut().set_waiting(true);
+            let thread = self.qt_thread();
+            crate::RT.spawn(async move {
+                let ok = share::start_relay().await;
+                let _ = thread.queue(move |mut p| {
+                    if p.target().to_string() != target {
+                        return; // something else was opened meanwhile
+                    }
+                    if ok {
+                        p.load(target, start);
+                    } else {
+                        let name = p.name().to_string();
+                        p.as_mut().set_failure(QString::from(&format!("Could not play “{name}”: the connection to the other device could not start.")));
+                        p.stop();
+                    }
+                });
+            });
+            return;
+        };
         self.set_str("pause", "no"); // keep-open leaves mpv paused at the end of the previous file
         {
             let mut r = self.as_mut().rust_mut();
@@ -25,7 +46,7 @@ impl qobject::Player {
         // The `start` option instead of loadfile's per-file options: their index argument needs mpv 0.38+.
         // It is reset on FILE_LOADED so later files do not inherit it.
         self.set_str("start", &if start > 5.0 { start.to_string() } else { "0".into() });
-        self.cmd(&["loadfile", &target, "replace"]);
+        self.cmd(&["loadfile", &url, "replace"]);
         let key = kinora_core::playback::intros::key(&target);
         let intro = key.as_deref().and_then(|k| self.as_mut().intros().get(k));
         {
@@ -50,7 +71,8 @@ impl qobject::Player {
         self.as_mut().set_resume_offer(if start > 5.0 { start } else { 0.0 });
         self.as_mut().set_active(true);
         if let Some(t) = &self.rust().thumbs {
-            t.use_target((!e.live).then(|| e.target.clone()));
+            // No scrub previews for a paired device's file: they would read it a second time over the network.
+            t.use_target((!e.live && !is_remote(&e.target)).then(|| e.target.clone()));
         }
         self.as_mut().load(e.target, start);
         self.sync_system();
@@ -113,6 +135,23 @@ impl qobject::Player {
         } else {
             self.stop();
         }
+    }
+
+    /// A paired device's file stopped because the device went away: keep the place (saved by `stop`)
+    /// and offer to try again from there.
+    pub(super) fn lost(mut self: Pin<&mut Self>) {
+        let target = self.target().to_string();
+        let Some((peer, _)) = merge::parse_remote(&target) else { return self.stop() };
+        let device = share::device_name_of(peer);
+        let position = *self.position();
+        let index = *self.queue_index();
+        let mut entries = self.rust().entries.clone();
+        if let Some(e) = entries.get_mut(index as usize) {
+            e.start = position;
+        }
+        let queue = serde_json::to_string(&entries).unwrap_or_default();
+        self.as_mut().stop();
+        self.unreachable(&QString::from(&device), position, &QString::from(&queue), index);
     }
 
     pub fn stop(mut self: Pin<&mut Self>) {

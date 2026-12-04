@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import app.kinora
 
 // A title in a grid or row: poster with progress and watched check, name and subtitle (LibraryView.PosterCard).
@@ -10,6 +11,15 @@ Item {
     signal menu()
     implicitWidth: posterWidth
     implicitHeight: art.height + 52
+    // Files on a paired device that is off: shown, not playable.
+    opacity: title.offline ? 0.35 : 1
+    // KText: the device name comes from the other device (no rich text).
+    ToolTip {
+        visible: card.title.offline && hover.hovered
+        delay: 400
+        contentItem: KText { text: card.title.deviceName + " is off" }
+        background: Rectangle { color: Theme.side; radius: 8; border.color: Theme.line }
+    }
     readonly property bool movie: title.kind === "movie"
     readonly property var resume: title.resume >= 0 ? title.items[title.resume] : null
 
@@ -44,6 +54,21 @@ Item {
             visible: card.movie && card.resume !== null && card.resume.fraction > 0
             value: card.resume ? card.resume.fraction : 0
             fill: Theme.text
+        }
+        // All of its files are on another device: that device's name.
+        Rectangle {
+            visible: card.title.remote
+            anchors { top: art.top; left: art.left; margins: 8 }
+            width: Math.min(art.width - 16, device.implicitWidth + 16); height: 24; radius: 12
+            color: Qt.rgba(0, 0, 0, 0.55)
+            Row {
+                id: device
+                x: 8; anchors.verticalCenter: parent.verticalCenter
+                spacing: 5
+                Icon { name: "monitor"; size: 12; anchors.verticalCenter: parent.verticalCenter }
+                KText { text: card.title.deviceName; font.pixelSize: 11; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter
+                        width: Math.min(implicitWidth, art.width - 50) }
+            }
         }
         Rectangle {
             visible: card.title.allWatched

@@ -81,7 +81,7 @@ Rectangle {
         Rectangle { visible: side.settings; width: parent.width - 16; x: 8; height: 1; color: Qt.rgba(1, 1, 1, 0.07) }
         Item { visible: side.settings; width: 1; height: 10 }
         Repeater {
-            model: side.settings ? ["General", "Playback", "Video", "Audio", "Subtitles", "Library", "Shortcuts", "Plugins", "Advanced"] : []
+            model: side.settings ? ["General", "Playback", "Video", "Audio", "Subtitles", "Library", "Sharing", "Shortcuts", "Plugins", "Advanced"] : []
             Nav {
                 required property string modelData
                 label: modelData
@@ -117,9 +117,26 @@ Rectangle {
         x: 14; width: parent.width - 28
         anchors { bottom: parent.bottom; bottomMargin: Prefs.tiling ? 24 : 14 }
         spacing: 8
-        // With window buttons in the corner, settings live here (see Shell's search box).
+        // Paired devices: a green dot while they can be reached, else "off".
+        Column {
+            width: parent.width
+            Repeater {
+                model: JSON.parse(Share.peers)
+                Item {
+                    required property var modelData
+                    width: parent.width; height: 30
+                    Icon { name: "monitor"; size: 16; x: 14; anchors.verticalCenter: parent.verticalCenter; tint: Theme.dim }
+                    KText { x: 42; width: parent.width - 90; anchors.verticalCenter: parent.verticalCenter
+                            text: modelData.name; color: Theme.soft; font.pixelSize: 13 }
+                    Rectangle { visible: modelData.online; width: 8; height: 8; radius: 4; color: "#5bd49a"
+                                anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter } }
+                    KText { visible: !modelData.online; text: "off"; color: Theme.dim; font.pixelSize: 12
+                            anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter } }
+                }
+            }
+        }
+        // Settings live here on every system (not in the top bar).
         Nav {
-            visible: !Prefs.tiling
             icon: "settings"; label: "Settings"
             onActivated: side.openSettings()
         }

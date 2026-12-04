@@ -12,6 +12,7 @@ pub mod wishlist;
 
 use crate::library::models::{FolderKind, Item, Kind, MatchStatus, Title};
 use crate::services::tmdb::{Tmdb, year_of};
+use crate::share::progress::ProgressUpdate;
 use crate::util::natural_cmp;
 use crate::metadata::parser;
 use crate::Result;
@@ -258,6 +259,47 @@ impl Library {
             i.watched = false; // rewatching a finished title
         }
         crate::log_err(self.save());
+    }
+
+    /// Watch progress from another device. Applied only when newer than this item's last_played
+    /// and not more than 5 minutes in the future (a clock that is ahead would win every later
+    /// update); the position is clamped into 0..=duration.
+    pub fn apply_remote_progress(&mut self, path: &str, u: &ProgressUpdate) -> bool {
+        if u.at > Utc::now() + chrono::Duration::minutes(5) {
+            return false;
+        }
+        let position = u.position.clamp(0.0, u.duration.max(0.0));
+        let Some(i) = self
+            .titles
+            .iter_mut()
+            .flat_map(|t| t.items.iter_mut())
+            .find(|i| i.path == path)
+        else {
+            return false;
+        };
+        if i.last_played.is_some_and(|t| t >= u.at) {
+            return false;
+        }
+        match u.watched {
+            Some(w) => {
+                i.watched = w;
+                i.position = if w { 0.0 } else { position };
+            }
+            None if u.duration <= 0.0 => return false,
+            None => {
+                i.position = position;
+                i.duration = u.duration;
+                if position / u.duration > 0.92 {
+                    i.watched = true;
+                    i.position = 0.0;
+                } else if position > 30.0 {
+                    i.watched = false;
+                }
+            }
+        }
+        i.last_played = Some(u.at);
+        crate::log_err(self.save());
+        true
     }
 
     /// "Clear Watch History".
@@ -598,6 +640,68 @@ mod tests {
         lib.update_progress(&path, 1200.0, 6000.0); // rewatch
         let i = &lib.titles()[0].items[0];
         assert!(!i.watched && i.in_progress());
+    }
+
+    #[test]
+    fn remote_progress_applies_only_when_newer() {
+        use crate::share::progress::ProgressUpdate;
+        let (mut lib, dir) = make();
+        let f = touch(dir.path(), "Movie.2020.mkv");
+        lib.add(std::slice::from_ref(&f));
+        let path = path_str(&f);
+        let t = Utc::now();
+        let u = |position: f64, watched: Option<bool>, at| ProgressUpdate {
+            item: "x".into(),
+            position,
+            duration: 6000.0,
+            watched,
+            at,
+        };
+        assert!(lib.apply_remote_progress(&path, &u(600.0, None, t)));
+        assert_eq!(lib.titles()[0].items[0].position, 600.0);
+        assert_eq!(lib.titles()[0].items[0].last_played, Some(t));
+        let older = t - chrono::Duration::seconds(10);
+        assert!(!lib.apply_remote_progress(&path, &u(10.0, None, older)));
+        assert!(!lib.apply_remote_progress(&path, &u(10.0, None, t)));
+        assert_eq!(lib.titles()[0].items[0].position, 600.0);
+        let newer = t + chrono::Duration::seconds(10);
+        assert!(lib.apply_remote_progress(&path, &u(1200.0, Some(true), newer)));
+        let i = &lib.titles()[0].items[0];
+        assert!(i.watched && i.position == 0.0);
+        assert!(!lib.apply_remote_progress("/nowhere.mkv", &u(1.0, None, newer)));
+        assert!(Library::load(dir.path().join("library.json")).titles()[0].items[0].watched);
+    }
+
+    #[test]
+    fn remote_progress_from_the_future_is_ignored_and_positions_are_clamped() {
+        use crate::share::progress::ProgressUpdate;
+        let (mut lib, dir) = make();
+        let f = touch(dir.path(), "Movie.2020.mkv");
+        lib.add(std::slice::from_ref(&f));
+        let path = path_str(&f);
+        let u = |position: f64, duration: f64, watched: Option<bool>, at| ProgressUpdate {
+            item: "x".into(),
+            position,
+            duration,
+            watched,
+            at,
+        };
+        let now = Utc::now();
+        // A clock 10 minutes ahead would win every later update: ignored.
+        let ahead = now + chrono::Duration::minutes(10);
+        assert!(!lib.apply_remote_progress(&path, &u(600.0, 6000.0, None, ahead)));
+        assert_eq!(lib.titles()[0].items[0].last_played, None);
+        // A minute ahead is normal skew.
+        let t = now + chrono::Duration::minutes(1);
+        assert!(lib.apply_remote_progress(&path, &u(-5.0, 6000.0, None, t)));
+        assert_eq!(lib.titles()[0].items[0].position, 0.0);
+        let t = t + chrono::Duration::seconds(1);
+        assert!(lib.apply_remote_progress(&path, &u(9000.0, 6000.0, Some(false), t)));
+        assert_eq!(lib.titles()[0].items[0].position, 6000.0);
+        let t = t + chrono::Duration::seconds(1);
+        assert!(!lib.apply_remote_progress(&path, &u(10.0, 0.0, None, t)));
+        assert!(lib.apply_remote_progress(&path, &u(10.0, 0.0, Some(false), t)));
+        assert_eq!(lib.titles()[0].items[0].position, 0.0);
     }
 
     #[test]

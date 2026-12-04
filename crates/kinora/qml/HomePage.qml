@@ -13,7 +13,7 @@ Flickable {
     clip: true
     ScrollBar.vertical: ScrollBar {}
 
-    readonly property var media: shell.titles.filter(t => t.kind !== "video")
+    readonly property var media: shell.shown.filter(t => t.kind !== "video")
     readonly property var continuing: media.filter(t => t.continuing).sort((a, b) => b.lastPlayedMs - a.lastPlayedMs)
     readonly property var recent: media.slice().reverse().slice(0, 24)
     readonly property var hero: continuing.length ? continuing[0] : recent[0]
@@ -91,6 +91,7 @@ Flickable {
                 }
             }
 
+            DeviceChips { shell: page.shell; x: 40; y: 94; width: parent.width - 80 }
             Column {
                 id: copy
                 visible: !!page.hero

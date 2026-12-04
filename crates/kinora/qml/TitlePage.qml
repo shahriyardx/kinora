@@ -27,7 +27,7 @@ Flickable {
         if (t.year) parts.push(t.year)
         if (t.rating) parts.push("★ " + t.rating.toFixed(1))
         parts.push(...t.genres.slice(0, 3))
-        if (t.status === "notFound") parts.push("No match found. Right-click the poster → Fix Match.")
+        if (t.status === "notFound" && !t.remote) parts.push("No match found. Right-click the poster → Fix Match.")
         if (t.status === "pending") parts.push("Waiting for metadata")
         return parts.join(" · ")
     }
@@ -105,6 +105,7 @@ Flickable {
                 Item { width: 1; height: 2 }
                 KButton {
                     visible: !!page.resume
+                    enabled: !!page.resume && !page.resume.offline
                     accent: true
                     implicitHeight: 44
                     iconName: "play"
@@ -148,6 +149,7 @@ Flickable {
                     id: ep
                     required property var modelData
                     width: parent.width; height: 110
+                    opacity: modelData.offline ? 0.35 : 1
                     radius: 18
                     color: hov.hovered ? Qt.rgba(1, 1, 1, 0.08) : Theme.card
                     Poster {
@@ -191,8 +193,17 @@ Flickable {
                         anchors { right: parent.right; rightMargin: 20; verticalCenter: parent.verticalCenter }
                         name: "circle-check"; size: 20; opacity: 0.6
                     }
-                    HoverHandler { id: hov; cursorShape: Qt.PointingHandCursor }
-                    TapHandler { id: tap; onTapped: Library.play(page.title.id, ep.modelData.path, false) }
+                    // An episode on another device: its name (and "is off" while it cannot play).
+                    Row {
+                        visible: ep.modelData.device !== ""
+                        anchors { right: parent.right; rightMargin: 52; top: parent.top; topMargin: 12 }
+                        spacing: 5
+                        Icon { name: "monitor"; size: 13; opacity: 0.7; anchors.verticalCenter: parent.verticalCenter }
+                        KText { text: ep.modelData.deviceName + (ep.modelData.offline ? " is off" : ""); color: Theme.muted; font.pixelSize: 12
+                                anchors.verticalCenter: parent.verticalCenter }
+                    }
+                    HoverHandler { id: hov; cursorShape: ep.modelData.offline ? Qt.ArrowCursor : Qt.PointingHandCursor }
+                    TapHandler { id: tap; enabled: !ep.modelData.offline; onTapped: Library.play(page.title.id, ep.modelData.path, false) }
                     scale: tap.pressed ? 0.98 : 1
                     Behavior on scale { NumberAnimation { duration: 120 } }
                 }

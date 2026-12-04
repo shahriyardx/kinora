@@ -1,7 +1,9 @@
 //! The mpv player exposed to QML (port of MPVPlayer.swift plus the queue and stop logic of AppModel.swift).
 use std::ffi::CString;
 use super::settings::{plugin_paths, settings, update, update_quiet};
+use super::share;
 use super::thumbs::Thumbnailer;
+use kinora_core::share::merge;
 use crate::platform::keep_awake::KeepAwake;
 use crate::platform::media_keys::{MediaControlEvent, MediaKeys, MediaPosition, NowPlaying, SeekDirection};
 use core::pin::Pin;
@@ -79,6 +81,10 @@ pub mod qobject {
         /// Playback stopped and the queue was cleared.
         #[qsignal]
         fn stopped(self: Pin<&mut Player>);
+        /// A file on a paired device stopped because the device can no longer be reached. `queue`
+        /// and `index` play it again from `position` (Try again).
+        #[qsignal]
+        fn unreachable(self: Pin<&mut Player>, device: &QString, position: f64, queue: &QString, index: i32);
         /// A plugin asked for a notice (`script-message kinora-toast <text> [icon]`).
         #[qsignal]
         fn toast(self: Pin<&mut Player>, text: &QString, icon: &QString);
@@ -284,6 +290,18 @@ pub fn normalize_target(t: &str) -> String {
     std::path::absolute(t).map_or(t.to_owned(), |p| p.to_string_lossy().into_owned())
 }
 
+/// A library item on a paired device (`kinora://<device>/<item>`).
+fn is_remote(target: &str) -> bool {
+    kinora_core::share::merge::parse_remote(target).is_some()
+}
+
+/// Whether playback of `target` that failed or broke off ends in the "no longer reachable" dialog:
+/// only for a paired device's file while `reachable` says that device is not; otherwise it is the usual
+/// "Could not play" failure.
+fn device_lost(target: &str, reachable: impl Fn(&str) -> bool) -> bool {
+    merge::parse_remote(target).is_some_and(|(peer, _)| !reachable(peer))
+}
+
 fn entry_for(target: String) -> Entry {
     let name = match target.split_once("://") {
         Some((_, rest)) => rest.split('/').next().unwrap_or(&target).to_owned(),
@@ -381,5 +399,14 @@ mod tests {
         assert_eq!(super::format_time(65.4), "1:05");
         assert_eq!(super::entry_for("/m/The Film.mkv".into()).name, "The Film");
         assert_eq!(super::entry_for("https://example.com/live/x.m3u8".into()).name, "example.com");
+    }
+
+    #[test]
+    fn only_an_unreachable_device_is_lost() {
+        let online = |peer: &str| peer == "pc";
+        assert!(super::device_lost("kinora://attic/ab12", online));
+        assert!(!super::device_lost("kinora://pc/ab12", online));
+        assert!(!super::device_lost("/films/a.mkv", online));
+        assert!(!super::device_lost("https://x.tv/a.m3u8", |_| false));
     }
 }

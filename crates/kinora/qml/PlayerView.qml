@@ -19,6 +19,13 @@ Item {
     readonly property bool hasVideo: tracks.length === 0 || tracks.some(t => t.type === "video")
     readonly property bool music: !hasVideo && Player.duration > 0
     readonly property bool isLocal: /^(\/|[A-Za-z]:[\\/])/.test(Player.target)
+    // A library item on a paired device ("kinora://<device id>/<item>"): that device's name.
+    readonly property string streamingFrom: {
+        const m = /^kinora:\/\/([^\/]+)\//.exec(Player.target)
+        if (!m) return ""
+        const p = JSON.parse(Share.peers).find(p => p.id === m[1])
+        return p ? p.name : "another device"
+    }
 
     // "S1E2 · Name" entries (from the library) put the code in the eyebrow.
     readonly property var code: /^(S\d+E\d+) · (.*)$/.exec(Player.name)
@@ -448,7 +455,22 @@ Item {
                 KText { text: Torrents.badge; font.pixelSize: 13; font.features: ({ "tnum": 1 }); anchors.verticalCenter: parent.verticalCenter }
             }
         }
+        Rectangle {
+            visible: view.streamingFrom !== ""
+            anchors { right: winButtons.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+            width: streaming.implicitWidth + 28; height: 36
+            radius: 18
+            color: Qt.rgba(0, 0, 0, 0.45)
+            Row {
+                id: streaming
+                anchors.centerIn: parent
+                spacing: 8
+                Icon { name: "monitor"; size: 16; anchors.verticalCenter: parent.verticalCenter }
+                KText { text: "Streaming from " + view.streamingFrom; font.pixelSize: 13; anchors.verticalCenter: parent.verticalCenter }
+            }
+        }
         WindowButtons {
+            id: winButtons
             // Same row as the back button, at the opposite end.
             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
             fullscreenButton: true

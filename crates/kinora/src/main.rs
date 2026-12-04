@@ -7,12 +7,14 @@ mod bridge {
     pub mod native;
     pub mod player;
     pub mod settings;
+    pub mod share;
     pub mod streams;
     pub mod subtitles;
     pub mod thumbs;
     pub mod torrents;
 }
 mod platform {
+    pub mod autostart;
     pub mod keep_awake;
     pub mod media_keys;
     #[cfg(target_os = "macos")]
@@ -21,7 +23,7 @@ mod platform {
 }
 
 use bridge::native::ffi;
-use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QUrl};
+use cxx_qt_lib::{QQmlApplicationEngine, QUrl};
 use std::sync::LazyLock;
 
 /// The one tokio runtime for network and disk work; results go back to Qt with `CxxQtThread::queue`.
@@ -78,7 +80,14 @@ fn main() {
     }
 
     ffi::kinora_init_graphics();
-    let mut app = QGuiApplication::new();
+    // `--background` (start at login) opens no window, but only while sharing is on: without it
+    // there would be nothing to do and no tray icon to reach Kinora.
+    let background = bridge::share::options().enabled;
+    let qt_args: Vec<String> = std::env::args_os()
+        .map(|a| a.to_string_lossy().into_owned())
+        .filter(|a| background || a != "--background")
+        .collect();
+    ffi::kinora_create_app(&qt_args);
     ffi::kinora_fix_locale();
     #[cfg(target_os = "macos")]
     ffi::kinora_install_file_open_handler();
@@ -88,7 +97,7 @@ fn main() {
         ffi::kinora_register_thumbs(engine.as_mut());
         engine.load(&QUrl::from("qrc:/qt/qml/app/kinora/qml/Main.qml"));
     }
-    let code = app.as_mut().map(|a| a.exec()).unwrap_or(1);
+    let code = ffi::kinora_exec();
     // End the process here, without destructors or C/C++ exit handlers: mpv and Qt's render thread
     // are still running, and tearing either down (or Qt's global objects) can wait on the other.
     // Everything that must be kept was saved in aboutToQuit (Player.shutdown, Library, settings).

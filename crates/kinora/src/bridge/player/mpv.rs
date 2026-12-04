@@ -143,6 +143,10 @@ impl qobject::Player {
                     self.set_str("pause", "no");
                     self.set_str("speed", &settings().default_speed.to_string());
                     self.as_mut().restore_file_prefs();
+                    // Subtitles next to a paired device's video (mpv cannot list that folder).
+                    for (url, name) in share::sub_urls(&self.target().to_string()) {
+                        self.cmd(&["sub-add", &url, "auto", &name]);
+                    }
                     self.as_mut().refresh_tags();
                     self.as_mut().refresh_info();
                 }
@@ -160,9 +164,11 @@ impl qobject::Player {
                     if why.contains("youtube-dl failed") || why.contains("[generic]") {
                         why = "the stream did not open (it may be offline, or blocked outside its country)".into();
                     }
-                    let name = self.name().to_string();
-                    self.as_mut().set_failure(QString::from(&format!("Could not play “{name}”: {why}.")));
-                    self.as_mut().stop();
+                    if device_lost(&self.target().to_string(), share::reachable) {
+                        self.as_mut().lost();
+                        continue;
+                    }
+                    self.as_mut().fail(&why);
                 }
             }
         }
@@ -222,6 +228,16 @@ impl qobject::Player {
             ("chapter", Val::None) => self.set_chapter(-1),
             ("track-list", Val::Str(s)) => self.set_tracks(QString::from(&s)),
             ("chapter-list", Val::Str(s)) => self.set_chapters(QString::from(&s)),
+            // A stream from a paired device that broke off looks like an early end: keep the place.
+            ("eof-reached", Val::Flag(true))
+                if self.rust().file_ready && is_remote(&self.target().to_string()) && *self.duration() - *self.position() > 10.0 =>
+            {
+                if device_lost(&self.target().to_string(), share::reachable) {
+                    self.lost()
+                } else {
+                    self.fail("the stream from the other device broke off")
+                }
+            }
             ("eof-reached", Val::Flag(true)) if self.rust().file_ready => {
                 // Save "finished" before auto-advance changes the current entry.
                 let (target, d) = (self.target().clone(), *self.duration());
@@ -231,6 +247,13 @@ impl qobject::Player {
             }
             _ => {}
         }
+    }
+
+    /// "Could not play “<name>”: <why>." and stop.
+    fn fail(mut self: Pin<&mut Self>, why: &str) {
+        let name = self.name().to_string();
+        self.as_mut().set_failure(QString::from(&format!("Could not play “{name}”: {why}.")));
+        self.stop();
     }
 
     pub(super) fn refresh_tags(self: Pin<&mut Self>) {
