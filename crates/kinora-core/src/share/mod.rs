@@ -4,8 +4,8 @@
 // pub mod export;
 pub mod identity;
 // pub mod merge;
-// pub mod pairing;
-// pub mod peers;
+pub mod pairing;
+pub mod peers;
 // pub mod progress;
 // pub mod relay;
 // pub mod server;
