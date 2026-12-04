@@ -10,6 +10,7 @@ pub mod paths;
 pub mod playback;
 pub mod prefs;
 pub mod services;
+pub mod share;
 pub mod streams;
 pub mod util;
 
