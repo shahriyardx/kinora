@@ -34,6 +34,8 @@ pub struct Settings {
     pub last_volume: f64,
     pub volume_step: i64,
     pub normalize_audio: bool,
+    /// Night mode: compresses loud scenes so dialogue and explosions sit closer together. Replaces normalization.
+    pub night_audio: bool,
     pub eq_preset: String,
     pub audio_channels: String,
     pub alang: String,
@@ -67,6 +69,8 @@ pub struct Settings {
     pub folder_kinds: std::collections::HashMap<String, crate::library::models::FolderKind>,
     /// Plugin names, sorted.
     pub disabled_plugins: Vec<String>,
+    /// Plugin options set in Settings → Plugins: plugin name → option key → value.
+    pub plugin_options: std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>,
     pub keymap: Keymap,
 }
 
@@ -95,6 +99,7 @@ impl Default for Settings {
             last_volume: 100.0,
             volume_step: 5,
             normalize_audio: false,
+            night_audio: false,
             eq_preset: s("flat"),
             audio_channels: s("auto-safe"),
             alang: s(""),
@@ -120,6 +125,7 @@ impl Default for Settings {
             watched_folders: vec![],
             folder_kinds: Default::default(),
             disabled_plugins: vec![],
+            plugin_options: Default::default(),
             keymap: Keymap::default(),
         }
     }
@@ -147,6 +153,7 @@ impl Settings {
             watched_folders: std::mem::take(&mut self.watched_folders),
             folder_kinds: std::mem::take(&mut self.folder_kinds),
             disabled_plugins: std::mem::take(&mut self.disabled_plugins),
+            plugin_options: std::mem::take(&mut self.plugin_options),
             keymap: std::mem::take(&mut self.keymap),
             ..d
         };
@@ -187,7 +194,9 @@ pub fn mpv_options(s: &Settings) -> Vec<(String, String)> {
         _ => "spline36",
     };
     let mut af = vec![];
-    if s.normalize_audio {
+    if s.night_audio {
+        af.push("lavfi=[acompressor=threshold=0.0625:ratio=6:attack=20:release=250:makeup=4]".to_string());
+    } else if s.normalize_audio {
         af.push("dynaudnorm".to_string());
     }
     if let Some(eq) = eq_preset(&s.eq_preset) {
@@ -213,6 +222,7 @@ pub fn mpv_options(s: &Settings) -> Vec<(String, String)> {
         ("af", af.join(",")),
         ("alang", s.alang.clone()),
         ("slang", s.slang.clone()),
+        ("script-opts", crate::playback::plugins::script_opts(&s.plugin_options)),
         ("sub-auto", s.sub_auto.clone()),
         (
             "sub-font",
@@ -382,6 +392,9 @@ mod tests {
             get(&o, "af"),
             ["dynaudnorm,lavfi=[equalizer=f=60:t=q:w=1:g=6,equalizer=f=170:t=q:w=1:g=4]"]
         );
+        let night = mpv_options(&Settings { night_audio: true, ..s.clone() });
+        assert!(get(&night, "af")[0].starts_with("lavfi=[acompressor="));
+        assert!(!get(&night, "af")[0].contains("dynaudnorm"));
         assert_eq!(get(&o, "sub-font"), ["Inter"]);
         assert_eq!(get(&o, "sub-font-size"), ["40"]);
         assert_eq!(get(&o, "sub-back-color"), ["#99000000"]);

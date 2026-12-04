@@ -65,6 +65,12 @@ pub mod qobject {
         #[qproperty(i32, thumb)]
         #[qproperty(QString, eq_preset, cxx_name = "eqPreset")]
         #[qproperty(bool, normalize)]
+        #[qproperty(bool, night)]
+        /// Plugins are loaded: keys without an action go to mpv.
+        #[qproperty(bool, plugins)]
+        /// Items plugins added to the right-click menu, as JSON [{id, label, checked}] (checked: true,
+        /// false or null for a plain item). Choosing one sends `script-message <id>`.
+        #[qproperty(QString, plugin_menu, cxx_name = "pluginMenu")]
         type Player = super::PlayerRust;
 
         /// Throttled playback progress (moves > 5 s, end of file, stop) for the library.
@@ -73,6 +79,9 @@ pub mod qobject {
         /// Playback stopped and the queue was cleared.
         #[qsignal]
         fn stopped(self: Pin<&mut Player>);
+        /// A plugin asked for a notice (`script-message kinora-toast <text> [icon]`).
+        #[qsignal]
+        fn toast(self: Pin<&mut Player>, text: &QString, icon: &QString);
 
         /// Plays files, paths or URLs as a new queue.
         #[qinvokable]
@@ -90,6 +99,11 @@ pub mod qobject {
         fn previous(self: Pin<&mut Player>);
         #[qinvokable]
         fn stop(self: Pin<&mut Player>);
+        /// Loads enabled plugins that are not loaded yet. True when a loaded one was turned off:
+        /// mpv cannot unload a script, so that needs a restart.
+        #[qinvokable]
+        #[cxx_name = "loadPlugins"]
+        fn load_plugins(self: Pin<&mut Player>) -> bool;
         /// On quit: saves the position and volume and sends mpv nothing (see `shutdown`).
         #[qinvokable]
         fn shutdown(self: Pin<&mut Player>);
@@ -118,10 +132,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "applyPrefs"]
         fn apply_prefs(self: Pin<&mut Player>);
-        /// Sets and saves the equalizer preset and loudness normalization.
+        /// Sets and saves the equalizer preset, loudness normalization and night mode.
         #[qinvokable]
         #[cxx_name = "setAudioFx"]
-        fn set_audio_fx(self: Pin<&mut Player>, eq_preset: &QString, normalize: bool);
+        fn set_audio_fx(self: Pin<&mut Player>, eq_preset: &QString, normalize: bool, night: bool);
         /// Saves the current frame to Pictures/Kinora; `stamp` is "yyyy-MM-dd HH.mm.ss".
         /// Returns the file path, or "" on failure.
         #[qinvokable]
@@ -192,6 +206,9 @@ pub struct PlayerRust {
     thumb: i32,
     eq_preset: QString,
     normalize: bool,
+    night: bool,
+    plugins: bool,
+    plugin_menu: QString,
 
     mpv: Option<Mpv>,
     thumbs: Option<Thumbnailer>,
@@ -217,11 +234,15 @@ pub struct PlayerRust {
     intro_end: f64,
     /// Learned intros (loaded on first use) and this file's season key.
     intros: Option<kinora_core::playback::intros::Intros>,
+    file_prefs: Option<kinora_core::playback::file_prefs::FilePrefs>,
     intro_key: Option<String>,
     /// Position when a user seek started, and whether playback has restarted since: the next
     /// time-pos is where it landed (see `learn_intro`).
     seek_from: Option<f64>,
     seek_landed: bool,
+    /// Plugin script paths given to mpv (at start and by `load_plugins`).
+    scripts: Vec<String>,
+    menu: Vec<serde_json::Value>,
 }
 
 enum Ev {
@@ -232,6 +253,7 @@ enum Ev {
     Seek,
     Failed(i32),
     Error(String),
+    Message(Vec<String>),
 }
 
 enum Val {
@@ -287,6 +309,8 @@ impl cxx_qt::Initialize for qobject::Player {
                 init.set_option(k, v)?;
             }
             if !scripts.is_empty() {
+                // Scripts read their options as they start, inside this initializer: before `apply_prefs`.
+                init.set_option("script-opts", kinora_core::playback::plugins::script_opts(&s.plugin_options).as_str())?;
                 init.set_option("scripts", scripts.join(if cfg!(windows) { ";" } else { ":" }).as_str())?;
             }
             Ok(())
@@ -320,6 +344,10 @@ impl cxx_qt::Initialize for qobject::Player {
             r.thumbs = Some(thumbs);
             r.eq_preset = QString::from(&s.eq_preset);
             r.normalize = s.normalize_audio;
+            r.plugins = !scripts.is_empty();
+            r.plugin_menu = QString::from("[]");
+            r.scripts = scripts;
+            r.night = s.night_audio;
             r.paused = true;
             r.speed = 1.0;
             r.chapter = -1;
@@ -338,7 +366,9 @@ impl cxx_qt::Initialize for qobject::Player {
 }
 
 mod controls;
+mod file_prefs;
 mod intro;
+mod plugins;
 mod mpv;
 mod queue;
 mod system;

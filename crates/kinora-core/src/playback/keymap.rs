@@ -18,6 +18,7 @@ pub enum Action {
     Next,
     Queue,
     FrameStep,
+    FrameBackStep,
     Slower,
     Faster,
     Screenshot,
@@ -27,7 +28,7 @@ pub enum Action {
 use Action::*;
 
 impl Action {
-    pub const ALL: [Action; 14] = [
+    pub const ALL: [Action; 15] = [
         PlayPause,
         SeekBack,
         SeekForward,
@@ -38,6 +39,7 @@ impl Action {
         Next,
         Queue,
         FrameStep,
+        FrameBackStep,
         Slower,
         Faster,
         Screenshot,
@@ -57,6 +59,7 @@ impl Action {
             Next => "next",
             Queue => "queue",
             FrameStep => "frameStep",
+            FrameBackStep => "frameBackStep",
             Slower => "slower",
             Faster => "faster",
             Screenshot => "screenshot",
@@ -76,6 +79,7 @@ impl Action {
             Next => "Next in queue",
             Queue => "Show Up Next",
             FrameStep => "Next frame",
+            FrameBackStep => "Previous frame",
             Slower => "Slower",
             Faster => "Faster",
             Screenshot => "Screenshot",
@@ -95,6 +99,7 @@ impl Action {
             Next => "n",
             Queue => "p",
             FrameStep => ".",
+            FrameBackStep => ",",
             Slower => "[",
             Faster => "]",
             Screenshot => "s",

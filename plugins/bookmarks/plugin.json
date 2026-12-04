@@ -1,0 +1,6 @@
+{
+  "title": "Bookmarks",
+  "version": "1.0.0",
+  "author": "Kinora",
+  "description": "Marks moments in a video and jumps back to them. B adds or removes a bookmark, J and Shift+J jump to the next and previous one."
+}

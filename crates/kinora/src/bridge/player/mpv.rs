@@ -105,6 +105,7 @@ impl qobject::Player {
                         Ev::Error(text.trim().to_owned())
                     }
                     Ok(Event::FileLoaded) => Ev::FileLoaded,
+                    Ok(Event::ClientMessage(args)) => Ev::Message(args.into_iter().map(str::to_owned).collect()),
                     Ok(Event::VideoReconfig) => Ev::VideoReconfig,
                     Ok(Event::PlaybackRestart) => Ev::PlaybackRestart,
                     Ok(Event::Seek) => Ev::Seek,
@@ -141,10 +142,12 @@ impl qobject::Player {
                     self.set_str("start", "none");
                     self.set_str("pause", "no");
                     self.set_str("speed", &settings().default_speed.to_string());
+                    self.as_mut().restore_file_prefs();
                     self.as_mut().refresh_tags();
                     self.as_mut().refresh_info();
                 }
                 Ev::VideoReconfig => self.as_mut().refresh_info(),
+                Ev::Message(args) => self.as_mut().plugin_message(&args),
                 Ev::Failed(code) => {
                     let mut why = self.rust().last_error.clone();
                     if why.is_empty() {

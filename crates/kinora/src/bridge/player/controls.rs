@@ -17,7 +17,13 @@ impl qobject::Player {
     }
 
     pub fn set(self: Pin<&mut Self>, name: &QString, value: &QString) {
-        self.set_str(&name.to_string(), &value.to_string());
+        let (name, value) = (name.to_string(), value.to_string());
+        self.set_str(&name, &value);
+        // Only the user's own choices (this is how the interface sets them) are remembered per file;
+        // plugins change tracks and speed too, but only for a moment.
+        if kinora_core::playback::file_prefs::PROPS.contains(&name.as_str()) {
+            self.remember(&name, &value);
+        }
     }
 
     pub fn get(&self, name: &QString) -> QString {
@@ -34,13 +40,15 @@ impl qobject::Player {
         self.cmd(&["sub-add", &normalize_target(&file.to_string()), "select"]);
     }
 
-    pub fn set_audio_fx(mut self: Pin<&mut Self>, eq_preset: &QString, normalize: bool) {
+    pub fn set_audio_fx(mut self: Pin<&mut Self>, eq_preset: &QString, normalize: bool, night: bool) {
         self.as_mut().set_eq_preset(eq_preset.clone());
         self.as_mut().set_normalize(normalize);
+        self.as_mut().set_night(night);
         let eq = eq_preset.to_string();
         update(|s| {
             s.eq_preset = eq;
             s.normalize_audio = normalize;
+            s.night_audio = night;
         });
         self.apply_prefs();
     }

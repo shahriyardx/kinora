@@ -74,11 +74,12 @@ Item {
         Player.set("sub-pos", String(Math.floor(controlsVisible ? Math.max(55, 100 - 190 / height * 100) : 100)))
     }
 
-    function flash(icon, text, progress) {
+    function flash(icon, text, progress, ms) {
         hud.icon = icon
         hud.text = text
         hud.progress = progress === undefined ? -1 : progress
         hud.shown = true
+        hudTimer.interval = ms || 900
         hudTimer.restart()
     }
 
@@ -194,8 +195,12 @@ Item {
                    { text: "A–B Loop (press to set A, B, clear)", action: () => Player.command(["ab-loop"]) },
                    { text: mini ? "Exit Mini Player" : "Mini Player", action: () => win.toggleMini() },
                    { text: "Always on Top", checked: win.onTop, enabled: !win.wayland, action: () => win.onTop = !win.onTop },
-                   { separator: true },
-                   { text: "Screenshot", action: takeScreenshot })
+                   { separator: true })
+        const pluginItems = JSON.parse(Player.pluginMenu || "[]").map(p => p.checked === null
+            ? { text: p.label, action: () => Player.command(["script-message", p.id]) }
+            : { text: p.label, checked: p.checked, action: () => Player.command(["script-message", p.id]) })
+        if (pluginItems.length) items.push({ text: "Plugins", items: pluginItems }, { separator: true })
+        items.push({ text: "Screenshot", action: takeScreenshot })
         if (isLocal) items.push({ text: "Show in Folder", action: () => Player.showInFolder() })
         // A file opened without being in the library can be kept on purpose.
         const cur = queue[Player.queueIndex]
@@ -205,6 +210,32 @@ Item {
                    { separator: true },
                    { text: "Back to Library", action: () => Player.stop() })
         return items
+    }
+
+    /// Plugins (mpv scripts) register their own key bindings: pass keys Kinora does not use on to
+    /// them, named as mpv names them ("x", "Ctrl+x", "Shift+LEFT", "F5"). On a Mac, Command is mpv's Meta.
+    function pluginKey(e) {
+        if (!Player.plugins) return
+        const named = { [Qt.Key_Left]: "LEFT", [Qt.Key_Right]: "RIGHT", [Qt.Key_Up]: "UP", [Qt.Key_Down]: "DOWN",
+                        [Qt.Key_Space]: "SPACE", [Qt.Key_Return]: "ENTER", [Qt.Key_Enter]: "KP_ENTER",
+                        [Qt.Key_Escape]: "ESC", [Qt.Key_Tab]: "TAB", [Qt.Key_Backspace]: "BS", [Qt.Key_Delete]: "DEL",
+                        [Qt.Key_Insert]: "INS", [Qt.Key_Home]: "HOME", [Qt.Key_End]: "END",
+                        [Qt.Key_PageUp]: "PGUP", [Qt.Key_PageDown]: "PGDWN" }
+        const m = e.modifiers
+        // With Ctrl, Alt or Command the text is a control or special character: use the key itself.
+        const chord = m & (Qt.ControlModifier | Qt.MetaModifier | Qt.AltModifier)
+        let name = named[e.key], shift = true
+        if (!name && e.key >= Qt.Key_F1 && e.key <= Qt.Key_F24) name = "F" + (e.key - Qt.Key_F1 + 1)
+        else if (!name && chord && e.key >= 0x21 && e.key < 0x7f) name = String.fromCharCode(e.key).toLowerCase()
+        else if (!name && e.text.length === 1 && e.text.trim() !== "") { name = e.text; shift = false }   // "A" already says Shift
+        if (!name) return
+        const mac = Qt.platform.os === "osx"
+        let mods = ""
+        if (m & Qt.ControlModifier) mods += mac ? "Meta+" : "Ctrl+"
+        if (m & Qt.MetaModifier) mods += mac ? "Ctrl+" : "Meta+"
+        if (m & Qt.AltModifier) mods += "Alt+"
+        if (shift && (m & Qt.ShiftModifier)) mods += "Shift+"
+        Player.command(["keypress", mods + name])
     }
 
     Keys.onPressed: e => {
@@ -217,7 +248,7 @@ Item {
             else if (e.key === Qt.Key_0) setSpeed(1)
             else if (e.key === Qt.Key_M && alt) win.toggleMini()
             else if (e.key === Qt.Key_L) Player.stop()
-            else return
+            else { pluginKey(e); return }
             e.accepted = true
             return
         }
@@ -234,8 +265,7 @@ Item {
         }
         const action = keymap[Theme.keyName(e)]
         if (!action) {
-            // Plugins (mpv scripts) register their own key bindings; pass the key on to them.
-            if (Prefs.plugins && e.text.length === 1) Player.command(["keypress", e.text])
+            pluginKey(e)
             return
         }
         e.accepted = true
@@ -262,6 +292,7 @@ Item {
         case "next": Player.next(); break
         case "queue": if (queue.length > 1) upNext = !upNext; break
         case "frameStep": Player.command(["frame-step"]); break
+        case "frameBackStep": Player.command(["frame-back-step"]); break
         case "slower": setSpeed(Math.max(0.25, Player.speed - 0.25)); break
         case "faster": setSpeed(Math.min(4, Player.speed + 0.25)); break
         case "screenshot": if (hasVideo) takeScreenshot(); break
@@ -293,6 +324,7 @@ Item {
     Connections {
         target: Player
         function onActiveChanged() { if (Player.active) { view.poke(); view.liftSubtitles() } }
+        function onToast(text, icon) { view.flash(icon, text, -1, 2500) }   // plugin notices are read, not glanced at
     }
 
     // MARK: video and surface
