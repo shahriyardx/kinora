@@ -9,7 +9,7 @@ Flickable {
     id: page
     property var shell
     property var title
-    contentHeight: content.height + 40
+    contentHeight: content.y + content.height + 40   // content starts 150 px down
     clip: true
     ScrollBar.vertical: ScrollBar {}
 
