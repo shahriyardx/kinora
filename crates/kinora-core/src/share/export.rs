@@ -3,6 +3,7 @@ use crate::library::models::{Kind, Title};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
@@ -127,29 +128,65 @@ pub fn library(titles: &[Title], shared: Shared) -> WireLibrary {
     WireLibrary { version, titles }
 }
 
-/// The video file of a shared item; None for unknown IDs and unshared categories.
-pub fn file_for(titles: &[Title], shared: Shared, item_id: &str) -> Option<PathBuf> {
-    titles
-        .iter()
-        .filter(|t| shared.includes(t.kind))
-        .flat_map(|t| &t.items)
-        .find(|i| self::item_id(&i.path) == item_id)
-        .map(|i| PathBuf::from(&i.path))
+/// What the server serves: the wire library plus item ID → file and the allowed image names.
+/// Building it lists the subtitles next to every video (disk), so the app builds it off the GUI
+/// thread, once per change of the titles or the shared categories, and `Host::snapshot` hands out
+/// the current one.
+pub struct Snapshot {
+    pub library: WireLibrary,
+    /// Item ID → (video, its subtitle names in `WireItem::subs` order).
+    files: HashMap<String, (PathBuf, Vec<String>)>,
+    images: HashSet<String>,
+    images_dir: PathBuf,
 }
 
-/// Subtitle `n` (in `subtitles_next_to` order) of a shared item.
-pub fn subtitle_for(titles: &[Title], shared: Shared, item_id: &str, n: usize) -> Option<PathBuf> {
-    subtitles_next_to(&file_for(titles, shared, item_id)?)
-        .into_iter()
-        .nth(n)
-}
+impl Snapshot {
+    /// `images_dir`: where poster, backdrop and still files are (`paths::images_dir()`).
+    pub fn new(titles: &[Title], shared: Shared, images_dir: PathBuf) -> Snapshot {
+        let library = library(titles, shared);
+        let shared_items = titles
+            .iter()
+            .filter(|t| shared.includes(t.kind))
+            .flat_map(|t| &t.items);
+        let wire_items = library.titles.iter().flat_map(|t| &t.items);
+        let files = shared_items
+            .zip(wire_items)
+            .map(|(i, w)| (w.id.clone(), (PathBuf::from(&i.path), w.subs.clone())))
+            .collect();
+        let images = library
+            .titles
+            .iter()
+            .flat_map(|t| {
+                let stills = t.items.iter().map(|i| &i.still_file);
+                [&t.poster_file, &t.backdrop_file].into_iter().chain(stills)
+            })
+            .filter_map(|f| f.clone())
+            .collect();
+        Snapshot {
+            library,
+            files,
+            images,
+            images_dir,
+        }
+    }
 
-/// True only for image names the exported library itself refers to.
-pub fn image_allowed(lib: &WireLibrary, name: &str) -> bool {
-    let is = |f: &Option<String>| f.as_deref() == Some(name);
-    lib.titles.iter().any(|t| {
-        is(&t.poster_file) || is(&t.backdrop_file) || t.items.iter().any(|i| is(&i.still_file))
-    })
+    /// The video file of a shared item; None for unknown IDs and unshared categories.
+    pub fn file(&self, item_id: &str) -> Option<&Path> {
+        self.files.get(item_id).map(|(p, _)| p.as_path())
+    }
+
+    /// Subtitle `n` of a shared item, by index into its `subs` (no folder listing).
+    pub fn subtitle(&self, item_id: &str, n: usize) -> Option<PathBuf> {
+        let (video, subs) = self.files.get(item_id)?;
+        Some(video.parent()?.join(subs.get(n)?))
+    }
+
+    /// The file of an image the library itself refers to; None for any other name.
+    pub fn image(&self, name: &str) -> Option<PathBuf> {
+        self.images
+            .contains(name)
+            .then(|| self.images_dir.join(name))
+    }
 }
 
 /// Siblings whose name starts with the video's stem and ends in srt/ass/ssa/vtt/sub, sorted.
@@ -216,15 +253,13 @@ mod tests {
             series: true,
             videos: false,
         };
-        let l = library(&lib(), shared);
-        assert_eq!(l.titles.len(), 1);
+        let s = Snapshot::new(&lib(), shared, "/img".into());
+        assert_eq!(s.library.titles.len(), 1);
         let clip = item_id("/home/me/Clips/clip.mp4");
-        assert_eq!(file_for(&lib(), shared, &clip), None);
-        assert_eq!(file_for(&lib(), shared, "0123456789abcdef"), None);
-        assert_eq!(
-            file_for(&lib(), Shared::ALL, &clip),
-            Some("/home/me/Clips/clip.mp4".into())
-        );
+        assert_eq!(s.file(&clip), None);
+        assert_eq!(s.file("0123456789abcdef"), None);
+        let s = Snapshot::new(&lib(), Shared::ALL, "/img".into());
+        assert_eq!(s.file(&clip), Some(Path::new("/home/me/Clips/clip.mp4")));
     }
     #[test]
     fn version_changes_with_content() {
@@ -240,10 +275,13 @@ mod tests {
     fn images_only_from_the_library() {
         let mut t = lib();
         t[0].poster_file = Some("w500_abc.jpg".into());
-        let l = library(&t, Shared::ALL);
-        assert!(image_allowed(&l, "w500_abc.jpg"));
-        assert!(!image_allowed(&l, "../../etc/passwd"));
-        assert!(!image_allowed(&l, "other.jpg"));
+        let s = Snapshot::new(&t, Shared::ALL, "/img".into());
+        assert_eq!(
+            s.image("w500_abc.jpg"),
+            Some(PathBuf::from("/img/w500_abc.jpg"))
+        );
+        assert_eq!(s.image("../../etc/passwd"), None);
+        assert_eq!(s.image("other.jpg"), None);
     }
     #[test]
     fn subtitles_next_to_the_video() {
@@ -270,14 +308,14 @@ mod tests {
             vec![item(video.to_str().unwrap())],
         )];
         let id = item_id(video.to_str().unwrap());
+        let s = Snapshot::new(&t, Shared::ALL, "/img".into());
         assert_eq!(
-            library(&t, Shared::ALL).titles[0].items[0].subs,
+            s.library.titles[0].items[0].subs,
             vec!["Film.ASS", "Film.en.srt"]
         );
-        assert_eq!(
-            subtitle_for(&t, Shared::ALL, &id, 1),
-            Some(dir.path().join("Film.en.srt"))
-        );
-        assert_eq!(subtitle_for(&t, Shared::ALL, &id, 2), None);
+        // By index into the list the client saw, without listing the folder again.
+        std::fs::remove_file(dir.path().join("Film.ASS")).unwrap();
+        assert_eq!(s.subtitle(&id, 1), Some(dir.path().join("Film.en.srt")));
+        assert_eq!(s.subtitle(&id, 2), None);
     }
 }

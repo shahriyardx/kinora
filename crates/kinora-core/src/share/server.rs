@@ -1,6 +1,6 @@
 //! The HTTPS server other devices talk to: mutual TLS 1.3, every route except pairing needs a
 //! paired client certificate (authorized by fingerprint through `Host::peer`).
-use crate::share::export::WireLibrary;
+use crate::share::export::Snapshot;
 use crate::share::identity::{self, Identity};
 use crate::share::pairing;
 use crate::share::peers::Peer;
@@ -45,10 +45,10 @@ const MAX_BODY: usize = 64 * 1024;
 pub trait Host: Send + Sync + 'static {
     fn sharing(&self) -> bool;
     fn name(&self) -> String;
-    fn library(&self) -> WireLibrary;
-    fn file(&self, item: &str) -> Option<PathBuf>;
-    fn subtitle(&self, item: &str, n: usize) -> Option<PathBuf>;
-    fn image(&self, name: &str) -> Option<PathBuf>;
+    /// The current library to serve. Build it with `Snapshot::new` when the titles or the shared
+    /// categories change and hand out the same `Arc` until then (the server calls this for every
+    /// request, on a blocking thread, so a lazy rebuild here does not stall other connections).
+    fn snapshot(&self) -> Arc<Snapshot>;
     fn peer(&self, fingerprint: &str) -> Option<Peer>;
     fn paired(&self, peer: Peer);
     fn progress(&self, from: &Peer, update: ProgressUpdate);
@@ -408,6 +408,10 @@ async fn handle(ctx: Arc<Ctx>, fp: &str, src: IpAddr, req: Request<Incoming>) ->
     if !ctx.host.sharing() {
         return status(StatusCode::SERVICE_UNAVAILABLE);
     }
+    let host = ctx.host.clone();
+    let Ok(snap) = tokio::task::spawn_blocking(move || host.snapshot()).await else {
+        return status(StatusCode::INTERNAL_SERVER_ERROR);
+    };
     let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
     let range = req.headers().get(header::RANGE).cloned();
     match (req.method(), parts.as_slice()) {
@@ -416,14 +420,13 @@ async fn handle(ctx: Arc<Ctx>, fp: &str, src: IpAddr, req: Request<Incoming>) ->
                 q.split('&')
                     .find_map(|kv| kv.strip_prefix("since=")?.parse::<u64>().ok())
             });
-            let lib = ctx.host.library();
-            if since == Some(lib.version) {
+            if since == Some(snap.library.version) {
                 status(StatusCode::NO_CONTENT)
             } else {
-                json(&lib)
+                json(&snap.library)
             }
         }
-        (&Method::GET, ["v1", "image", name]) => match ctx.host.image(name) {
+        (&Method::GET, ["v1", "image", name]) => match snap.image(name) {
             Some(p) => match tokio::fs::read(p).await {
                 Ok(data) => {
                     Response::new(Full::new(Bytes::from(data)).map_err(|e| match e {}).boxed())
@@ -433,11 +436,11 @@ async fn handle(ctx: Arc<Ctx>, fp: &str, src: IpAddr, req: Request<Incoming>) ->
             None => status(StatusCode::NOT_FOUND),
         },
         (&Method::GET, ["v1", "file", item]) => {
-            let file = ctx.host.file(item);
+            let file = snap.file(item).map(PathBuf::from);
             send_file(&ctx, peer, fp, file, range, Some(item.to_string())).await
         }
         (&Method::GET, ["v1", "file", item, "sub", n]) => {
-            let file = n.parse().ok().and_then(|n| ctx.host.subtitle(item, n));
+            let file = n.parse().ok().and_then(|n| snap.subtitle(item, n));
             send_file(&ctx, peer, fp, file, range, None).await
         }
         (&Method::POST, ["v1", "progress"]) => match read_json::<ProgressUpdate>(&ctx, req).await {
@@ -732,15 +735,18 @@ pub(crate) mod fake {
 
     pub struct Fake {
         pub state: Mutex<State>,
+        pub snapshot: Arc<Snapshot>,
         pub dir: tempfile::TempDir,
     }
 
     impl Fake {
-        /// Sharing on, one movie `Film.mkv` (bytes 0..100) with the poster `w500_p.jpg`.
+        /// Sharing on, one movie `Film.mkv` (bytes 0..100) with the poster `w500_p.jpg` and the
+        /// subtitle `Film.srt`.
         pub fn new() -> Arc<Fake> {
             let dir = tempfile::tempdir().unwrap();
             let film = dir.path().join("Film.mkv");
             std::fs::write(&film, (0..100u8).collect::<Vec<_>>()).unwrap();
+            std::fs::write(dir.path().join("Film.srt"), b"subtitle").unwrap();
             std::fs::write(dir.path().join("w500_p.jpg"), b"poster").unwrap();
             let mut t = Title::new(
                 Kind::Movie,
@@ -757,8 +763,14 @@ pub(crate) mod fake {
                 titles: vec![t],
                 ..Default::default()
             };
+            let snapshot = Arc::new(Snapshot::new(
+                &state.titles,
+                Shared::ALL,
+                dir.path().to_path_buf(),
+            ));
             Arc::new(Fake {
                 state: Mutex::new(state),
+                snapshot,
                 dir,
             })
         }
@@ -778,17 +790,8 @@ pub(crate) mod fake {
         fn name(&self) -> String {
             "PC".into()
         }
-        fn library(&self) -> WireLibrary {
-            export::library(&self.state.lock().unwrap().titles, Shared::ALL)
-        }
-        fn file(&self, item: &str) -> Option<PathBuf> {
-            export::file_for(&self.state.lock().unwrap().titles, Shared::ALL, item)
-        }
-        fn subtitle(&self, item: &str, n: usize) -> Option<PathBuf> {
-            export::subtitle_for(&self.state.lock().unwrap().titles, Shared::ALL, item, n)
-        }
-        fn image(&self, name: &str) -> Option<PathBuf> {
-            export::image_allowed(&self.library(), name).then(|| self.dir.path().join(name))
+        fn snapshot(&self) -> Arc<Snapshot> {
+            self.snapshot.clone()
         }
         fn peer(&self, fingerprint: &str) -> Option<Peer> {
             let s = self.state.lock().unwrap();
@@ -1349,7 +1352,7 @@ mod tests {
         // Library, then unchanged.
         let (s, _, body) = call(&b, &a, addr, "GET", "/v1/library", "", None).await;
         assert_eq!(s, 200);
-        let lib: WireLibrary = serde_json::from_slice(&body).unwrap();
+        let lib: crate::share::export::WireLibrary = serde_json::from_slice(&body).unwrap();
         let since = format!("/v1/library?since={}", lib.version);
         assert_eq!(call(&b, &a, addr, "GET", &since, "", None).await.0, 204);
 
@@ -1377,6 +1380,13 @@ mod tests {
             (s, h["content-range"].to_str().unwrap()),
             (416, "bytes */100")
         );
+        let sub = format!("/v1/file/{}/sub/0", host.item());
+        assert_eq!(
+            call(&b, &a, addr, "GET", &sub, "", None).await.2,
+            b"subtitle"
+        );
+        let sub = format!("/v1/file/{}/sub/1", host.item());
+        assert_eq!(call(&b, &a, addr, "GET", &sub, "", None).await.0, 404);
         assert_eq!(
             call(&b, &a, addr, "GET", "/v1/file/0123456789abcdef", "", None)
                 .await

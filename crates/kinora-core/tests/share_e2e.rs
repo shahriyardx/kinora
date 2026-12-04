@@ -4,20 +4,19 @@ use bytes::Bytes;
 use http_body_util::{BodyExt, Empty};
 use kinora_core::library::models::{Item, Kind, Title};
 use kinora_core::share::client::Client;
-use kinora_core::share::export::{self, Shared, WireLibrary};
+use kinora_core::share::export::{self, Shared, Snapshot};
 use kinora_core::share::identity::Identity;
 use kinora_core::share::peers::{Peer, Peers};
 use kinora_core::share::progress::ProgressUpdate;
 use kinora_core::share::relay::{Relay, Resolve};
 use kinora_core::share::server::{self, Host};
-use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 
 /// Device B: shares movies and series (not videos) and allows every pairing request.
 struct HostB {
     sharing: Mutex<bool>,
-    titles: Vec<Title>,
+    snapshot: Arc<Snapshot>,
     peers: Mutex<Vec<Peer>>,
     progress: Mutex<Vec<ProgressUpdate>>,
 }
@@ -35,17 +34,8 @@ impl Host for HostB {
     fn name(&self) -> String {
         "PC".into()
     }
-    fn library(&self) -> WireLibrary {
-        export::library(&self.titles, SHARED)
-    }
-    fn file(&self, item: &str) -> Option<PathBuf> {
-        export::file_for(&self.titles, SHARED, item)
-    }
-    fn subtitle(&self, item: &str, n: usize) -> Option<PathBuf> {
-        export::subtitle_for(&self.titles, SHARED, item, n)
-    }
-    fn image(&self, _name: &str) -> Option<PathBuf> {
-        None
+    fn snapshot(&self) -> Arc<Snapshot> {
+        self.snapshot.clone()
     }
     fn peer(&self, fingerprint: &str) -> Option<Peer> {
         self.peers
@@ -115,10 +105,14 @@ async fn pair_list_stream_and_progress() {
     };
     let host = Arc::new(HostB {
         sharing: Mutex::new(true),
-        titles: vec![
-            Title::new(Kind::Movie, "Film".into(), Some(2020), vec![item(&movie)]),
-            Title::new(Kind::Video, "Clip".into(), None, vec![item(&clip)]),
-        ],
+        snapshot: Arc::new(Snapshot::new(
+            &[
+                Title::new(Kind::Movie, "Film".into(), Some(2020), vec![item(&movie)]),
+                Title::new(Kind::Video, "Clip".into(), None, vec![item(&clip)]),
+            ],
+            SHARED,
+            files.path().to_path_buf(),
+        )),
         peers: Mutex::default(),
         progress: Mutex::default(),
     });
