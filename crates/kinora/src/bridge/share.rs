@@ -206,9 +206,9 @@ fn peer_dir(id: &str) -> PathBuf {
     share::dir().join("peers").join(id)
 }
 
-/// A plain file name from another device (no folders, nothing hidden), safe to join to a folder.
+/// A plain image name from another device, safe to join to a folder (see `safe_image_name`).
 fn plain(name: &str) -> bool {
-    !name.is_empty() && !name.starts_with('.') && !name.contains(['/', '\\', ':'])
+    kinora_core::share::client::safe_image_name(name)
 }
 
 /// Points a peer library's image names into its cache folder, relative to the images folder
@@ -912,7 +912,12 @@ mod tests {
         t.poster_file = Some("w500_a.jpg".into());
         t.backdrop_file = Some("../../etc/passwd".into());
         t.items[0].still_file = Some(".hidden".into());
-        let lib = export::library(&[t], Shared { movies: true, series: true, videos: true });
+        let mut bad = Title::new(Kind::Movie, "Other".into(), None, vec![Default::default(), Default::default()]);
+        bad.poster_file = Some("%2e%2e%2fx.jpg".into());
+        bad.backdrop_file = Some("a b.jpg".into());
+        bad.items[0].still_file = Some("x?y.jpg".into());
+        bad.items[1].still_file = Some("x#y\n".into());
+        let lib = export::library(&[t, bad], Shared { movies: true, series: true, videos: true });
         assert_eq!(image_names(&lib), ["w500_a.jpg"]);
         let lib = localize(lib, "pc");
         assert_eq!(lib.titles[0].poster_file.as_deref(), Some("../share/peers/pc/images/w500_a.jpg"));

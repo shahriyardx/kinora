@@ -164,10 +164,10 @@ impl Client {
         Ok(Some(serde_json::from_slice(&body(res).await?)?))
     }
 
-    /// `name` comes from the other device's library: anything that could leave the images
-    /// folder is refused before asking.
+    /// `name` comes from the other device's library: anything but a plain image name
+    /// (`safe_image_name`) is refused before asking.
     pub async fn image(&self, name: &str) -> Result<Vec<u8>> {
-        if name.contains(['/', '\\']) || name.contains("..") || name.chars().any(char::is_control) {
+        if !safe_image_name(name) {
             return Err(msg("That image name is not valid."));
         }
         let res = self
@@ -288,6 +288,12 @@ fn common(s: StatusCode) -> Error {
 
 /// Percent-encodes everything but the unreserved characters (RFC 3986), so a name from the other
 /// device stays one path segment.
+/// An image name from another device that is safe to join to a folder and to put in a URL: not
+/// empty, not hidden, only ASCII letters, digits and `._-` (as `w500_abc.jpg` or `frame_….jpg`).
+pub fn safe_image_name(name: &str) -> bool {
+    !name.is_empty() && !name.starts_with('.') && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+}
+
 fn segment(s: &str) -> String {
     s.bytes()
         .map(|b| match b {
@@ -377,7 +383,7 @@ mod tests {
         for bad in ["../w500_p.jpg", "a/b.jpg", "a\\b.jpg", "..", "bad\n.jpg"] {
             assert!(c.image(bad).await.is_err(), "{bad:?}");
         }
-        let err = c.image("no such.jpg").await.unwrap_err().to_string();
+        let err = c.image("no_such.jpg").await.unwrap_err().to_string();
         assert_eq!(err, "That title is no longer on the other device.");
         let res = c.file("x y?#\u{7f}", None, None).await.unwrap();
         assert_eq!(res.status(), 404);
@@ -466,6 +472,15 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(err.to_string(), "PC did not allow this device.");
+    }
+
+    #[test]
+    fn only_plain_image_names_are_safe() {
+        for bad in ["", ".hidden", "..", "%2e%2e%2fetc", "../x.jpg", "a/b.jpg", "a\\b.jpg", "a b.jpg", "x?y.jpg", "x#y", "a\nb.jpg", "a\u{7f}.jpg", "c:x.jpg", "é.jpg"] {
+            assert!(!safe_image_name(bad), "{bad:?}");
+        }
+        assert!(safe_image_name("w500_abc-1.jpg"));
+        assert!(safe_image_name("frame_00ff.jpg"));
     }
 
     #[test]
