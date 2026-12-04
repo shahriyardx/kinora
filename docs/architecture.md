@@ -42,6 +42,16 @@ A bridge object owns a `kinora-core` store, calls it, and publishes the result t
 Long work (network, disk scans, mpv reads that can block) runs on a worker and returns to the Qt thread through
 `CxxQtThread::queue`.
 
+## LAN sharing
+
+`kinora-core/src/share/` holds the Qt-free engine: device identity, pairing code, mutual-TLS HTTPS server and
+client, mDNS discovery, the 127.0.0.1 relay mpv plays remote files through, library merging and the progress
+outbox. The app side is `src/bridge/share.rs` (the `Share` object and the service on the tokio runtime),
+the merged titles in `library.rs`, `kinora://<device>/<item>` targets in the player, and the tray
+(`cpp/tray.cpp`) and start at login (`src/platform/autostart.rs`). Design: [lan-sharing-design.md](lan-sharing-design.md).
+Its files are in `<data>/share/` (identity, `peers.json`, `settings.json`, `outbox.json`, and per paired device
+its cached library and images under `peers/<id>/`).
+
 ## Where things are saved
 
 | System | Data (`library.json`, `settings.json`, images, plugins) | Cache |

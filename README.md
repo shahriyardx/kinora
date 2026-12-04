@@ -14,6 +14,7 @@ Kinora plays almost any video and turns your folders into a library with posters
 - **Plays everything.** MKV, MP4, AVI, HEVC, AV1 and more, with subtitles and every audio track.
 - **A library that looks after itself.** Drop in a folder. New files are picked up, and it all works offline. Films get posters; recordings and downloads get frame thumbnails.
 - **Links, live TV and torrents.** YouTube and other sites, M3U playlists, magnet links.
+- **Your library on your other computers.** Turn on **Settings → Sharing** and watch it from another computer on the same home network. Nothing is copied.
 - **Small things done right.** Skip Intro, resume where you stopped, picture and sound adjustments, rebindable keys.
 
 <p align="center">
