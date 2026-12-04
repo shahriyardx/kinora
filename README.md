@@ -22,6 +22,16 @@ Kinora plays almost any video and turns your folders into a library with posters
   <img src="assets/marketing/library.webp" width="49%" alt="The library">
 </p>
 
+## Watch from your other computers
+
+Films on the desktop, but you are on the laptop? Kinora streams them over your home network.
+
+1. On the computer with the films: **Settings → Sharing** → turn on **Let my devices watch this library**.
+2. On the other computer: **Settings → Sharing** → **Connect**. Both screens show the same 6-digit code; confirm it on both.
+3. Its films and series join your library, marked with the device's name. Press play: nothing is copied, and you can finish on either computer.
+
+Only devices you allowed can see your library, and everything between them is encrypted. With sharing on, closing the window keeps Kinora in the system tray.
+
 ## Install
 
 | | |
