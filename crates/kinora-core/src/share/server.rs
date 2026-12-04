@@ -55,7 +55,9 @@ pub trait Host: Send + Sync + 'static {
     /// `Some(item)` when `from` starts streaming a video (or switches to another one), `None` when
     /// its last open stream ends. The server counts the streams; the host needs no counter.
     fn watching(&self, from: &Peer, item: Option<&str>);
-    /// Ask the user; resolves true on Allow. At most one call at a time.
+    /// Ask the user; resolves true on Allow. Dropping the future means the request was cancelled
+    /// (the client hung up or the 60 s ran out): the dialog must close then. The server calls this
+    /// again only after the previous future has been dropped, so there is one dialog at a time.
     fn ask_pair(&self, name: String, code: String) -> Pin<Box<dyn Future<Output = bool> + Send>>;
 }
 
@@ -732,16 +734,19 @@ async fn pair_start(ctx: &Ctx, fp: &str, src: IpAddr, req: Request<Incoming>) ->
     }
 }
 
-/// Frees the slot when the request ends, also when the client hangs up while the dialog is open
-/// (that counts as a Deny).
+/// The open dialog. When the request ends (answered, timed out, or the client hung up, which
+/// counts as a Deny) it first drops the dialog future, which closes the dialog, and only then lets
+/// the next pairing ask: the host never has two `ask_pair` futures at once.
 struct Asking<'a> {
     ctx: &'a Ctx,
     fp: &'a str,
     denied: bool,
+    dialog: Option<Pin<Box<dyn Future<Output = bool> + Send>>>,
 }
 
 impl Drop for Asking<'_> {
     fn drop(&mut self) {
+        drop(self.dialog.take());
         let mut st = self.ctx.pair.lock().expect("pair state");
         st.done(self.fp, self.denied, Instant::now());
     }
@@ -770,10 +775,14 @@ async fn pair_finish(ctx: &Ctx, fp: &str, req: Request<Incoming>) -> Response<Bo
         ctx,
         fp,
         denied: true,
+        dialog: Some(ctx.host.ask_pair(name.clone(), code)),
     };
-    let allow = tokio::time::timeout(PAIR_TIMEOUT, ctx.host.ask_pair(name.clone(), code))
-        .await
-        .unwrap_or(false);
+    let allow = match &mut asking.dialog {
+        Some(dialog) => tokio::time::timeout(PAIR_TIMEOUT, dialog)
+            .await
+            .unwrap_or(false),
+        None => false,
+    };
     asking.denied = !allow;
     drop(asking);
     if !allow {
@@ -811,6 +820,9 @@ pub(crate) mod fake {
         pub asked: Vec<(String, String)>,
         pub progress: Vec<(String, ProgressUpdate)>,
         pub watching: Vec<Option<String>>,
+        /// Dialog futures not dropped yet; `overlapped` when a dialog was asked for while one was.
+        pub live: Arc<std::sync::atomic::AtomicUsize>,
+        pub overlapped: bool,
     }
 
     pub struct Fake {
@@ -902,13 +914,26 @@ pub(crate) mod fake {
             name: String,
             code: String,
         ) -> Pin<Box<dyn Future<Output = bool> + Send>> {
+            use std::sync::atomic::Ordering::SeqCst;
+            struct Live(Arc<std::sync::atomic::AtomicUsize>);
+            impl Drop for Live {
+                fn drop(&mut self) {
+                    self.0.fetch_sub(1, SeqCst);
+                }
+            }
             let mut s = self.state.lock().unwrap();
             s.asked.push((name, code));
-            match s.answers.pop_front() {
-                Some(Answer::Allow) => Box::pin(async { true }),
-                Some(Answer::Wait(rx)) => Box::pin(async move { rx.await.unwrap_or(false) }),
-                None => Box::pin(async { false }),
-            }
+            s.overlapped |= s.live.fetch_add(1, SeqCst) > 0;
+            let live = Live(s.live.clone());
+            let answer = s.answers.pop_front();
+            Box::pin(async move {
+                let _live = live;
+                match answer {
+                    Some(Answer::Allow) => true,
+                    Some(Answer::Wait(rx)) => rx.await.unwrap_or(false),
+                    None => false,
+                }
+            })
         }
     }
 
@@ -1478,6 +1503,35 @@ mod tests {
         let ended = || host.state.lock().unwrap().watching.last() == Some(&None);
         wait_for(ended).await;
         assert!(ended());
+    }
+
+    /// A client that hangs up while the dialog is open: its dialog future is dropped before the
+    /// next pairing can ask (never two dialogs).
+    #[tokio::test]
+    async fn the_previous_dialog_is_dropped_before_the_next_one() {
+        let ((a, _da), (b, _db), (c, _dc)) = (identity(), identity(), identity());
+        let host = Fake::new();
+        let addr = start(a.clone(), host.clone()).await;
+        let (_tx, rx) = tokio::sync::oneshot::channel();
+        host.answer(Answer::Wait(rx)); // never answered
+        let (c2, a2) = (c.clone(), a.clone());
+        let first = tokio::spawn(async move { pair(&c2, &a2, addr).await });
+        wait_for(|| host.state.lock().unwrap().asked.len() == 1).await;
+        first.abort(); // hangs up
+        // Retry until the closed dialog frees the way (409 while it is still open).
+        host.answer(Answer::Allow);
+        let mut status = 0;
+        for _ in 0..4 {
+            status = pair(&b, &a, addr).await.0;
+            if status == 200 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert_eq!(status, 200);
+        let s = host.state.lock().unwrap();
+        assert!(!s.overlapped);
+        assert_eq!(s.live.load(std::sync::atomic::Ordering::SeqCst), 0);
     }
 
     #[tokio::test]
