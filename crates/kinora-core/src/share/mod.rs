@@ -6,9 +6,9 @@ pub mod identity;
 // pub mod merge;
 pub mod pairing;
 pub mod peers;
-// pub mod progress;
+pub mod progress;
 // pub mod relay;
-// pub mod server;
+pub mod server;
 pub mod tls;
 
 use std::path::PathBuf;
