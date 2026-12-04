@@ -415,23 +415,46 @@ impl Svc {
         }
     }
 
+    /// Whether `id` is still paired. When it is not (removed meanwhile), its cache folder is removed
+    /// (again: a write may have raced the removal).
+    async fn still_paired(&self, id: &str) -> bool {
+        if is_paired(self.peers.lock().unwrap().all(), id) {
+            return true;
+        }
+        let _ = tokio::fs::remove_dir_all(peer_dir(id)).await;
+        false
+    }
+
     /// Caches a new library of `p` (file and memory) and downloads its missing images.
     async fn keep_library(self: &Arc<Self>, p: &Peer, lib: WireLibrary, c: &Client) -> bool {
+        if !self.still_paired(&p.id).await {
+            return false;
+        }
         let dir = peer_dir(&p.id);
         let _ = tokio::fs::create_dir_all(dir.join("images")).await;
         if let Err(e) = tokio::fs::write(dir.join("library.json"), serde_json::to_vec(&lib).unwrap_or_default()).await {
             eprintln!("kinora: could not cache the library of {}: {e}", p.name);
         }
-        let names = image_names(&lib);
-        if self.peer(&p.id).is_none() {
-            return false; // removed meanwhile
+        if !self.still_paired(&p.id).await {
+            return false;
         }
-        self.remote.lock().unwrap().insert(p.id.clone(), localize(lib, &p.id));
+        let names = image_names(&lib);
+        {
+            // Under the peers lock: `unpair` drops the cached library only after removing the peer.
+            let peers = self.peers.lock().unwrap();
+            if !is_paired(peers.all(), &p.id) {
+                return false;
+            }
+            self.remote.lock().unwrap().insert(p.id.clone(), localize(lib, &p.id));
+        }
         if self.fetching.lock().unwrap().insert(p.id.clone()) {
             let (svc, c, id) = (self.clone(), c.clone(), p.id.clone());
             tokio::spawn(async move {
                 let mut got = false;
                 for n in names {
+                    if !svc.still_paired(&id).await {
+                        break;
+                    }
                     let file = dir.join("images").join(&n);
                     if tokio::fs::try_exists(&file).await.unwrap_or(false) {
                         continue;
@@ -440,6 +463,7 @@ impl Svc {
                         got |= tokio::fs::write(&file, data).await.is_ok();
                     }
                 }
+                svc.still_paired(&id).await; // removes what the last write left after a Remove
                 svc.fetching.lock().unwrap().remove(&id);
                 if got {
                     super::library::republish_later();
@@ -560,14 +584,29 @@ pub fn remote_libraries() -> Vec<(String, WireLibrary)> {
 /// Paired device id → (name, online).
 pub fn devices() -> HashMap<String, (String, bool)> {
     let Some(s) = svc() else { return HashMap::new() };
+    // Locks in the order `refresh` takes them: peers, then online.
+    let peers = s.peers.lock().unwrap();
     let online = s.online.lock().unwrap();
-    s.peers.lock().unwrap().all().iter().map(|p| (p.id.clone(), (p.name.clone(), online.contains(&p.id)))).collect()
+    peers.all().iter().map(|p| (p.id.clone(), (p.name.clone(), online.contains(&p.id)))).collect()
+}
+
+/// Whether device `id` is among `peers` (cached data and queued progress are kept only for those).
+fn is_paired(peers: &[Peer], id: &str) -> bool {
+    peers.iter().any(|p| p.id == id)
 }
 
 /// Watch progress for an item of paired device `peer`: queued, and sent at once when it can be.
+/// Nothing for a device that is no longer paired.
 pub fn send_progress(peer: &str, u: ProgressUpdate) {
     let Some(svc) = svc() else { return };
-    svc.outbox.lock().unwrap().push(peer, u);
+    {
+        // Under the peers lock: `unpair` clears the queue only after removing the peer.
+        let peers = svc.peers.lock().unwrap();
+        if !is_paired(peers.all(), peer) {
+            return;
+        }
+        svc.outbox.lock().unwrap().push(peer, u);
+    }
     if let Some(c) = svc.client(peer) {
         let peer = peer.to_string();
         crate::RT.spawn(async move { svc.flush(&peer, &c).await });
@@ -920,6 +959,15 @@ mod tests {
             peers_json(&peers, &online, &watching),
             json!([{"id": "c", "name": "Attic", "online": false, "watching": ""}, {"id": "b", "name": "PC", "online": true, "watching": "Film"}])
         );
+    }
+
+    #[test]
+    fn data_is_kept_only_for_paired_devices() {
+        let peers = [peer("a", "PC"), peer("b", "Laptop")];
+        assert!(is_paired(&peers, "a"));
+        assert!(!is_paired(&peers, "c"));
+        assert!(!is_paired(&peers[1..], "a")); // removed
+        assert!(!is_paired(&[], "a"));
     }
 
     #[test]
