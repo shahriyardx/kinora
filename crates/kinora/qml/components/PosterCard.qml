@@ -13,9 +13,13 @@ Item {
     implicitHeight: art.height + 52
     // Files on a paired device that is off: shown, not playable.
     opacity: title.offline ? 0.35 : 1
-    ToolTip.visible: title.offline && hover.hovered
-    ToolTip.delay: 400
-    ToolTip.text: title.deviceName + " is off"
+    // KText: the device name comes from the other device (no rich text).
+    ToolTip {
+        visible: card.title.offline && hover.hovered
+        delay: 400
+        contentItem: KText { text: card.title.deviceName + " is off" }
+        background: Rectangle { color: Theme.side; radius: 8; border.color: Theme.line }
+    }
     readonly property bool movie: title.kind === "movie"
     readonly property var resume: title.resume >= 0 ? title.items[title.resume] : null
 
