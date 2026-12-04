@@ -50,8 +50,9 @@ pub mod qobject {
         #[qproperty(QString, pairing)]
         /// Why the last pairing failed ("" when fine).
         #[qproperty(QString, error)]
-        /// The desktop has a system tray: closing the window with sharing on hides it there.
-        #[qproperty(bool, tray, READ, CONSTANT)]
+        /// The desktop has a system tray: closing the window with sharing on hides it there. Checked
+        /// again by `refresh` (a tray can appear after Kinora started at login).
+        #[qproperty(bool, tray, READ, NOTIFY)]
         type Share = super::ShareRust;
 
         #[qinvokable]
@@ -799,6 +800,13 @@ impl cxx_qt::Initialize for qobject::Share {
     fn initialize(self: Pin<&mut Self>) {
         let _ = THREAD.set(self.qt_thread());
         self.refresh();
+        // At login the tray may come up after Kinora: look again for a while (its icon then shows).
+        crate::RT.spawn(async {
+            for _ in 0..15 {
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                changed();
+            }
+        });
         crate::RT.spawn(async {
             let svc = match Svc::start().await {
                 Ok(s) => s,
@@ -824,6 +832,11 @@ impl cxx_qt::Initialize for qobject::Share {
 impl qobject::Share {
     /// Publishes settings and device lists to QML; keeps this device awake while someone watches.
     pub fn refresh(mut self: Pin<&mut Self>) {
+        let tray = super::native::ffi::kinora_tray_available();
+        if *self.tray() != tray {
+            self.as_mut().rust_mut().tray = tray;
+            self.as_mut().tray_changed();
+        }
         let o = options();
         if *self.enabled() != o.enabled {
             self.as_mut().rust_mut().enabled = o.enabled;

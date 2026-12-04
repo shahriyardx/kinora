@@ -10,8 +10,6 @@ Window {
     minimumHeight: pinned.height > 0 ? pinned.height : mini ? 112 : Math.min(560, Screen.desktopAvailableHeight || 560)
     maximumWidth: pinned.width > 0 ? pinned.width : 16777215
     maximumHeight: pinned.height > 0 ? pinned.height : 16777215
-    // `--background` (start at login with sharing on): no window until Kinora is opened again or from the tray.
-    visible: !Qt.application.arguments.includes("--background")
     title: "Kinora"
     color: Theme.bg
     // Windows: startSystemMove/Resize only work with a system menu (WS_SYSMENU), and the
@@ -70,6 +68,12 @@ Window {
         if (Player.active) Player.stop()
         if (Share.tray) win.hide()
         else win.showMinimized()
+    }
+
+    // Hidden in a tray that went away: show the window, or Kinora could not be reached.
+    Connections {
+        target: Share
+        function onTrayChanged() { if (!Share.tray && !win.visible) win.showNormal() }
     }
 
     function openUrls(urls) {
@@ -212,6 +216,9 @@ Window {
             x = Screen.virtualX + Math.round((aw - width) / 2)
             y = Screen.virtualY + Math.round((ah - height) / 2)
         }
+        // `--background` (start at login with sharing on): no window until Kinora is opened again or
+        // from the tray, as long as there is a tray icon to open it from.
+        if (!(Qt.application.arguments.includes("--background") && Share.tray)) win.visible = true
         const files = Qt.application.arguments.slice(1).filter(a => !a.startsWith("-"))
         if (files.length) Library.open(files)
         if (Config.s.autoCheckUpdates) Prefs.checkUpdates(true)
