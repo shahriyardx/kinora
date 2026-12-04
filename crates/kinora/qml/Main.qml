@@ -150,6 +150,7 @@ Window {
         function onUpdateInstalled() { Qt.quit() }
     }
     Ask { id: ask }
+    PairDialog {}
 
     // Self-install progress.
     Rectangle {

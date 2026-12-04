@@ -81,7 +81,7 @@ Rectangle {
         Rectangle { visible: side.settings; width: parent.width - 16; x: 8; height: 1; color: Qt.rgba(1, 1, 1, 0.07) }
         Item { visible: side.settings; width: 1; height: 10 }
         Repeater {
-            model: side.settings ? ["General", "Playback", "Video", "Audio", "Subtitles", "Library", "Shortcuts", "Plugins", "Advanced"] : []
+            model: side.settings ? ["General", "Playback", "Video", "Audio", "Subtitles", "Library", "Sharing", "Shortcuts", "Plugins", "Advanced"] : []
             Nav {
                 required property string modelData
                 label: modelData

@@ -17,6 +17,7 @@ Flickable {
         contentY = 0; recording = ""
         if (tab === "Subtitles" && osPass === null) osPass = Prefs.osPassword()
         if (tab === "Plugins" && store === null && !storeLoading) { storeLoading = true; Prefs.storeLoad() }
+        if (tab === "Sharing") { Share.refresh(); lookedLong = false; looking.restart() }
     }
     Component.onCompleted: tabChanged()
 
@@ -106,6 +107,12 @@ Flickable {
         }
     }
     property string confirm: ""          // Library maintenance result
+    // Sharing: its options, the device lists, and whether 15 s of looking found nobody.
+    readonly property var shareOpts: JSON.parse(Share.options)
+    readonly property var nearby: JSON.parse(Share.nearby)
+    readonly property var paired: JSON.parse(Share.peers)
+    property bool lookedLong: false
+    Timer { id: looking; interval: 15000; onTriggered: page.lookedLong = true }
 
     // ---- building blocks ----
     component Section: Column {
@@ -138,9 +145,10 @@ Flickable {
     component Switch_: AbstractButton {
         id: sw
         property string key
-        checked: !!Config.s[key]
+        property bool share: false   // a sharing option (Share.options) instead of a setting
+        checked: share ? !!page.shareOpts[key] : !!Config.s[key]
         implicitWidth: 42; implicitHeight: 24
-        onClicked: Config.set(key, !Config.s[key])
+        onClicked: share ? Share.setOption(key, JSON.stringify(!checked)) : Config.set(key, !Config.s[key])
         background: Rectangle {
             radius: 12
             color: sw.checked ? Theme.accent : Qt.rgba(1, 1, 1, 0.2)
@@ -148,7 +156,7 @@ Flickable {
                         Behavior on x { NumberAnimation { duration: 120 } } }
         }
     }
-    component Toggle: Line { id: tg; property string key; Switch_ { key: tg.key } }
+    component Toggle: Line { id: tg; property string key; property bool share: false; Switch_ { key: tg.key; share: tg.share } }
     // A value picked from a menu: options are [label, value] pairs.
     component Choice: Line {
         id: ch
@@ -493,6 +501,66 @@ Flickable {
             Note { visible: page.confirm !== ""; text: page.confirm }
         }
         Note { visible: page.tab === "Library"; text: "This product uses the TMDB API but is not endorsed or certified by TMDB." }
+
+        // ---- Sharing ----
+        Section {
+            visible: page.tab === "Sharing"; title: "Share this library"
+            footer: page.shareOpts.enabled ? "Visible on this network. A device can only watch after you allow it with a code."
+                                           : "Off: other devices cannot see or play anything here."
+            Toggle { label: "Let my devices watch this library"; key: "enabled"; share: true }
+            Line {
+                label: "Name on the network"
+                Field {
+                    text: page.shareOpts.name || ""
+                    onEditingFinished: if (text.trim() !== page.shareOpts.name) Share.setOption("name", JSON.stringify(text.trim()))
+                }
+            }
+            Toggle { label: "Start Kinora in the background when I log in"; key: "atLogin"; share: true }
+        }
+        Section {
+            visible: page.tab === "Sharing"; title: "What to share"
+            Toggle { label: "Movies"; key: "movies"; share: true }
+            Toggle { label: "Series"; key: "series"; share: true }
+            Toggle { label: "Videos"; key: "videos"; share: true }
+        }
+        Note { visible: page.tab === "Sharing" && Share.error !== "" && Share.pairing === ""; text: Share.error; color: Theme.danger }
+        Section {
+            visible: page.tab === "Sharing"; title: "Allowed devices"
+            footer: "Remove a device to stop it at once. It must ask for a new code to come back."
+            Note { visible: page.paired.length === 0; text: "None yet" }
+            Repeater {
+                model: page.paired
+                Line {
+                    required property var modelData
+                    label: modelData.name
+                    KText {
+                        visible: modelData.watching !== ""
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "● Watching " + modelData.watching
+                        color: "#5bd49a"; font.pixelSize: 13
+                        width: Math.min(implicitWidth, 260)
+                    }
+                    KButton { text: "Remove"; onClicked: Share.removePeer(modelData.id) }
+                }
+            }
+        }
+        Section {
+            visible: page.tab === "Sharing"; title: "Devices nearby"
+            Note {
+                visible: page.nearby.length === 0
+                text: page.lookedLong ? "No devices found. Both devices must be on the same network with sharing turned on. If a firewall is on, allow Kinora or TCP port 47821."
+                                      : "Looking…"
+            }
+            Repeater {
+                model: page.nearby
+                Line {
+                    required property var modelData
+                    label: modelData.name
+                    KText { visible: modelData.paired; anchors.verticalCenter: parent.verticalCenter; text: "Connected"; color: Theme.muted }
+                    KButton { visible: !modelData.paired; text: "Connect"; onClicked: Share.connectTo(modelData.id) }
+                }
+            }
+        }
 
         // ---- Shortcuts ----
         Section {
