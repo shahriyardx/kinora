@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.0.5 - 2026-12-04
+- Plugin Store in Settings → Plugins: install and update plugins in one click; every download is checked against the store's checksum
+- Install plugins from a .lua or .js file, a folder or a .zip; new plugins start without a restart
+- Plugins show their title, author, version and description, and can have options in Settings
+- Plugins can add items under Plugins in the player's right-click menu and show notices, and get every key Kinora does not use (also with Ctrl, Alt or Cmd, arrows and F-keys)
+- Official plugins: Sleep Timer, Auto-Crop, Skip Black and Bookmarks
+- Each file remembers the audio and subtitle track, subtitle and audio delay, and speed you picked
+- Night mode in Adjust and Settings → Audio: quieter loud scenes, clearer dialogue
+- Previous frame (",", can be changed in Settings → Shortcuts)
+
 ## 0.0.4 - 2026-12-03
 - Discover: a details page for every film and series: backdrop, runtime or seasons, rating, genres, tagline, director and writers, where to watch, cast and more like this. Also opens from the wishlist
 - Discover: play a title's trailer inside Kinora; going back keeps your place and returns to the previous title

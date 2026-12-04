@@ -1625,7 +1625,7 @@ dependencies = [
 
 [[package]]
 name = "kinora"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "cxx",
  "cxx-qt",
@@ -1649,7 +1649,7 @@ dependencies = [
 
 [[package]]
 name = "kinora-core"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "chrono",
  "dirs",
