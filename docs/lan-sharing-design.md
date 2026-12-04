@@ -114,8 +114,11 @@ and autostart.
   below) and 30 per rolling 60 s from all sources together (429 beyond that). Every start counts, also one
   that is refused, expires or fails its commit. Why: each start gives a fresh server nonce, so a device in the
   middle that already knows the watcher's code could retry until the sharer's code matches. Each attempt
-  matches with probability 1 in 1 000 000; at 5 per minute one source needs about 380 years on average, and
-  the global 30 per minute bounds all sources together (about 63 years). Accepted cost: someone who uses
+  matches with probability 1 in 1 000 000, and the retries help only while a real pairing is open on the
+  watcher (at most 70 s): one source gets about 6 tries in that time (6 in 1 000 000), all sources together
+  at most about 35. Grinding without a real pairing open would need on average 1 000 000 starts, about
+  139 days from one source at 5 per minute (23 days at the global 30 per minute), and still the watcher's
+  user must start a pairing and both users must accept matching codes. Accepted cost: someone who uses
   many addresses can use up the global budget and so delay a real pairing for up to a minute at a time; they
   cannot get in, a dialog shows only after a valid finish, and turning sharing off stops it.
 - Connection limits (nothing is keyed on an unpaired certificate, since one costs nothing to make):
