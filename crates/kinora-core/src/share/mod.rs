@@ -3,7 +3,7 @@ pub mod client;
 // pub mod discovery;
 pub mod export;
 pub mod identity;
-// pub mod merge;
+pub mod merge;
 pub mod pairing;
 pub mod peers;
 pub mod progress;
