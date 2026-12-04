@@ -170,7 +170,7 @@ impl qobject::Streams {
                 }
             }
         }
-        recent.sort_by(|a, b| b.0.cmp(&a.0));
+        recent.sort_by_key(|r| std::cmp::Reverse(r.0));
         let recent: Vec<Value> = recent.into_iter().take(12).map(|(_, v)| v).collect();
         self.set_recent(QString::from(&Value::Array(recent).to_string()));
     }

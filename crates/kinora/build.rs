@@ -31,6 +31,7 @@ fn main() {
             "src/bridge/library.rs",
             "src/bridge/player.rs",
             "src/bridge/settings.rs",
+            "src/bridge/share.rs",
             "src/bridge/streams.rs",
             "src/bridge/subtitles.rs",
             "src/bridge/torrents.rs",

@@ -7,6 +7,7 @@ mod bridge {
     pub mod native;
     pub mod player;
     pub mod settings;
+    pub mod share;
     pub mod streams;
     pub mod subtitles;
     pub mod thumbs;

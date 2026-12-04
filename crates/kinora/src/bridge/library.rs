@@ -302,6 +302,24 @@ impl cxx_qt::Initialize for qobject::Library {
 
 static THREAD: std::sync::OnceLock<cxx_qt::CxxQtThread<qobject::Library>> = std::sync::OnceLock::new();
 
+/// Publishes the titles again (paired devices' libraries changed). Any thread.
+pub fn republish_later() {
+    if let Some(t) = THREAD.get() {
+        let _ = t.queue(|l| l.publish());
+    }
+}
+
+/// Watch progress a paired device sent for local file `path`. Any thread.
+pub fn apply_remote_progress_later(path: String, u: kinora_core::share::progress::ProgressUpdate) {
+    if let Some(t) = THREAD.get() {
+        let _ = t.queue(move |mut l| {
+            if l.as_mut().rust_mut().store.apply_remote_progress(&path, &u) {
+                l.publish();
+            }
+        });
+    }
+}
+
 /// Targets handed over before the Library existed; opened when it starts.
 static EARLY: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 

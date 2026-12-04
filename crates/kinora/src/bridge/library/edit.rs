@@ -4,6 +4,7 @@ use super::*;
 
 impl qobject::Library {
     pub(super) fn publish(self: Pin<&mut Self>) {
+        super::super::share::set_local(self.rust().store.titles().to_vec());
         let all: Vec<Value> = self.rust().store.titles().iter().map(title_json).collect();
         self.set_titles(QString::from(&Value::Array(all).to_string()));
     }
