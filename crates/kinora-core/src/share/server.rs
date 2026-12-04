@@ -52,6 +52,8 @@ pub trait Host: Send + Sync + 'static {
     fn peer(&self, fingerprint: &str) -> Option<Peer>;
     fn paired(&self, peer: Peer);
     fn progress(&self, from: &Peer, update: ProgressUpdate);
+    /// `Some(item)` when `from` starts streaming a video (or switches to another one), `None` when
+    /// its last open stream ends. The server counts the streams; the host needs no counter.
     fn watching(&self, from: &Peer, item: Option<&str>);
     /// Ask the user; resolves true on Allow. At most one call at a time.
     fn ask_pair(&self, name: String, code: String) -> Pin<Box<dyn Future<Output = bool> + Send>>;
@@ -95,6 +97,8 @@ struct Ctx {
     host: Arc<dyn Host>,
     pair: Mutex<PairState>,
     limits: Limits,
+    /// Per peer id: open video streams and the item of the latest (for `Host::watching`).
+    streams: Mutex<HashMap<String, (usize, String)>>,
 }
 
 /// Connection limits against devices that only tie up the server. A certificate costs nothing to
@@ -263,6 +267,7 @@ pub(crate) async fn serve_with(
         host,
         pair: Mutex::default(),
         limits,
+        streams: Mutex::default(),
     });
     let wait = limits.handshake;
     let pools = Arc::new(Pools {
@@ -454,6 +459,32 @@ async fn handle(ctx: Arc<Ctx>, fp: &str, src: IpAddr, req: Request<Incoming>) ->
     }
 }
 
+impl Ctx {
+    /// Tells the host on the first stream of `peer`, or when it switches item. The lock is held
+    /// across the call so the host sees the calls in order.
+    fn stream_started(&self, peer: &Peer, item: &str) {
+        let mut streams = self.streams.lock().expect("streams");
+        let e = streams.entry(peer.id.clone()).or_default();
+        if e.0 == 0 || e.1 != item {
+            self.host.watching(peer, Some(item));
+            e.1 = item.to_string();
+        }
+        e.0 += 1;
+    }
+
+    /// Tells the host when the last stream of `peer` ends.
+    fn stream_ended(&self, peer: &Peer) {
+        let mut streams = self.streams.lock().expect("streams");
+        if let Some(e) = streams.get_mut(&peer.id) {
+            e.0 -= 1;
+            if e.0 == 0 {
+                streams.remove(&peer.id);
+                self.host.watching(peer, None);
+            }
+        }
+    }
+}
+
 /// Streams `file` (or the requested range) in 256 KiB chunks. Stops at once when the peer is
 /// removed or sharing is turned off (the short body closes the connection).
 async fn send_file(
@@ -489,10 +520,11 @@ async fn send_file(
         return status(StatusCode::INTERNAL_SERVER_ERROR);
     }
     let (mut tx, body) = Channel::<Bytes, std::io::Error>::new(2);
-    let (host, fp) = (ctx.host.clone(), fp.to_string());
+    let (ctx, fp) = (ctx.clone(), fp.to_string());
     tokio::spawn(async move {
+        let host = &ctx.host;
         if let Some(item) = &watching {
-            host.watching(&peer, Some(item));
+            ctx.stream_started(&peer, item);
         }
         let mut left = count;
         let mut buf = vec![0u8; CHUNK];
@@ -515,7 +547,7 @@ async fn send_file(
             tx.abort(std::io::Error::other("stopped"));
         }
         if watching.is_some() {
-            host.watching(&peer, None);
+            ctx.stream_ended(&peer);
         }
     });
     let mut r = Response::new(body.boxed());
@@ -1305,6 +1337,73 @@ mod tests {
                 .unwrap(),
             200
         );
+    }
+
+    /// A paired device `b` and a 64 MiB Film.mkv (so a stream that is not read stays open).
+    async fn streaming_setup() -> (
+        Arc<Identity>,
+        Arc<Identity>,
+        Arc<Fake>,
+        Vec<tempfile::TempDir>,
+    ) {
+        let ((a, da), (b, db)) = (identity(), identity());
+        let host = Fake::new();
+        host.paired(Peer {
+            id: b.device_id.clone(),
+            name: "Laptop".into(),
+            fingerprint: b.fingerprint.clone(),
+            added: chrono::Utc::now(),
+        });
+        let film = std::fs::OpenOptions::new()
+            .write(true)
+            .open(host.dir.path().join("Film.mkv"))
+            .unwrap();
+        film.set_len(64 << 20).unwrap();
+        (a, b, host, vec![da, db])
+    }
+
+    /// The response head of `GET /v1/file/<item>`; the body is left unread.
+    async fn stream(
+        mut send: hyper::client::conn::http1::SendRequest<Full<Bytes>>,
+        item: &str,
+    ) -> (
+        hyper::client::conn::http1::SendRequest<Full<Bytes>>,
+        hyper::Response<hyper::body::Incoming>,
+    ) {
+        let req = Request::builder()
+            .uri(format!("/v1/file/{item}"))
+            .header("host", "kinora.local")
+            .body(Full::new(Bytes::new()))
+            .unwrap();
+        let res = send.send_request(req).await.unwrap();
+        (send, res)
+    }
+
+    async fn wait_for(what: impl Fn() -> bool) {
+        for _ in 0..200 {
+            if what() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+
+    #[tokio::test]
+    async fn watching_ends_only_when_the_last_stream_ends() {
+        let (a, b, host, _dirs) = streaming_setup().await;
+        let addr = start(a.clone(), host.clone()).await;
+        let item = host.item();
+        let first = stream(open(&b, &a, "127.0.0.1", addr).await, &item).await;
+        let second = stream(open(&b, &a, "127.0.0.1", addr).await, &item).await;
+        let log = || host.state.lock().unwrap().watching.clone();
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(log(), vec![Some(item.clone())]);
+        drop(first);
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(log(), vec![Some(item.clone())], "the second still plays");
+        drop(second);
+        wait_for(|| log().len() == 2).await;
+        assert_eq!(log(), vec![Some(item.clone()), None]);
     }
 
     #[tokio::test]
