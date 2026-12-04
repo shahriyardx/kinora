@@ -59,6 +59,13 @@ Flickable {
         plugins = JSON.parse(Prefs.pluginList())
         if (Player.loadPlugins()) pluginNote = "Restart Kinora for changes to take effect."
     }
+    function removePlugin(p) {
+        const error = Prefs.removePlugin(p.name)
+        if (error) { pluginNote = error; return }
+        pluginNote = ""
+        reloadPlugins()   // a running plugin keeps running until a restart: this says so
+        if (pluginNote === "") pluginNote = "Removed " + p.title + "."
+    }
     function installPlugin(url) {
         const r = JSON.parse(Prefs.installPlugin(url))
         pluginNote = r.error || installed(r.name)
@@ -71,11 +78,19 @@ Flickable {
         return old ? "Restart Kinora to use the new version of " + old.title + "."
                    : "Installed " + (now ? now.title : name) + "."
     }
-    // The plugin store: its catalogue (null until loaded), the plugin being installed, and the last result.
+    // The plugin store: its catalogue (null until loaded), the plugins being installed (name → true),
+    // what happened to each (name → {text, error}), and why the catalogue did not load.
     property var store: null
     property bool storeLoading: false
-    property string storeBusy: ""
+    property var storeBusy: ({})
+    property var storeResult: ({})
     property string storeNote: ""
+    function setStore(prop, name, value) { const m = Object.assign({}, page[prop]); m[name] = value; page[prop] = m }
+    function storeGet(name) {
+        setStore("storeBusy", name, true)
+        setStore("storeResult", name, null)
+        Prefs.storeInstall(name)
+    }
     Connections {
         target: Prefs
         function onStoreLoaded(list, error) {
@@ -84,8 +99,10 @@ Flickable {
             page.storeNote = error ? "Could not load the plugin store: " + error : ""
         }
         function onStoreInstalled(name, error) {
-            page.storeBusy = ""
-            page.storeNote = error || page.installed(name)
+            page.setStore("storeBusy", name, false)
+            const said = error || page.installed(name)
+            // The button already says Installed; only errors and "restart" notes are shown.
+            page.setStore("storeResult", name, said.indexOf("Installed") === 0 ? null : { text: said, error: !!error })
         }
     }
     property string confirm: ""          // Library maintenance result
@@ -520,13 +537,33 @@ Flickable {
                     id: plug
                     required property var modelData
                     required property int index
+                    // The store's listing when it has a different version: an update.
+                    readonly property var update: (page.store || []).find(s => s.name === modelData.name && s.version !== modelData.version) || null
                     width: parent.width
                     bottomPadding: 10
                     Rectangle { visible: plug.index > 0; width: parent.width; height: 1; color: Theme.line }
                     Line {
                         label: plug.modelData.title + (plug.modelData.version ? "  " + plug.modelData.version : "")
+                        KButton {
+                            visible: !!plug.update
+                            accent: true
+                            enabled: !page.storeBusy[plug.modelData.name]
+                            implicitHeight: 30
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: page.storeBusy[plug.modelData.name] ? "Updating…" : plug.update ? "Update to " + plug.update.version : ""
+                            onClicked: page.storeGet(plug.modelData.name)
+                        }
+                        KButton {
+                            text: "Remove"
+                            implicitHeight: 30
+                            anchors.verticalCenter: parent.verticalCenter
+                            onClicked: ask.show("Remove " + plug.modelData.title + "?",
+                                                "Its files and anything it saved in its folder are deleted.",
+                                                [{ text: "Cancel" }, { text: "Remove", accent: true, action: () => page.removePlugin(plug.modelData) }])
+                        }
                         AbstractButton {
                             id: psw
+                            anchors.verticalCenter: parent.verticalCenter
                             checked: plug.modelData.enabled
                             implicitWidth: 42; implicitHeight: 24
                             onClicked: {
@@ -543,6 +580,11 @@ Flickable {
                     KText { visible: text !== ""; width: parent.width; color: Theme.dim; font.pixelSize: 12
                             text: plug.modelData.author ? "by " + plug.modelData.author : "" }
                     Note { visible: text !== ""; text: plug.modelData.description }
+                    KText {
+                        readonly property var result: page.storeResult[plug.modelData.name]
+                        visible: !!result; width: parent.width; wrapMode: Text.Wrap; font.pixelSize: 13; bottomPadding: 6
+                        text: result ? result.text : ""; color: result && result.error ? Theme.danger : Theme.soft
+                    }
                     Repeater {
                         model: plug.modelData.enabled ? plug.modelData.options : []
                         Line {
@@ -579,13 +621,23 @@ Flickable {
         Section {
             visible: page.tab === "Plugins"
             Line {
-                label: ""
-                KButton { text: "Install File…"; onClicked: pluginFileDialog.open() }
-                KButton { text: "Install Folder…"; onClicked: pluginFolderDialog.open() }
+                label: "Install a plugin"
+                KButton {
+                    id: installButton
+                    text: "Install…"
+                    onClicked: {
+                        const m = pluginMenuC.createObject(installButton, { items: [
+                            { text: "From a File (.lua, .js, .zip)…", action: () => pluginFileDialog.open() },
+                            { text: "From a Folder…", action: () => pluginFolderDialog.open() }] })
+                        m.closed.connect(() => Qt.callLater(() => m.destroy()))
+                        m.popup(installButton, 0, installButton.height + 4)
+                    }
+                    Component { id: pluginMenuC; KMenu {} }
+                }
             }
             Line {
-                label: ""
-                KButton { text: "Open Plugins Folder"; onClicked: Prefs.openPluginsFolder() }
+                label: "Plugins folder"
+                KButton { text: "Open"; onClicked: Prefs.openPluginsFolder() }
                 KButton { text: "Rescan"; onClicked: page.reloadPlugins() }
             }
             Note { text: "Plugins are mpv scripts (.lua or .js, a folder, or a .zip of either). They run with full access to the player and your files, so only install ones you trust." }
@@ -618,15 +670,20 @@ Flickable {
                             onClicked: Qt.openUrlExternally(item.modelData.homepage)
                         }
                         KButton {
+                            readonly property bool busy: !!page.storeBusy[item.modelData.name]
                             accent: !item.mine || item.mine.version !== item.modelData.version
-                            enabled: page.storeBusy === "" && accent
-                            text: page.storeBusy === item.modelData.name ? "Installing…"
-                                : !item.mine ? "Install" : accent ? "Update" : "Installed"
-                            onClicked: { page.storeBusy = item.modelData.name; page.storeNote = ""; Prefs.storeInstall(item.modelData.name) }
+                            enabled: !busy && accent
+                            text: busy ? "Installing…" : !item.mine ? "Install" : accent ? "Update" : "Installed"
+                            onClicked: page.storeGet(item.modelData.name)
                         }
                     }
                     KText { width: parent.width; color: Theme.dim; font.pixelSize: 12; text: "by " + item.modelData.author }
                     Note { text: item.modelData.description }
+                    KText {
+                        readonly property var result: page.storeResult[item.modelData.name]
+                        visible: !!result; width: parent.width; wrapMode: Text.Wrap; font.pixelSize: 13
+                        text: result ? result.text : ""; color: result && result.error ? Theme.danger : Theme.soft
+                    }
                 }
             }
         }

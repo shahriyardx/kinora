@@ -64,9 +64,10 @@ pub fn install_zip(l: &Listing, zip: &[u8], dir: &Path) -> Result<String> {
     if l.sha256.len() != 64 || hash != l.sha256.to_ascii_lowercase() {
         return Err(msg(format!("{} did not match the store's checksum, so it was not installed.", l.title)));
     }
-    // Hidden, so plugin discovery skips it; `install` names the plugin from the zip's contents.
+    // Hidden, so plugin discovery skips it; one per plugin, so several downloads can install at once.
+    // `install` names the plugin from the zip's contents.
     std::fs::create_dir_all(dir)?;
-    let file = dir.join(".download.zip");
+    let file = dir.join(format!(".download-{}.zip", crate::util::safe_file_name(&l.name, "plugin")));
     std::fs::write(&file, zip)?;
     let r = crate::playback::plugins::install(&file, dir);
     let _ = std::fs::remove_file(&file);
@@ -93,12 +94,36 @@ mod tests {
         let good = Listing { name: "hello".into(), title: "Hello".into(), sha256: sha.to_uppercase(), ..Default::default() };
         assert_eq!(install_zip(&good, &bytes, &plugins).unwrap(), "hello");
         assert!(plugins.join("hello/main.lua").is_file());
-        assert!(!plugins.join(".download.zip").exists());
+        assert!(!plugins.join(".download-hello.zip").exists());
 
         let bad = Listing { sha256: "0".repeat(64), ..good.clone() };
         assert!(install_zip(&bad, &bytes, &plugins).unwrap_err().to_string().contains("checksum"));
         let empty = Listing { sha256: String::new(), ..good };
         assert!(install_zip(&empty, &bytes, &plugins).is_err());
+
+        // Several at once (the store installs in parallel): each uses its own temporary files.
+        let zips: Vec<(Listing, Vec<u8>)> = ["a", "b", "c", "d"]
+            .iter()
+            .map(|n| {
+                let mut buf = std::io::Cursor::new(Vec::new());
+                let mut z = zip::ZipWriter::new(&mut buf);
+                z.start_file(format!("{n}/main.lua"), zip::write::SimpleFileOptions::default()).unwrap();
+                z.write_all(&vec![b'-'; 200_000]).unwrap();
+                z.finish().unwrap();
+                let bytes = buf.into_inner();
+                let sha = Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect();
+                (Listing { name: n.to_string(), title: n.to_string(), sha256: sha, ..Default::default() }, bytes)
+            })
+            .collect();
+        std::thread::scope(|s| {
+            for (l, bytes) in &zips {
+                let plugins = &plugins;
+                s.spawn(move || assert_eq!(install_zip(l, bytes, plugins).unwrap(), l.name));
+            }
+        });
+        for n in ["a", "b", "c", "d"] {
+            assert!(plugins.join(n).join("main.lua").is_file());
+        }
 
         let index: Index = serde_json::from_str(r#"{"plugins":[{"name":"a","title":"A","extra":1}]}"#).unwrap();
         assert_eq!(index.plugins[0].name, "a");

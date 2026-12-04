@@ -119,8 +119,9 @@ pub fn install(src: &Path, dir: &Path) -> crate::Result<String> {
     let bad = || crate::Error::Message("Not a plugin: choose a .lua or .js file, a folder with main.lua or main.js, or a .zip of one.".into());
     std::fs::create_dir_all(dir)?;
     let is_zip = src.is_file() && src.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip"));
-    // A hidden folder, so discovery skips it while it is being filled.
-    let tmp = dir.join(".installing");
+    // A hidden folder, so discovery skips it while it is being filled; named after the source so
+    // several installs can run at once.
+    let tmp = dir.join(format!(".installing-{}", src.file_name().unwrap_or_default().to_string_lossy()));
     let _ = std::fs::remove_dir_all(&tmp);
     let (from, name): (PathBuf, String) = if is_zip {
         let file = std::fs::File::open(src)?;
@@ -156,6 +157,17 @@ pub fn install(src: &Path, dir: &Path) -> crate::Result<String> {
     let _ = std::fs::remove_dir_all(&tmp);
     done?;
     Ok(discover(dir).into_iter().find(|p| Path::new(&p.path) == dest).map_or(name, |p| p.name))
+}
+
+/// Deletes the plugin `name` from `dir` (its file, or its folder with any data the plugin saved there).
+pub fn remove(dir: &Path, name: &str) -> crate::Result<()> {
+    let p = discover(dir)
+        .into_iter()
+        .find(|p| p.name == name)
+        .ok_or_else(|| crate::Error::Message(format!("{name} is not installed.")))?;
+    let path = Path::new(&p.path);
+    if path.is_dir() { std::fs::remove_dir_all(path)? } else { std::fs::remove_file(path)? }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -219,7 +231,12 @@ mod tests {
         assert!(install(&s.join("missing.lua"), &plugins).is_err());
         let names: Vec<String> = discover(&plugins).into_iter().map(|p| p.name).collect();
         assert_eq!(names, ["five", "four", "one", "three", "two"]);
-        assert!(!plugins.join(".installing").exists());
+        remove(&plugins, "one").unwrap();
+        remove(&plugins, "two").unwrap();
+        assert!(remove(&plugins, "two").is_err());
+        let names: Vec<String> = discover(&plugins).into_iter().map(|p| p.name).collect();
+        assert_eq!(names, ["five", "four", "three"]);
+        assert!(std::fs::read_dir(&plugins).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().starts_with(".installing")));
     }
 
     #[test]

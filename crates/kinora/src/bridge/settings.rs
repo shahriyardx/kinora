@@ -135,6 +135,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "storeInstall"]
         fn store_install(self: Pin<&mut Prefs>, name: &QString);
+        /// Deletes a plugin and forgets its on/off state and options. Returns "" or the reason it failed.
+        #[qinvokable]
+        #[cxx_name = "removePlugin"]
+        fn remove_plugin(self: &Prefs, name: &QString) -> QString;
         #[qinvokable]
         #[cxx_name = "openPluginsFolder"]
         fn open_plugins_folder(self: &Prefs);
@@ -350,6 +354,18 @@ impl qobject::Prefs {
                 p.store_installed(&QString::from(&listing.name), &QString::from(&error));
             });
         });
+    }
+
+    pub fn remove_plugin(&self, name: &QString) -> QString {
+        let name = name.to_string();
+        if let Err(e) = plugins::remove(&paths::plugins_dir(), &name) {
+            return QString::from(&e.to_string());
+        }
+        update(|s| {
+            s.disabled_plugins.retain(|n| *n != name);
+            s.plugin_options.remove(&name);
+        });
+        QString::default()
     }
 
     pub fn open_plugins_folder(&self) {
