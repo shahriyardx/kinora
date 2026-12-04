@@ -1,5 +1,5 @@
-//! Talks to another device's server: pairing (unpinned) and, after pairing, with its pinned
-//! certificate. Every call opens its own connection.
+//! Talks to another device's server: pairing (`Client::for_pairing`, unpinned) and, after pairing,
+//! `Client::new` with its pinned certificate. Every call opens its own connection.
 use crate::share::export::WireLibrary;
 use crate::share::identity::{self, Identity};
 use crate::share::pairing;
@@ -27,10 +27,12 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const PAIR_ANSWER_TIMEOUT: Duration = Duration::from_secs(70);
 const MAX_BODY: usize = 64 * 1024 * 1024;
 
+/// A paired device, reached only with its pinned certificate.
 #[derive(Clone)]
 pub struct Client {
     id: Arc<Identity>,
     addr: SocketAddr,
+    /// None only inside `Pairing`.
     pin: Option<String>,
     /// The other device's name in error texts.
     name: String,
@@ -46,27 +48,28 @@ struct Allowed {
     name: String,
 }
 
-impl Client {
-    pub fn new(id: Arc<Identity>, addr: SocketAddr, pin: Option<String>) -> Self {
-        Client {
-            id,
-            addr,
-            pin,
-            name: "That device".into(),
-        }
+/// A device found nearby, not paired yet: it can only be asked to pair.
+pub struct Pairing(Client);
+
+impl Pairing {
+    /// The other device's name for error texts ("<name> did not allow this device.").
+    pub fn named(self, name: &str) -> Self {
+        Pairing(self.0.named(name))
     }
 
-    /// The other device's name for error texts ("<name> does not allow this device…").
-    pub fn named(mut self, name: &str) -> Self {
-        self.name = name.to_string();
-        self
-    }
-
-    /// Connects unpinned (start), then pinned to that certificate (finish). Calls `on_code` with the
-    /// 6-digit code as soon as both nonces are known,
-    /// then waits (up to 70 s) for the other side's Allow. Returns the other device as a Peer.
-    pub async fn pair(&self, my_name: &str, on_code: impl FnOnce(String) + Send) -> Result<Peer> {
-        let (mut send, fp) = self.connect().await?;
+    /// Connects unpinned (start), then pinned to that certificate (finish). After sending the
+    /// finish it calls `confirm` with the 6-digit code ("Does <name> show this code?") and waits
+    /// for both answers at once: this user's (`confirm`) and the other device's (up to 70 s).
+    /// Ok only when both allow. When this user says No, the connection is closed (the other side
+    /// sees a hang-up, a Deny) and the result is "Pairing cancelled.". When the other side answers
+    /// No first, `confirm`'s future is dropped: the caller then closes its dialog.
+    pub async fn pair<F, Fut>(&self, my_name: &str, confirm: F) -> Result<Peer>
+    where
+        F: FnOnce(String) -> Fut + Send,
+        Fut: Future<Output = bool> + Send,
+    {
+        let c = &self.0;
+        let (mut send, fp, _) = c.connect().await?;
         let fp = fp.ok_or_else(|| msg("The other device sent no certificate."))?;
         let mine = pairing::nonce();
         let start = serde_json::json!({ "name": my_name, "commit": pairing::commit(&mine) });
@@ -75,28 +78,43 @@ impl Client {
             send.send_request(post("/v1/pair/start", &start)?),
         )
         .await?;
-        self.check_pair(res.status())?;
+        c.check_pair(res.status())?;
         let started: Started = serde_json::from_slice(&body(res).await?)?;
-        on_code(pairing::code(
-            &self.id.fingerprint,
-            &fp,
-            &mine,
-            &started.nonce,
-        ));
+        let code = pairing::code(&c.id.fingerprint, &fp, &mine, &started.nonce);
         // The server answers unpaired devices once per connection: finish on a new one, pinned
         // to the certificate seen at start.
         let pinned = Client {
             pin: Some(fp.clone()),
-            ..self.clone()
+            ..c.clone()
         };
-        let (mut send, _) = pinned.connect().await?;
+        let (mut send, _, conn) = pinned.connect().await?;
         let finish = serde_json::json!({ "nonce": mine });
-        let res = timed(
+        let answer = timed(
             PAIR_ANSWER_TIMEOUT,
             send.send_request(post("/v1/pair/finish", &finish)?),
-        )
-        .await?;
-        self.check_pair(res.status())?;
+        );
+        let confirm = confirm(code);
+        tokio::pin!(answer, confirm);
+        let (mut theirs, mut ours) = (None, false);
+        let res = loop {
+            tokio::select! {
+                res = &mut answer, if theirs.is_none() => {
+                    let res = res?;
+                    c.check_pair(res.status())?;
+                    theirs = Some(res);
+                }
+                ok = &mut confirm, if !ours => {
+                    if !ok {
+                        conn.abort(); // closes the connection: the other side's dialog closes
+                        return Err(msg("Pairing cancelled."));
+                    }
+                    ours = true;
+                }
+            }
+            if ours && let Some(res) = theirs.take() {
+                break res;
+            }
+        };
         let allowed: Allowed = serde_json::from_slice(&body(res).await?)?;
         Ok(Peer {
             id: identity::device_id(&fp),
@@ -104,6 +122,34 @@ impl Client {
             fingerprint: fp,
             added: chrono::Utc::now(),
         })
+    }
+}
+
+impl Client {
+    /// A paired device at `addr`, accepted only with the certificate fingerprint `pin`.
+    pub fn new(id: Arc<Identity>, addr: SocketAddr, pin: String) -> Self {
+        Client {
+            id,
+            addr,
+            pin: Some(pin),
+            name: "That device".into(),
+        }
+    }
+
+    /// A device to pair with (any certificate; it can only be asked to pair).
+    pub fn for_pairing(id: Arc<Identity>, addr: SocketAddr) -> Pairing {
+        Pairing(Client {
+            id,
+            addr,
+            pin: None,
+            name: "That device".into(),
+        })
+    }
+
+    /// The other device's name for error texts ("<name> does not allow this device…").
+    pub fn named(mut self, name: &str) -> Self {
+        self.name = name.to_string();
+        self
     }
 
     /// The other library; None when it is still at version `since`.
@@ -155,7 +201,7 @@ impl Client {
     }
 
     pub async fn progress(&self, u: &ProgressUpdate) -> Result<()> {
-        let (mut send, _) = self.connect().await?;
+        let (mut send, ..) = self.connect().await?;
         let res = timed(REQUEST_TIMEOUT, send.send_request(post("/v1/progress", u)?)).await?;
         self.check(res.status())
     }
@@ -166,7 +212,7 @@ impl Client {
         range: Option<HeaderValue>,
         wait: Duration,
     ) -> Result<Response<Incoming>> {
-        let (mut send, _) = self.connect().await?;
+        let (mut send, ..) = self.connect().await?;
         let mut req = request(Method::GET, path, Bytes::new())?;
         if let Some(r) = range {
             req.headers_mut().insert(header::RANGE, r);
@@ -174,8 +220,15 @@ impl Client {
         timed(wait, send.send_request(req)).await
     }
 
-    /// A new TLS connection; also returns the fingerprint the server presented.
-    async fn connect(&self) -> Result<(SendRequest<Full<Bytes>>, Option<String>)> {
+    /// A new TLS connection; also returns the fingerprint the server presented and the task that
+    /// drives the connection (aborting it closes the connection).
+    async fn connect(
+        &self,
+    ) -> Result<(
+        SendRequest<Full<Bytes>>,
+        Option<String>,
+        tokio::task::JoinHandle<()>,
+    )> {
         let tcp = tokio::time::timeout(CONNECT_TIMEOUT, tokio::net::TcpStream::connect(self.addr))
             .await
             .map_err(|_| Error::Offline)?
@@ -197,8 +250,10 @@ impl Client {
         let (send, conn) = hyper::client::conn::http1::handshake(TokioIo::new(tls))
             .await
             .map_err(|_| Error::Offline)?;
-        tokio::spawn(conn);
-        Ok((send, fp))
+        let conn = tokio::spawn(async move {
+            let _ = conn.await;
+        });
+        Ok((send, fp, conn))
     }
 
     fn check(&self, s: StatusCode) -> Result<()> {
@@ -295,8 +350,11 @@ mod tests {
 
         host.answer(Answer::Allow);
         let shown = std::sync::Mutex::new(String::new());
-        let peer = Client::new(b.clone(), addr, None)
-            .pair("Laptop", |c| *shown.lock().unwrap() = c)
+        let peer = Client::for_pairing(b.clone(), addr)
+            .pair("Laptop", |c| {
+                *shown.lock().unwrap() = c;
+                async { true }
+            })
             .await
             .unwrap();
         assert_eq!(
@@ -310,7 +368,7 @@ mod tests {
             vec![("Laptop".to_string(), code)]
         );
 
-        let c = Client::new(b.clone(), addr, Some(peer.fingerprint.clone()));
+        let c = Client::new(b.clone(), addr, peer.fingerprint.clone());
         let lib = c.library(0).await.unwrap().unwrap();
         assert_eq!(lib.titles.len(), 1);
         assert!(c.library(lib.version).await.unwrap().is_none());
@@ -346,12 +404,12 @@ mod tests {
         c.progress(&u).await.unwrap();
         assert_eq!(host.state.lock().unwrap().progress[0].1, u);
 
-        let wrong = Client::new(b.clone(), addr, Some("00".repeat(32)));
+        let wrong = Client::new(b.clone(), addr, "00".repeat(32));
         let err = wrong.library(0).await.unwrap_err().to_string();
         assert_eq!(err, "This device's identity changed. Pair it again.");
 
         let (stranger, _ds) = identity();
-        let err = Client::new(stranger, addr, Some(a.fingerprint.clone()))
+        let err = Client::new(stranger, addr, a.fingerprint.clone())
             .library(0)
             .await
             .unwrap_err();
@@ -365,6 +423,49 @@ mod tests {
             c.library(0).await.unwrap_err().to_string(),
             "Sharing is off on that device."
         );
+    }
+
+    /// The laptop's user says No while the PC's dialog is open: the connection closes, the PC's
+    /// dialog closes (a hang-up is a Deny) and nothing is saved.
+    #[tokio::test]
+    async fn cancel_on_this_device_closes_the_other_dialog() {
+        let ((a, _da), (b, _db)) = (identity(), identity());
+        let host = Fake::new();
+        let addr = start(a.clone(), host.clone()).await;
+        let (mut tx, rx) = tokio::sync::oneshot::channel();
+        host.answer(Answer::Wait(rx));
+        let err = Client::for_pairing(b.clone(), addr)
+            .pair("Laptop", |_| async {
+                // No, once the other device shows its dialog.
+                while host.state.lock().unwrap().asked.is_empty() {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+                false
+            })
+            .await
+            .unwrap_err();
+        assert_eq!(err.to_string(), "Pairing cancelled.");
+        tokio::time::timeout(Duration::from_secs(2), tx.closed())
+            .await
+            .expect("the dialog on the other device closes");
+        assert!(host.state.lock().unwrap().peers.is_empty());
+    }
+
+    /// The other side denies while this side's user has not answered: no waiting for this side.
+    #[tokio::test]
+    async fn deny_on_the_other_device_ends_pairing_here() {
+        let ((a, _da), (b, _db)) = (identity(), identity());
+        let host = Fake::new();
+        let addr = start(a.clone(), host.clone()).await;
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        host.answer(Answer::Wait(rx));
+        tx.send(false).unwrap();
+        let err = Client::for_pairing(b.clone(), addr)
+            .named("PC")
+            .pair("Laptop", |_| std::future::pending::<bool>())
+            .await
+            .unwrap_err();
+        assert_eq!(err.to_string(), "PC did not allow this device.");
     }
 
     #[test]
@@ -381,7 +482,10 @@ mod tests {
             .unwrap()
             .local_addr()
             .unwrap();
-        let err = Client::new(b, port, None).library(0).await.unwrap_err();
+        let err = Client::new(b, port, "00".repeat(32))
+            .library(0)
+            .await
+            .unwrap_err();
         assert!(matches!(err, crate::Error::Offline), "{err}");
     }
 }

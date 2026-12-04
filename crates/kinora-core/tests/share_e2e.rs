@@ -122,8 +122,11 @@ async fn pair_list_stream_and_progress() {
 
     // A pairs with B and remembers it.
     let code = Mutex::new(String::new());
-    let peer = Client::new(a.clone(), addr, None)
-        .pair("Laptop", |c| *code.lock().unwrap() = c)
+    let peer = Client::for_pairing(a.clone(), addr)
+        .pair("Laptop", |c| {
+            *code.lock().unwrap() = c;
+            async { true } // "Codes match"
+        })
         .await
         .unwrap();
     assert_eq!(code.lock().unwrap().len(), 6);
@@ -136,7 +139,7 @@ async fn pair_list_stream_and_progress() {
     assert_eq!(host.peers.lock().unwrap()[0].fingerprint, a.fingerprint);
 
     // The library: only the movie, by ID.
-    let client = Client::new(a.clone(), addr, Some(peer.fingerprint.clone())).named(&peer.name);
+    let client = Client::new(a.clone(), addr, peer.fingerprint.clone()).named(&peer.name);
     let lib = client.library(0).await.unwrap().unwrap();
     assert_eq!(lib.titles.len(), 1);
     let id = lib.titles[0].items[0].id.clone();
@@ -147,7 +150,7 @@ async fn pair_list_stream_and_progress() {
     let (me, p) = (a.clone(), peers.clone());
     let resolve: Resolve = Arc::new(move |peer_id: &str| {
         let fp = p.lock().unwrap().get(peer_id)?.fingerprint.clone();
-        Some(Client::new(me.clone(), addr, Some(fp)))
+        Some(Client::new(me.clone(), addr, fp))
     });
     let relay = Relay::start(resolve).await.unwrap();
     let (status, body) = get(&relay.url(&peer.id, &id), "bytes=1000-1999").await;

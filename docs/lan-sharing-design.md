@@ -17,10 +17,15 @@ library: Movies, Series, Videos), transcoding (the watching device must be able 
    Also: "Name on the network" (default: the computer's name), "What to share" (Movies / Series / Videos),
    "Start Kinora in the background when I log in" (off by default), and the list of allowed devices.
 2. **Find and connect** (on the laptop): Settings → Sharing → "Devices nearby" lists devices that share (name
-   only). "Connect" opens a dialog with a 6-digit code: "Check that the PC shows the same code, then press Allow
-   there." with Cancel and "Waiting for the PC…".
+   only). "Connect" opens a dialog with a 6-digit code: "Does <PC name> show this code?" with "Codes match"
+   and Cancel, and "Waiting for the PC…" until the PC answers. The laptop confirms too (as Bluetooth numeric
+   comparison): a device that only pretends to be the PC on the network cannot get the laptop to pair with it
+   without the laptop's user seeing a code the real PC never showed.
 3. **Allow** (on the PC): a dialog over whatever is open: "<Laptop> wants to watch your library", the same code,
-   Deny / Allow. After Allow both sides remember each other until one removes the other. The PC's "Allowed
+   Deny / Allow. Only when both users accept ("Codes match" on the laptop, Allow on the PC) do both sides
+   remember each other, until one removes the other. Cancel on the laptop closes the connection, which closes
+   the PC's dialog (a Deny); Deny on the PC closes the laptop's dialog. If the PC allowed first and the laptop
+   then cancels, the PC lists the laptop until it is removed there (the laptop does not remember the PC). The PC's "Allowed
    devices" list shows each device with what it is watching now and a Remove button.
 4. **Watch, one library** (on the laptop): the PC's titles join Home, Movies, Series and Videos. A small
    "PC" label (device icon) marks titles whose files are all on another device; episodes on another device get
@@ -43,7 +48,7 @@ New core module `crates/kinora-core/src/share/` (no Qt types, unit-tested):
 | `discovery` | mDNS / DNS-SD service `_kinora._tcp` (crate `mdns-sd`). Announces only while sharing is on: TXT = device ID, display name, protocol version. Browses for others while Settings → Sharing is open or paired devices are expected. |
 | `server` | HTTPS (rustls, TLS 1.3, mutual TLS) on port 47821 by default, or a free port when that is taken (the port is published via mDNS). Endpoints below. The app implements `Host`; the library comes from `Host::snapshot() -> Arc<export::Snapshot>` (wire library, item ID → file, allowed image names), which the app builds with `Snapshot::new(titles, shared, images_dir)` only when the titles or the shared categories change, so no request rebuilds the library. The server calls it on a blocking thread and opens files with async I/O. |
 | `pairing` | The pairing request, the code, and `share/peers.json` (paired devices: ID, name, certificate fingerprint, added date). |
-| `client` | Talks to a paired device with its pinned certificate: library, images, progress. |
+| `client` | `Client::new(id, addr, pin)` talks to a paired device with its pinned certificate (required): library, images, files, progress. `Client::for_pairing(id, addr)` can only `pair(my_name, confirm)`, where `confirm(code)` is this user's answer. |
 | `relay` | On the watching device: an HTTP server on `127.0.0.1`, random port, random 128-bit secret in the path, running only while a remote file plays. mpv opens `http://127.0.0.1:<port>/<secret>/<peer>/<item>`; the relay forwards GET with Range to the peer over the pinned TLS connection. |
 | `merge` | Joins the local library with cached peer libraries (see below). Pure functions. |
 

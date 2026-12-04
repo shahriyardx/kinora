@@ -176,7 +176,7 @@ mod tests {
         let (pin, me) = (a.fingerprint.clone(), b.clone());
         let pc = a.device_id.clone();
         let resolve: Resolve = Arc::new(move |peer: &str| {
-            (peer == pc).then(|| Client::new(me.clone(), addr, Some(pin.clone())))
+            (peer == pc).then(|| Client::new(me.clone(), addr, pin.clone()))
         });
         let relay = Relay::start(resolve).await.unwrap();
 
@@ -204,7 +204,8 @@ mod tests {
             .local_addr()
             .unwrap();
         let me = b.clone();
-        let resolve: Resolve = Arc::new(move |_: &str| Some(Client::new(me.clone(), closed, None)));
+        let resolve: Resolve =
+            Arc::new(move |_: &str| Some(Client::new(me.clone(), closed, "00".repeat(32))));
         let relay = Relay::start(resolve).await.unwrap();
         let t = std::time::Instant::now();
         assert_eq!(get(&relay.url("pc", "ab"), None).await.0, 502);
