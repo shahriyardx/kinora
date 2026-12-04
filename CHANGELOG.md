@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.6 - 2026-12-04
+- Plugins: Remove a plugin from Settings → Plugins
+- Plugins: an Update button on an installed plugin when the store has a new version
+- Plugin Store: install several plugins at once
+- Settings → Plugins: tidier Install and Plugins folder buttons
+
 ## 0.0.5 - 2026-12-04
 - Plugin Store in Settings → Plugins: install and update plugins in one click; every download is checked against the store's checksum
 - Install plugins from a .lua or .js file, a folder or a .zip; new plugins start without a restart
