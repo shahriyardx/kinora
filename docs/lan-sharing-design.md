@@ -53,7 +53,11 @@ and autostart.
 
 ### Server endpoints (all require a paired client certificate except `pair`)
 
-- `POST /v1/pair` – pairing request `{name}`; only while sharing is on; one at a time; 60 s timeout.
+- `POST /v1/pair/start` – pairing request `{name, commit}` (`commit` = hex SHA-256 of the client's random
+  nonce); only while sharing is on; one at a time. Answers `{nonce}` (the server's random 32-byte nonce).
+- `POST /v1/pair/finish` – `{nonce}`: the client reveals its nonce; the server checks it against the commit and
+  that the client certificate is the same, then asks the user (60 s timeout). Allow → `{id, name}`.
+  A pending pairing with no finish within 60 s is dropped.
 - `GET /v1/library?since=<version>` – titles of the shared categories, as library JSON without file paths
   (items carry opaque IDs). Returns 304-style "unchanged" when `since` is current.
 - `GET /v1/image/<name>` – a poster/backdrop/still from the images folder (names only from the library JSON).
@@ -92,9 +96,13 @@ and autostart.
 ## Security
 
 - Every connection is mutual TLS 1.3 with self-signed device certificates. After pairing both sides pin the
-  other's fingerprint; any other certificate is refused (except for `POST /v1/pair` while sharing is on).
-- **Pairing code**: the first 6 decimal digits of SHA-256 over both fingerprints in sorted order. Both devices
-  compute it from the certificates they actually see, so a device in the middle produces different codes.
+  other's fingerprint; any other certificate is refused (except for `POST /v1/pair/start` and `/v1/pair/finish` while sharing is on).
+- **Pairing code** (commit-then-reveal, as Bluetooth numeric comparison / ZRTP): the client sends a commitment
+  to a random 32-byte nonce, the server answers with its own random nonce, then the client reveals its nonce.
+  Code = 6 decimal digits of SHA-256 over `x|y|client nonce|server nonce` (x, y = both fingerprints sorted).
+  Both devices compute it from the certificates they actually see; because each side fixes its nonce before it
+  learns the other's, a device in the middle cannot search for certificates or nonces that give both screens
+  the same code (it gets one guess in 1 000 000).
 - One pairing request at a time, 60 s timeout, a cooldown after Deny; requests while sharing is off are refused.
 - Remove deletes the peer from `peers.json` and closes its open connections at once.
 - Only items of shared categories, by ID; no request carries a path; full paths are never sent.

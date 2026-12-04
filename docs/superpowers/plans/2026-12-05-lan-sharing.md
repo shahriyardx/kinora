@@ -14,7 +14,7 @@
 
 - Port 47821 by default, a free port when taken; mDNS service `_kinora._tcp.local.`; protocol version 1.
 - Mutual TLS 1.3 only; device identity = self-signed cert; fingerprint = lowercase hex SHA-256 of the cert DER; device ID = first 16 hex chars of the fingerprint.
-- Pairing code = first 6 decimal digits of SHA-256 over both fingerprints in sorted order joined by `|` (big-endian u64 of the first 8 hash bytes, modulo 1 000 000, zero-padded to 6 digits).
+- Pairing code (commit-then-reveal): `POST /v1/pair/start {name, commit}` → `{nonce}`, then `POST /v1/pair/finish {nonce}`; nonces are 32 bytes from a CSPRNG (hex), `commit` = hex SHA-256 of the client nonce; code = SHA-256 over `x|y|<client nonce>|<server nonce>` (x, y = both fingerprints sorted), big-endian u64 of the first 8 hash bytes, modulo 1 000 000, zero-padded to 6 digits (`pairing::code(a, b, client_nonce, server_nonce)`).
 - Files are served only by item ID (16 hex chars of SHA-256 of the full path) from shared categories; no request carries a path; exported JSON never contains a path.
 - mDNS TXT carries only `id`, `name`, `v`. Library counts only after pairing.
 - Relay binds 127.0.0.1 only, random port, random 128-bit secret in the URL, only while needed.
