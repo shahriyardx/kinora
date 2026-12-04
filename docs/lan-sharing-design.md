@@ -111,16 +111,16 @@ and autostart.
   while sharing is off are refused.
 - 10 s cooldown after a Deny, per device (certificate fingerprint).
 - At most 5 pairing starts per rolling 60 s per source (an IPv4 address or an IPv6 /64, as for connections
-  below) and 30 per rolling 60 s from all sources together (429 beyond that). Every start counts, also one
-  that is refused, expires or fails its commit. Why: each start gives a fresh server nonce, so a device in the
-  middle that already knows the watcher's code could retry until the sharer's code matches. Each attempt
-  matches with probability 1 in 1 000 000, and the retries help only while a real pairing is open on the
-  watcher (at most 70 s): one source gets about 6 tries in that time (6 in 1 000 000), all sources together
-  at most about 35. Grinding without a real pairing open would need on average 1 000 000 starts, about
-  139 days from one source at 5 per minute (23 days at the global 30 per minute), and still the watcher's
-  user must start a pairing and both users must accept matching codes. Accepted cost: someone who uses
-  many addresses can use up the global budget and so delay a real pairing for up to a minute at a time; they
-  cannot get in, a dialog shows only after a valid finish, and turning sharing off stops it.
+  below) and 10 per rolling 60 s from all sources together (429 beyond that). Every start counts, also one
+  that is refused, expires or fails its commit. Why: each start gives a fresh server nonce, and a device in
+  the middle learns the code of its own session with the sharer from a `start` alone (it can compute the
+  code before it finishes, and never finishes when it does not match). The bound that matters: it must hit
+  the code the watcher shows while the real user's single pairing attempt is open, and the watcher waits at
+  most 70 s. In that time the global cap allows at most about 12 starts (10 per rolling minute), so per user
+  attempt the success probability is at most about 12 in 1 000 000 (1.2e-5), and the watcher's user must
+  still press "Codes match" (and the sharer's user Allow). Accepted cost: someone on the same network can
+  use up the global budget and so delay a real pairing by up to a minute at a time; they cannot get in, a
+  dialog shows only after a valid finish, and turning sharing off stops it.
 - Connection limits (nothing is keyed on an unpaired certificate, since one costs nothing to make):
   "strangers" are connections still in the TLS handshake or from an unpaired certificate. At most 4 per source
   (an IPv4 address; an IPv6 /64 prefix, since one device can hold many addresses in it; an IPv4-mapped IPv6

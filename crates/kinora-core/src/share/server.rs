@@ -33,7 +33,7 @@ const DENY_COOLDOWN: Duration = Duration::from_secs(10);
 /// At most this many starts per source (see `source`) in `START_WINDOW`, and `MAX_STARTS_ALL`
 /// from all sources together (they bound a device in the middle that retries until the codes match).
 const MAX_STARTS: usize = 5;
-const MAX_STARTS_ALL: usize = 30;
+const MAX_STARTS_ALL: usize = 10;
 const START_WINDOW: Duration = Duration::from_secs(60);
 /// Started pairings waiting for their finish; when full, the oldest goes.
 const MAX_PENDING: usize = 8;
@@ -925,7 +925,7 @@ mod tests {
     }
 
     #[test]
-    fn every_start_counts_five_per_source_and_thirty_in_all() {
+    fn every_start_counts_five_per_source_and_ten_in_all() {
         let (mut st, t0) = (PairState::default(), Instant::now());
         let busy = Some(StatusCode::TOO_MANY_REQUESTS);
         // Five starts from one source (also refused ones count) → the 6th from it is refused.
@@ -945,10 +945,10 @@ mod tests {
                 .is_ok()
         );
 
-        // 30 from all sources together.
+        // 10 from all sources together: the 11th, from an 11th source, is refused.
         let (mut st, t0) = (PairState::default(), Instant::now());
-        for k in 0..30u8 {
-            assert!(st.start(&k.to_string(), ip(k / 5), "X", "c", t0).is_ok());
+        for k in 0..10u8 {
+            assert!(st.start(&k.to_string(), ip(k), "X", "c", t0).is_ok());
         }
         assert_eq!(st.start("Z", ip(100), "Z", "c", t0).err(), busy);
         assert!(
