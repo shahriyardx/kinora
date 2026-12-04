@@ -1,0 +1,129 @@
+# LAN sharing: design
+
+Status: design approved in conversation on 2026-12-05; this document is the reference for the implementation plan.
+
+## Goal
+
+Movies, series and videos on one computer (for example a PC) can be watched from another computer running Kinora
+(for example a laptop) on the same home network, without copying the files. Both devices may share and watch.
+Works the same on Linux, Windows and macOS (one Rust + Qt codebase).
+
+Out of scope: the internet (only the local network), phones and TVs, streams/torrents/M3U playlists (only the
+library: Movies, Series, Videos), transcoding (the watching device must be able to play the file as is).
+
+## User flow
+
+1. **Turn sharing on** (on the PC): Settings → Sharing → "Let my devices watch this library". Off by default.
+   Also: "Name on the network" (default: the computer's name), "What to share" (Movies / Series / Videos),
+   "Start Kinora in the background when I log in" (off by default), and the list of allowed devices.
+2. **Find and connect** (on the laptop): Settings → Sharing → "Devices nearby" lists devices that share (name
+   only). "Connect" opens a dialog with a 6-digit code: "Check that the PC shows the same code, then press Allow
+   there." with Cancel and "Waiting for the PC…".
+3. **Allow** (on the PC): a dialog over whatever is open: "<Laptop> wants to watch your library", the same code,
+   Deny / Allow. After Allow both sides remember each other until one removes the other. The PC's "Allowed
+   devices" list shows each device with what it is watching now and a Remove button.
+4. **Watch, one library** (on the laptop): the PC's titles join Home, Movies, Series and Videos. A small
+   "PC" label (device icon) marks titles whose files are all on another device; episodes on another device get
+   the label on the title page. Chips filter by device ("All", "This laptop", "<PC name>"). The sidebar foot
+   shows each paired device with a green dot (online) or "off".
+5. **Play**: the video streams; nothing is copied. A pill "Streaming from <PC name>" shows in the player.
+   If the PC becomes unreachable: "<PC name> is no longer reachable. Playback stopped at 48:12. Kinora keeps your
+   place and resumes when the PC is back." with "Back to library" and "Try again".
+
+Mockups: `kinora-lan-flow.png` (all screens) and `kinora-lan-options.png` (layout choice, option 1 chosen) were
+made during the design; they are not in the repo.
+
+## Architecture
+
+New core module `crates/kinora-core/src/share/` (no Qt types, unit-tested):
+
+| Part | Job |
+| --- | --- |
+| `identity` | Creates this device's key pair and self-signed certificate on first use (`share/identity.pem`, file readable by the user only). Exposes the certificate's SHA-256 fingerprint and a stable device ID. |
+| `discovery` | mDNS / DNS-SD service `_kinora._tcp` (crate `mdns-sd`). Announces only while sharing is on: TXT = device ID, display name, protocol version. Browses for others while Settings → Sharing is open or paired devices are expected. |
+| `server` | HTTPS (rustls, TLS 1.3, mutual TLS) on a fixed default port with fallback to a free one (port published via mDNS). Endpoints below. |
+| `pairing` | The pairing request, the code, and `share/peers.json` (paired devices: ID, name, certificate fingerprint, added date). |
+| `client` | Talks to a paired device with its pinned certificate: library, images, progress. |
+| `relay` | On the watching device: an HTTP server on `127.0.0.1`, random port, random 128-bit secret in the path, running only while a remote file plays. mpv opens `http://127.0.0.1:<port>/<secret>/<peer>/<item>`; the relay forwards GET with Range to the peer over the pinned TLS connection. |
+| `merge` | Joins the local library with cached peer libraries (see below). Pure functions. |
+
+App side (`crates/kinora`): a `Share` bridge (QObject singleton) for settings, discovery list, pairing dialogs,
+peer status and "who is watching"; Settings → Sharing page; pairing dialogs; library/player changes; tray icon
+and autostart.
+
+### Server endpoints (all require a paired client certificate except `pair`)
+
+- `POST /v1/pair` – pairing request `{name}`; only while sharing is on; one at a time; 60 s timeout.
+- `GET /v1/library?since=<version>` – titles of the shared categories, as library JSON without file paths
+  (items carry opaque IDs). Returns 304-style "unchanged" when `since` is current.
+- `GET /v1/image/<name>` – a poster/backdrop/still from the images folder (names only from the library JSON).
+- `GET /v1/file/<item id>` – the video, with Range support (seeking). The server maps the ID to a path from its
+  current library; IDs not in a shared category are 404.
+- `GET /v1/file/<item id>/sub/<n>` – external subtitle files found next to the video.
+- `POST /v1/progress` – `{item, position, duration, watched, at}`; last write by timestamp wins.
+
+## Joining the libraries
+
+- On connect, the laptop fetches the peer's library and caches it (`share/peers/<id>/library.json` and images),
+  then polls `since=<version>` every few seconds while the peer is reachable. When it is not, the cached titles
+  stay visible, greyed and not playable.
+- Same TMDB ID (and kind) on both devices → one card. Series episodes are joined by season/episode. When an
+  episode exists on both, the local copy plays. Titles without a TMDB match stay separate cards.
+- The device label on a card means all of its files are on that device; episode rows carry their own label.
+- Watch progress belongs to the device that has the file. The watcher sends position every 5 s while playing
+  (as local saving does) and on stop; unsent updates are queued and sent when the peer is back. Continue Watching
+  therefore matches on both devices.
+- From the laptop, remote titles can be marked watched/unwatched (sent to the owner). Fix Match and Remove only
+  work on the owning device; the laptop says "Change this on <PC name>".
+
+## Background mode
+
+- With sharing on, closing the window hides it and Kinora stays in the system tray (menu bar on macOS). Menu:
+  Open Kinora, Sharing On/Off, "<device> is watching <title>" (while it is), Quit Kinora.
+- With sharing off, closing quits as today. Without a tray (`QSystemTrayIcon::isSystemTrayAvailable()` false,
+  e.g. GNOME without an extension), closing minimizes instead; launching Kinora again (single-instance hand-off)
+  shows the window.
+- `--background` starts without a window. "Start in the background when I log in" registers it: Linux
+  `~/.config/autostart/kinora.desktop`, Windows `HKCU\…\Run`, macOS a login item.
+- While a peer streams, the sharing device is kept awake (existing keep-awake); otherwise it may sleep and then
+  shows as "off" on other devices.
+- The tray needs Qt Widgets (`QApplication`, about 6 MB more per package).
+
+## Security
+
+- Every connection is mutual TLS 1.3 with self-signed device certificates. After pairing both sides pin the
+  other's fingerprint; any other certificate is refused (except for `POST /v1/pair` while sharing is on).
+- **Pairing code**: the first 6 decimal digits of SHA-256 over both fingerprints in sorted order. Both devices
+  compute it from the certificates they actually see, so a device in the middle produces different codes.
+- One pairing request at a time, 60 s timeout, a cooldown after Deny; requests while sharing is off are refused.
+- Remove deletes the peer from `peers.json` and closes its open connections at once.
+- Only items of shared categories, by ID; no request carries a path; full paths are never sent.
+- mDNS announces only name, device ID and protocol version. Library counts are shown only after pairing (the
+  "24 movies · 6 series" line in the mockup moves to paired devices).
+- The relay listens on 127.0.0.1 only, with a random secret, and only while playing.
+- Firewalls: Windows asks on first listen (allow on private networks; the setup may add a private-profile rule).
+  On Linux, when no devices are found, Settings shows a hint with the port to open.
+
+## Errors
+
+- Peer unreachable during playback → stop, keep position, dialog with Try again.
+- Slow network → mpv buffering, "Buffering…" note.
+- File gone on the owner → 404 → clear message; the title disappears at the next refresh.
+- Pairing denied / wrong code / timeout → plain message on both sides, nothing saved.
+- No devices found → hint: same network, sharing on, firewall.
+
+## Testing
+
+- Unit tests: pairing code, merge (duplicates, split seasons, local preferred), ID→path mapping refuses
+  everything else, progress queue and last-write-wins, library `since` versions.
+- In-process end-to-end test: two server/client instances on 127.0.0.1 with temporary data folders pair, list,
+  fetch a byte range through the relay and post progress. No video plays and no window opens.
+- Manual test on two real devices by the owner (the quickemu VM's user-mode network does not pass mDNS).
+
+## Build order
+
+1. Core: identity, pairing, server, client, relay, merge, with tests.
+2. Settings → Sharing and the pairing dialogs.
+3. Merged library, playback through the relay, shared progress.
+4. Tray icon, background start, autostart.
+5. Release.
