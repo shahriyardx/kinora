@@ -53,9 +53,11 @@ pub fn merge(local: &[Title], peers: &[(String, WireLibrary)]) -> Vec<Merged> {
             let m = &mut out[k];
             match w.kind {
                 Kind::Series => {
+                    // Only a full season + episode identifies an episode; anything else is kept.
                     for i in items {
-                        let ep = (i.season, i.episode);
-                        if !m.title.items.iter().any(|x| (x.season, x.episode) == ep) {
+                        let ep = i.season.zip(i.episode);
+                        let have = |x: &Item| ep.is_some() && x.season.zip(x.episode) == ep;
+                        if !m.title.items.iter().any(have) {
                             m.title.items.push(i);
                             m.item_devices.push(Some(peer.clone()));
                         }
@@ -223,6 +225,35 @@ mod tests {
         assert_eq!(m[0].title.items[0].path, "/l/s1e1.mkv");
         assert_eq!(m[0].item_devices, vec![None, Some("pc".to_string())]);
         assert_eq!(m[0].devices, vec![None, Some("pc".to_string())]);
+    }
+
+    #[test]
+    fn episodes_without_season_or_episode_are_never_joined() {
+        let local = vec![title(
+            Kind::Series,
+            "Show",
+            Some(2),
+            vec![
+                item("/l/special.mkv", None),
+                item("/l/s1e1.mkv", Some((1, 1))),
+            ],
+        )];
+        let mut partial = item("/r/s1.mkv", None);
+        partial.season = Some(1);
+        let r = title(
+            Kind::Series,
+            "Show",
+            Some(2),
+            vec![item("/r/extra.mkv", None), partial],
+        );
+        let m = merge(&local, &remote(vec![r]));
+        assert_eq!(
+            m[0].title.items.len(),
+            4,
+            "both kept next to the local ones"
+        );
+        let pc = Some("pc".to_string());
+        assert_eq!(m[0].item_devices.iter().filter(|d| **d == pc).count(), 2);
     }
 
     #[test]
