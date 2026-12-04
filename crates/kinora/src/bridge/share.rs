@@ -151,6 +151,19 @@ fn local() -> Arc<Vec<Title>> {
     LOCAL.lock().unwrap().0.clone().unwrap_or_default()
 }
 
+/// The kind of the open pairing dialog ("connect" or "allow"), None when `pairing` is "". Claimed here
+/// (any thread) before the dialog shows, so a pairing request and Connect cannot replace each other's dialog.
+static DIALOG: Mutex<Option<&'static str>> = Mutex::new(None);
+
+/// Opens the dialog of `kind` in `open` unless another one is open (which stays as it is).
+fn claim_dialog(open: &mut Option<&'static str>, kind: &'static str) -> bool {
+    if open.is_some() {
+        return false;
+    }
+    *open = Some(kind);
+    true
+}
+
 static THREAD: OnceLock<CxxQtThread<qobject::Share>> = OnceLock::new();
 static SVC: OnceLock<Arc<Svc>> = OnceLock::new();
 
@@ -515,6 +528,10 @@ impl Host for Svc {
     }
 
     fn ask_pair(&self, name: String, code: String) -> Pin<Box<dyn Future<Output = bool> + Send>> {
+        // This device's own Connect dialog is open: Deny, and leave that dialog alone.
+        if !claim_dialog(&mut DIALOG.lock().unwrap(), "allow") {
+            return Box::pin(async { false });
+        }
         let (tx, rx) = oneshot::channel();
         *self.answer.lock().unwrap() = Some(tx);
         queue(move |mut s| {
@@ -793,6 +810,11 @@ impl qobject::Share {
         let Some(svc) = svc() else { return };
         let id = id.to_string();
         let Some(found) = svc.found.lock().unwrap().get(&id).cloned() else { return };
+        // The error would land in the open dialog (and hide its buttons), so this is only logged; the
+        // dialog is modal, so this is a click racing a pairing request that just opened.
+        if !claim_dialog(&mut DIALOG.lock().unwrap(), "connect") {
+            return eprintln!("kinora: Finish the open pairing first.");
+        }
         self.as_mut().set_error(QString::default());
         let dialog = json!({"kind": "connect", "id": id, "name": found.name, "code": "", "waiting": false});
         self.as_mut().set_pairing(QString::from(&dialog.to_string()));
@@ -810,7 +832,7 @@ impl qobject::Share {
             }
         }
         self.as_mut().set_error(QString::default());
-        self.set_pairing(QString::default());
+        self.clear_pairing();
     }
 
     pub fn answer_pairing(self: Pin<&mut Self>, allow: bool) {
@@ -821,7 +843,7 @@ impl qobject::Share {
                 if let Some(tx) = svc.answer.lock().unwrap().take() {
                     let _ = tx.send(allow);
                 }
-                self.set_pairing(QString::default());
+                self.clear_pairing();
             }
             Some("connect") if allow => {
                 let tx = svc.confirm.lock().unwrap().take();
@@ -857,11 +879,17 @@ impl qobject::Share {
     }
 
     /// Closes the dialog if it is of `kind` (an error stays up until Cancel).
-    fn close_dialog(mut self: Pin<&mut Self>, kind: &str) {
+    fn close_dialog(self: Pin<&mut Self>, kind: &str) {
         let open = serde_json::from_str::<Value>(&self.pairing().to_string()).is_ok_and(|d| d["kind"] == kind);
         if open && self.error().is_empty() {
-            self.as_mut().set_pairing(QString::default());
+            self.clear_pairing();
         }
+    }
+
+    /// Closes the pairing dialog, whichever it is.
+    fn clear_pairing(self: Pin<&mut Self>) {
+        *DIALOG.lock().unwrap() = None;
+        self.set_pairing(QString::default());
     }
 }
 
@@ -892,6 +920,20 @@ mod tests {
             peers_json(&peers, &online, &watching),
             json!([{"id": "c", "name": "Attic", "online": false, "watching": ""}, {"id": "b", "name": "PC", "online": true, "watching": "Film"}])
         );
+    }
+
+    #[test]
+    fn one_pairing_dialog_at_a_time() {
+        let mut open = None;
+        assert!(claim_dialog(&mut open, "connect"));
+        // A pairing request while Connect is open is denied; the Connect dialog stays.
+        assert!(!claim_dialog(&mut open, "allow"));
+        assert_eq!(open, Some("connect"));
+        open = None;
+        assert!(claim_dialog(&mut open, "allow"));
+        // Connect while the Allow dialog is open is refused.
+        assert!(!claim_dialog(&mut open, "connect"));
+        assert_eq!(open, Some("allow"));
     }
 
     #[test]
