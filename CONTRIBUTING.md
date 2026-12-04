@@ -36,6 +36,7 @@ target/release/kinora --mute movie.mkv
 | `assets/` | `icons/` (app icon and logo source), `marketing/` (README banner and screenshots) |
 | `docs/` | Building, architecture, plugin guide, design notes |
 | `examples/plugins/` | Sample mpv script plugin |
+| `plugins/` | Official plugins (mpv scripts), the store's community list and its build script |
 
 ## Making changes
 

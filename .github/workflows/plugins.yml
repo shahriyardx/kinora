@@ -1,0 +1,30 @@
+# Publishes the plugin store: zips every plugin folder in plugins/, writes index.json (plus the
+# community plugins from plugins/community.json) and uploads them to the `plugins` release, which
+# Kinora's Settings → Plugins reads. The release is a prerelease so it never counts as the latest
+# app release (the app's update check uses /releases/latest).
+name: Plugins
+on:
+  push:
+    branches: [main]
+    paths: ["plugins/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release download plugins -p index.json -O previous.json 2>/dev/null; then
+            python3 plugins/build-store.py --previous previous.json
+          else
+            python3 plugins/build-store.py
+          fi
+          gh release view plugins >/dev/null 2>&1 || gh release create plugins --prerelease --title "Plugins" \
+            --notes "The Kinora plugin store. Install plugins from Settings → Plugins in Kinora."
+          gh release upload plugins dist/plugins/* --clobber

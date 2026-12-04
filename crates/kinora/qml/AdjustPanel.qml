@@ -29,6 +29,28 @@ Popup {
         values = copy
     }
 
+    component ToggleRow: AbstractButton {
+        id: sw
+        property string label
+        property bool on
+        width: parent.width; height: 32
+        focusPolicy: Qt.NoFocus
+        contentItem: Item {
+            KText { text: sw.label; anchors.verticalCenter: parent.verticalCenter }
+            Rectangle {   // switch
+                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                width: 40; height: 22; radius: 11
+                color: sw.on ? Theme.accent : Qt.rgba(1, 1, 1, 0.2)
+                Rectangle {
+                    width: 18; height: 18; radius: 9
+                    y: 2; x: sw.on ? 20 : 2
+                    color: Theme.text
+                    Behavior on x { NumberAnimation { duration: 140 } }
+                }
+            }
+        }
+    }
+
     contentItem: Column {
         spacing: 12
         Column {
@@ -93,29 +115,11 @@ Popup {
                         horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                         font.pixelSize: 13; font.weight: Font.DemiBold
                     }
-                    onClicked: Player.setAudioFx(modelData[0], Player.normalize)
+                    onClicked: Player.setAudioFx(modelData[0], Player.normalize, Player.night)
                 }
             }
         }
-        AbstractButton {
-            id: norm
-            width: parent.width; height: 32
-            focusPolicy: Qt.NoFocus
-            onClicked: Player.setAudioFx(Player.eqPreset, !Player.normalize)
-            contentItem: Item {
-                KText { text: "Even out loudness"; anchors.verticalCenter: parent.verticalCenter }
-                Rectangle {   // switch
-                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                    width: 40; height: 22; radius: 11
-                    color: Player.normalize ? Theme.accent : Qt.rgba(1, 1, 1, 0.2)
-                    Rectangle {
-                        width: 18; height: 18; radius: 9
-                        y: 2; x: Player.normalize ? 20 : 2
-                        color: Theme.text
-                        Behavior on x { NumberAnimation { duration: 140 } }
-                    }
-                }
-            }
-        }
+        ToggleRow { label: "Even out loudness"; on: Player.normalize; onClicked: Player.setAudioFx(Player.eqPreset, !on, false) }
+        ToggleRow { label: "Night mode (quieter loud scenes)"; on: Player.night; onClicked: Player.setAudioFx(Player.eqPreset, false, !on) }
     }
 }

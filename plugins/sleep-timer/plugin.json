@@ -1,0 +1,9 @@
+{
+  "title": "Sleep Timer",
+  "version": "1.0.0",
+  "author": "Kinora",
+  "description": "Pauses after a number of minutes, or at the end of the video. Press Z to pick the next choice.",
+  "options": [
+    { "key": "minutes", "label": "Choices (minutes, comma-separated)", "type": "text", "default": "15,30,45,60,90" }
+  ]
+}

@@ -4,7 +4,7 @@ use core::pin::Pin;
 use cxx_qt::{CxxQtType, CxxQtThread, Threading};
 use cxx_qt_lib::QString;
 use kinora_core::playback::keymap::{self, Action};
-use kinora_core::{paths, playback::plugins, prefs::Settings, services::updater};
+use kinora_core::{paths, playback::plugins, prefs::Settings, services::plugin_store, services::updater};
 use std::sync::{LazyLock, Mutex, OnceLock};
 
 static SETTINGS: LazyLock<Mutex<Settings>> = LazyLock::new(|| Mutex::new(Settings::load(&paths::settings_file())));
@@ -68,8 +68,6 @@ pub mod qobject {
         #[qproperty(QString, keymap)]
         /// JSON [{id, title, key}] for Settings → Shortcuts; key is the display name.
         #[qproperty(QString, shortcuts)]
-        /// Plugins were loaded at start: keys without an action go to mpv.
-        #[qproperty(bool, plugins, READ, CONSTANT)]
         /// A tiling compositor (Hyprland, Sway) manages the window; hide our window buttons.
         #[qproperty(bool, tiling, READ, CONSTANT)]
         #[qproperty(QString, version, READ, CONSTANT)]
@@ -86,6 +84,15 @@ pub mod qobject {
         #[qsignal]
         #[cxx_name = "keyChecked"]
         fn key_checked(self: Pin<&mut Prefs>, service: &QString, ok: bool, message: &QString);
+        /// Answer to `storeLoad`: the catalogue as JSON [{name, title, version, author, description,
+        /// homepage}], or `error` when it could not be loaded.
+        #[qsignal]
+        #[cxx_name = "storeLoaded"]
+        fn store_loaded(self: Pin<&mut Prefs>, plugins: &QString, error: &QString);
+        /// Answer to `storeInstall`: `error` is empty when the plugin was installed.
+        #[qsignal]
+        #[cxx_name = "storeInstalled"]
+        fn store_installed(self: Pin<&mut Prefs>, name: &QString, error: &QString);
         /// The new version is installed and starts once this one quits.
         #[qsignal]
         #[cxx_name = "updateInstalled"]
@@ -103,13 +110,31 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "resetKeys"]
         fn reset_keys(self: Pin<&mut Prefs>);
-        /// JSON [{name, enabled}] of the plugins in the Plugins folder.
+        /// JSON [{name, enabled, title, version, author, description, options: [{key, label, type, value}]}]
+        /// of the plugins in the Plugins folder; `title` falls back to the name, `value` to the default.
         #[qinvokable]
         #[cxx_name = "pluginList"]
         fn plugin_list(self: &Prefs) -> QString;
         #[qinvokable]
         #[cxx_name = "setPluginEnabled"]
         fn set_plugin_enabled(self: Pin<&mut Prefs>, name: &QString, on: bool);
+        /// Sets a plugin option ("" = back to the plugin's default); plugins get it as `script-opts`.
+        #[qinvokable]
+        #[cxx_name = "setPluginOption"]
+        fn set_plugin_option(self: Pin<&mut Prefs>, name: &QString, key: &QString, value: &QString);
+        /// Copies a plugin (a .lua / .js file, a folder or a .zip; path or file: URL) into the Plugins
+        /// folder. Returns JSON {name} when it worked, else {error}.
+        #[qinvokable]
+        #[cxx_name = "installPlugin"]
+        fn install_plugin(self: &Prefs, source: &QString) -> QString;
+        /// Loads the plugin store's catalogue; answers with `storeLoaded`.
+        #[qinvokable]
+        #[cxx_name = "storeLoad"]
+        fn store_load(self: Pin<&mut Prefs>);
+        /// Downloads, checks and installs a plugin from the last loaded catalogue; answers with `storeInstalled`.
+        #[qinvokable]
+        #[cxx_name = "storeInstall"]
+        fn store_install(self: Pin<&mut Prefs>, name: &QString);
         #[qinvokable]
         #[cxx_name = "openPluginsFolder"]
         fn open_plugins_folder(self: &Prefs);
@@ -156,12 +181,13 @@ pub struct PrefsRust {
     hide_delay: f64,
     keymap: QString,
     shortcuts: QString,
-    plugins: bool,
     tiling: bool,
     version: QString,
     update_progress: f64,
     /// The installer asset and its SHA-256 from the last check, plus the release page.
     pending: Option<(updater::Asset, String, String)>,
+    /// The plugin store's catalogue from the last `store_load`.
+    store: Vec<plugin_store::Listing>,
 }
 
 impl Default for PrefsRust {
@@ -175,11 +201,11 @@ impl Default for PrefsRust {
             hide_delay: 0.0,
             keymap: QString::default(),
             shortcuts: QString::default(),
-            plugins: !plugin_paths().is_empty(),
             tiling: env("HYPRLAND_INSTANCE_SIGNATURE") || env("SWAYSOCK"),
             version: QString::from(env!("CARGO_PKG_VERSION")),
             update_progress: -1.0,
             pending: None,
+            store: Vec::new(),
         }
     }
 }
@@ -241,10 +267,26 @@ impl qobject::Prefs {
     }
 
     pub fn plugin_list(&self) -> QString {
-        let disabled = settings().disabled_plugins;
+        let s = settings();
         let list: Vec<serde_json::Value> = plugins::discover(&paths::plugins_dir())
             .into_iter()
-            .map(|p| serde_json::json!({"name": p.name, "enabled": !disabled.contains(&p.name)}))
+            .map(|p| {
+                let m = p.manifest;
+                let set = s.plugin_options.get(&p.name);
+                let options: Vec<serde_json::Value> = m
+                    .options
+                    .iter()
+                    .map(|o| {
+                        let value = set.and_then(|v| v.get(&o.key)).unwrap_or(&o.default);
+                        serde_json::json!({"key": o.key, "label": o.label, "type": o.kind, "value": value})
+                    })
+                    .collect();
+                serde_json::json!({
+                    "name": p.name, "enabled": !s.disabled_plugins.contains(&p.name),
+                    "title": if m.title.is_empty() { &p.name } else { &m.title },
+                    "version": m.version, "author": m.author, "description": m.description, "options": options,
+                })
+            })
             .collect();
         QString::from(&serde_json::Value::Array(list).to_string())
     }
@@ -257,6 +299,56 @@ impl qobject::Prefs {
                 s.disabled_plugins.push(name);
                 s.disabled_plugins.sort();
             }
+        });
+    }
+
+    pub fn set_plugin_option(self: Pin<&mut Self>, name: &QString, key: &QString, value: &QString) {
+        let (name, key, value) = (name.to_string(), key.to_string(), value.to_string());
+        update(|s| {
+            let opts = s.plugin_options.entry(name.clone()).or_default();
+            if value.is_empty() {
+                opts.remove(&key);
+            } else {
+                opts.insert(key, value);
+            }
+            if opts.is_empty() {
+                s.plugin_options.remove(&name);
+            }
+        });
+    }
+
+    pub fn install_plugin(&self, source: &QString) -> QString {
+        let path = super::player::normalize_target(&source.to_string());
+        match plugins::install(std::path::Path::new(&path), &paths::plugins_dir()) {
+            Ok(name) => QString::from(&serde_json::json!({"name": name}).to_string()),
+            Err(e) => QString::from(&serde_json::json!({"error": e.to_string()}).to_string()),
+        }
+    }
+
+    pub fn store_load(self: Pin<&mut Self>) {
+        let thread = self.qt_thread();
+        crate::RT.spawn(async move {
+            let r = plugin_store::catalogue().await;
+            let _ = thread.queue(move |mut p| match r {
+                Ok(list) => {
+                    let json = serde_json::to_string(&list).unwrap_or_default();
+                    p.as_mut().rust_mut().store = list;
+                    p.store_loaded(&QString::from(&json), &QString::default());
+                }
+                Err(e) => p.store_loaded(&QString::from("[]"), &QString::from(&e.to_string())),
+            });
+        });
+    }
+
+    pub fn store_install(self: Pin<&mut Self>, name: &QString) {
+        let Some(listing) = self.rust().store.iter().find(|l| l.name == name.to_string()).cloned() else { return };
+        let thread = self.qt_thread();
+        crate::RT.spawn(async move {
+            let r = plugin_store::get(&listing, &paths::plugins_dir()).await;
+            let _ = thread.queue(move |p| {
+                let error = r.err().map(|e| e.to_string()).unwrap_or_default();
+                p.store_installed(&QString::from(&listing.name), &QString::from(&error));
+            });
         });
     }
 

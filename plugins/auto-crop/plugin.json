@@ -1,0 +1,6 @@
+{
+  "title": "Auto-Crop",
+  "version": "1.0.0",
+  "author": "Kinora",
+  "description": "Cuts off black bars. Press C while the video plays; press again to undo."
+}

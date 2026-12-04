@@ -13,7 +13,11 @@ Flickable {
     contentHeight: column.height + 60
     clip: true
     ScrollBar.vertical: ScrollBar {}
-    onTabChanged: { contentY = 0; recording = ""; if (tab === "Subtitles" && osPass === null) osPass = Prefs.osPassword() }
+    onTabChanged: {
+        contentY = 0; recording = ""
+        if (tab === "Subtitles" && osPass === null) osPass = Prefs.osPassword()
+        if (tab === "Plugins" && store === null && !storeLoading) { storeLoading = true; Prefs.storeLoad() }
+    }
     Component.onCompleted: tabChanged()
 
     property string recording: ""        // action id waiting for a key (Shortcuts)
@@ -48,7 +52,42 @@ Flickable {
         }
     }
     property var plugins: JSON.parse(Prefs.pluginList())
-    property bool pluginsChanged: false
+    property string pluginNote: ""
+    // New and turned-on plugins load at once; mpv cannot unload or reload a script, so turning one off
+    // or replacing a loaded one waits for a restart.
+    function reloadPlugins() {
+        plugins = JSON.parse(Prefs.pluginList())
+        if (Player.loadPlugins()) pluginNote = "Restart Kinora for changes to take effect."
+    }
+    function installPlugin(url) {
+        const r = JSON.parse(Prefs.installPlugin(url))
+        pluginNote = r.error || installed(r.name)
+    }
+    /// After a plugin was copied in: loads it and says what happened.
+    function installed(name) {
+        const old = plugins.find(p => p.name === name && p.enabled)   // loaded: keeps its old code until a restart
+        reloadPlugins()
+        const now = plugins.find(p => p.name === name)
+        return old ? "Restart Kinora to use the new version of " + old.title + "."
+                   : "Installed " + (now ? now.title : name) + "."
+    }
+    // The plugin store: its catalogue (null until loaded), the plugin being installed, and the last result.
+    property var store: null
+    property bool storeLoading: false
+    property string storeBusy: ""
+    property string storeNote: ""
+    Connections {
+        target: Prefs
+        function onStoreLoaded(list, error) {
+            page.storeLoading = false
+            page.store = error ? null : JSON.parse(list)
+            page.storeNote = error ? "Could not load the plugin store: " + error : ""
+        }
+        function onStoreInstalled(name, error) {
+            page.storeBusy = ""
+            page.storeNote = error || page.installed(name)
+        }
+    }
     property string confirm: ""          // Library maintenance result
 
     // ---- building blocks ----
@@ -185,6 +224,10 @@ Flickable {
             ColorDialog { id: dialog; onAccepted: Config.set(co.key, selectedColor.toString().toUpperCase()) }
         }
     }
+    FileDialog { id: pluginFileDialog; title: "Install Plugin"; nameFilters: ["Plugins (*.lua *.js *.zip)"]
+                 onAccepted: page.installPlugin(selectedFile.toString()) }
+    FolderDialog { id: pluginFolderDialog; title: "Install Plugin Folder"; onAccepted: page.installPlugin(selectedFolder.toString()) }
+    DoubleValidator { id: numberCheck; locale: "C" }
     FolderDialog { id: watchDialog; title: "Watch Folder"; onAccepted: Library.watch(selectedFolder.toString()) }
     Ask { id: ask }
 
@@ -280,6 +323,7 @@ Flickable {
         Section {
             visible: page.tab === "Audio"; title: "Sound"
             Toggle { label: "Even out loud and quiet scenes (loudness normalization)"; key: "normalizeAudio" }
+            Toggle { label: "Night mode: quieter loud scenes, clearer dialogue (replaces normalization)"; key: "nightAudio" }
             Choice { label: "Speaker layout"; key: "audioChannels"
                      options: [["Automatic", "auto-safe"], ["Stereo", "stereo"], ["5.1 surround", "5.1"], ["7.1 surround", "7.1"]] }
         }
@@ -468,27 +512,65 @@ Flickable {
         // ---- Plugins ----
         Section {
             visible: page.tab === "Plugins"; title: "Installed"
-            footer: page.pluginsChanged ? "Restart Kinora for changes to take effect." : ""
-            Note { visible: page.plugins.length === 0; text: "No plugins installed. Put mpv scripts (.lua or .js) in the Plugins folder." }
+            footer: page.pluginNote
+            Note { visible: page.plugins.length === 0; text: "No plugins installed. Install a .lua or .js file, a plugin folder or a .zip." }
             Repeater {
                 model: page.plugins
-                Line {
+                Column {
                     id: plug
                     required property var modelData
-                    label: modelData.name
-                    AbstractButton {
-                        id: psw
-                        checked: plug.modelData.enabled
-                        implicitWidth: 42; implicitHeight: 24
-                        onClicked: {
-                            Prefs.setPluginEnabled(plug.modelData.name, !plug.modelData.enabled)
-                            page.plugins = JSON.parse(Prefs.pluginList())
-                            page.pluginsChanged = true
+                    required property int index
+                    width: parent.width
+                    bottomPadding: 10
+                    Rectangle { visible: plug.index > 0; width: parent.width; height: 1; color: Theme.line }
+                    Line {
+                        label: plug.modelData.title + (plug.modelData.version ? "  " + plug.modelData.version : "")
+                        AbstractButton {
+                            id: psw
+                            checked: plug.modelData.enabled
+                            implicitWidth: 42; implicitHeight: 24
+                            onClicked: {
+                                Prefs.setPluginEnabled(plug.modelData.name, !plug.modelData.enabled)
+                                page.reloadPlugins()
+                            }
+                            background: Rectangle {
+                                radius: 12
+                                color: psw.checked ? Theme.accent : Qt.rgba(1, 1, 1, 0.2)
+                                Rectangle { y: 3; x: psw.checked ? 21 : 3; width: 18; height: 18; radius: 9; color: "white" }
+                            }
                         }
-                        background: Rectangle {
-                            radius: 12
-                            color: psw.checked ? Theme.accent : Qt.rgba(1, 1, 1, 0.2)
-                            Rectangle { y: 3; x: psw.checked ? 21 : 3; width: 18; height: 18; radius: 9; color: "white" }
+                    }
+                    KText { visible: text !== ""; width: parent.width; color: Theme.dim; font.pixelSize: 12
+                            text: plug.modelData.author ? "by " + plug.modelData.author : "" }
+                    Note { visible: text !== ""; text: plug.modelData.description }
+                    Repeater {
+                        model: plug.modelData.enabled ? plug.modelData.options : []
+                        Line {
+                            id: opt
+                            required property var modelData
+                            label: modelData.label || modelData.key
+                            AbstractButton {
+                                id: osw
+                                visible: opt.modelData.type === "bool"
+                                checked: opt.modelData.value === "yes"
+                                implicitWidth: 42; implicitHeight: 24
+                                onClicked: {
+                                    Prefs.setPluginOption(plug.modelData.name, opt.modelData.key, checked ? "no" : "yes")
+                                    page.plugins = JSON.parse(Prefs.pluginList())
+                                }
+                                background: Rectangle {
+                                    radius: 12
+                                    color: osw.checked ? Theme.accent : Qt.rgba(1, 1, 1, 0.2)
+                                    Rectangle { y: 3; x: osw.checked ? 21 : 3; width: 18; height: 18; radius: 9; color: "white" }
+                                }
+                            }
+                            Field {
+                                visible: opt.modelData.type !== "bool"
+                                implicitWidth: opt.modelData.type === "number" ? 100 : 220
+                                text: opt.modelData.value
+                                validator: opt.modelData.type === "number" ? numberCheck : null
+                                onEditingFinished: if (text !== opt.modelData.value) Prefs.setPluginOption(plug.modelData.name, opt.modelData.key, text)
+                            }
                         }
                     }
                 }
@@ -498,10 +580,55 @@ Flickable {
             visible: page.tab === "Plugins"
             Line {
                 label: ""
-                KButton { text: "Open Plugins Folder"; onClicked: Prefs.openPluginsFolder() }
-                KButton { text: "Rescan"; onClicked: page.plugins = JSON.parse(Prefs.pluginList()) }
+                KButton { text: "Install File…"; onClicked: pluginFileDialog.open() }
+                KButton { text: "Install Folder…"; onClicked: pluginFolderDialog.open() }
             }
-            Note { text: "Plugins are mpv scripts. They run with full access to the player, so only install ones you trust." }
+            Line {
+                label: ""
+                KButton { text: "Open Plugins Folder"; onClicked: Prefs.openPluginsFolder() }
+                KButton { text: "Rescan"; onClicked: page.reloadPlugins() }
+            }
+            Note { text: "Plugins are mpv scripts (.lua or .js, a folder, or a .zip of either). They run with full access to the player and your files, so only install ones you trust." }
+        }
+        Section {
+            visible: page.tab === "Plugins"; title: "Plugin Store"
+            footer: page.storeNote
+            Note { visible: page.storeLoading; text: "Loading…" }
+            Note { visible: !page.storeLoading && page.store !== null && page.store.length === 0; text: "No plugins in the store yet." }
+            Line {
+                visible: !page.storeLoading && page.store === null
+                label: "The store did not load."
+                KButton { text: "Try Again"; onClicked: { page.storeLoading = true; page.storeNote = ""; Prefs.storeLoad() } }
+            }
+            Repeater {
+                model: page.store || []
+                Column {
+                    id: item
+                    required property var modelData
+                    required property int index
+                    readonly property var mine: page.plugins.find(p => p.name === modelData.name)
+                    width: parent.width
+                    bottomPadding: 10
+                    Rectangle { visible: item.index > 0; width: parent.width; height: 1; color: Theme.line }
+                    Line {
+                        label: item.modelData.title + "  " + item.modelData.version
+                        KButton {
+                            visible: item.modelData.homepage !== ""
+                            text: "Source"
+                            onClicked: Qt.openUrlExternally(item.modelData.homepage)
+                        }
+                        KButton {
+                            accent: !item.mine || item.mine.version !== item.modelData.version
+                            enabled: page.storeBusy === "" && accent
+                            text: page.storeBusy === item.modelData.name ? "Installing…"
+                                : !item.mine ? "Install" : accent ? "Update" : "Installed"
+                            onClicked: { page.storeBusy = item.modelData.name; page.storeNote = ""; Prefs.storeInstall(item.modelData.name) }
+                        }
+                    }
+                    KText { width: parent.width; color: Theme.dim; font.pixelSize: 12; text: "by " + item.modelData.author }
+                    Note { text: item.modelData.description }
+                }
+            }
         }
 
         // ---- Advanced ----

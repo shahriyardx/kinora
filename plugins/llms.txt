@@ -1,0 +1,176 @@
+# Kinora plugins
+
+> Kinora is a video player (Mac, Windows, Linux) built on libmpv with a Qt Quick interface. A Kinora
+> plugin is an mpv script (Lua or JavaScript) plus an optional `plugin.json`. Plugins use the normal
+> mpv scripting API (https://mpv.io/manual/stable/#lua-scripting) and talk to Kinora's interface with
+> `script-message kinora-…` commands. This file is everything needed to write one.
+
+## Layout
+
+A plugin is one of:
+
+- `name.lua` or `name.js`: a single script, no metadata.
+- A folder `name/` with `main.lua` or `main.js`, an optional `plugin.json`, and any other files
+  (data, shaders). Prefer this form: Settings shows the title, author, description and options.
+- A `.zip` of either (files at the top of the zip, or inside one folder). Users install it with
+  Settings → Plugins → Install File… The zip is unpacked into the Plugins folder.
+
+`name` (file stem or folder name) is the plugin's id: Kinora stores its on/off state and option values
+under it, and it is mpv's script name, so `mp.options` reads options for `name`. Use lowercase with
+dashes (`sleep-timer`). Hidden files (starting with ".") are ignored.
+
+The Plugins folder: Mac `~/Library/Application Support/Kinora/desktop/Plugins`, Linux
+`~/.local/share/kinora/Plugins` (`$XDG_DATA_HOME/kinora/Plugins`), Windows `%APPDATA%\Kinora\Plugins`.
+Settings → Plugins → Open Plugins Folder opens it.
+
+## plugin.json
+
+Every field is optional.
+
+```json
+{
+  "title": "Sleep Timer",
+  "version": "1.0.0",
+  "author": "Your Name",
+  "description": "One or two sentences shown under the title in Settings → Plugins.",
+  "options": [
+    { "key": "minutes", "label": "Choices (minutes)", "type": "text", "default": "15,30,60" },
+    { "key": "speed", "label": "Speed", "type": "number", "default": "8" },
+    { "key": "notify", "label": "Show notices", "type": "bool", "default": "yes" }
+  ]
+}
+```
+
+- `type` is "text", "number" or "bool". All values are strings; bools are "yes" / "no".
+- `default` is only what Settings shows before the user changes it. The script must use the same
+  default itself (in its `mp.options` table), because only values the user changed are passed.
+
+## Options
+
+Read them with mpv's standard options module. Kinora passes the values the user set in Settings as
+mpv's `script-opts` (`<name>-<key>=<value>`):
+
+```lua
+local options = { minutes = "15,30,60", speed = 8, notify = true }
+require("mp.options").read_options(options, "sleep-timer")   -- the plugin's name
+```
+
+`mp.options` converts to the type of each default (number, boolean, string). To react to changes made
+while Kinora runs, pass a third argument: `read_options(options, "name", function(changed) ... end)`.
+
+## Talking to Kinora
+
+Send these with `mp.commandv("script-message", ...)` (JS: `mp.commandv(...)` the same way):
+
+- `kinora-toast <text> [icon]`: shows a notice over the video for about 2.5 seconds, in Kinora's style.
+  `icon` is one of Kinora's icon names; default "puzzle". Available: arrow-left, arrow-up-down,
+  audio-lines, bookmark, bookmark-x, camera, captions, check, circle-check, clapperboard, contrast,
+  copy, droplet, film, folder, gauge, list, list-video, maximize, minimize, music, palette, pause, play,
+  plus, puzzle, radio-tower, refresh-cw, rotate-ccw, rotate-cw, search, settings, skip-back,
+  skip-forward, sliders-horizontal, sparkles, square, star, sun, sun-dim, triangle-alert, tv, user,
+  volume, volume-1, volume-2, volume-x, x.
+- `kinora-menu <id> <label> [yes|no]`: adds an item to the "Plugins" submenu of the player's
+  right-click menu, or updates the item with that id. "yes" / "no" shows a check mark state (a
+  toggle); leave it out for a plain item. Choosing the item sends `script-message <id>`, so handle it
+  with `mp.register_script_message(id, fn)`. Ids are shared by all plugins: prefix them with the
+  plugin name. Send it again to change the label or state.
+- `kinora-menu-remove <id>`: removes that item.
+
+Prefer `kinora-toast` to `mp.osd_message`: mpv's on-screen text works but does not match Kinora.
+
+## Keys
+
+- `mp.add_key_binding(key, name, fn)` works for keys Kinora does not use. Kinora's own shortcuts
+  (Settings → Shortcuts; defaults: Space, ←, →, ↑, ↓, F, M, N, P, ".", ",", "[", "]", S, Esc, "?",
+  Return while Skip Intro shows, and Cmd/Ctrl with ←, →, [, ], 0, L, O, U, Alt+M) always win.
+- Free by default: most letters and digits, punctuation, F1–F24, Home, End, PgUp, PgDwn, Ins, Del,
+  Tab, Backspace and chords with Ctrl / Alt / Meta.
+- Key names are mpv's: "x", "X" (Shift+x), "Ctrl+x", "Alt+x", "Shift+LEFT", "F5", "ENTER", "BS",
+  "DEL", "TAB", "HOME", "PGUP". On a Mac, Command is "Meta" and Control is "Ctrl".
+- Kinora sends each key as one press: there are no key-up events, so "hold to do X" does not work.
+- Every key action should also be reachable from a `kinora-menu` item: not everyone reads key lists.
+- Text input is not possible (no prompts, no `mp.input`).
+
+## Lifetime
+
+- Plugins load when Kinora starts, and when the user turns one on or installs a new one in Settings.
+  They stay loaded until Kinora quits: turning one off, or replacing one that is loaded, takes effect
+  after a restart. Do not rely on a "shutdown" event to save data; save as you go.
+- One mpv instance plays every file in Kinora's queue: use `mp.register_event("file-loaded", ...)` to
+  reset per-file state. Kinora moves to the next file itself (on `eof-reached`); mpv's own playlist
+  holds only the current file, so do not use `playlist-*` commands to change the queue.
+- Kinora turns off mpv's on-screen controller (`osc=no`) and mpv's built-in key bindings. Scripts that
+  draw their own controller or menus with ASS overlays will not look right. `mp.create_osd_overlay`
+  works for small overlays.
+
+## Storing data
+
+Store files next to the script: `require("mp.utils").join_path(mp.get_script_directory(), "data.json")`
+(folder plugins only). Use `mp.utils.format_json` / `parse_json`. `mp.get_property("path")` is the
+current file's path or URL; use it as a key for per-file data.
+
+## Runtimes and versions
+
+- Lua: the Mac build uses LuaJIT (Lua 5.1 syntax). Do not use `//` (integer division), the `utf8`
+  library, or other Lua 5.3+ features. Use `math.floor(a / b)`.
+- JavaScript: mpv's built-in MuJS, ES5 only (no `let`, arrow functions, classes or template strings).
+- mpv versions: Mac 0.42; Linux builds may have mpv 0.35. Check before using newer properties, e.g.
+  `mp.get_property("video-crop") ~= nil` (0.37+).
+- Video filters (`vf`) that read pixels need decoded frames in memory: if `hwdec-current` does not end
+  in "-copy" (and is not "no"), set `hwdec` to "auto-copy" while the filter runs and restore it after.
+
+## Things Kinora already does (do not duplicate)
+
+Skip Intro (learned per season), resume, Up Next / queue, speed (0.25×–4×), aspect ratio and crop
+presets, rotate, deinterlace, loop file, A–B loop, screenshots, chapters, picture adjustments
+(brightness, contrast, saturation, gamma, hue), equalizer, loudness normalization, night mode, speaker
+layout, subtitle and audio delay, online subtitle search, per-file audio / subtitle track, delays and
+speed, previous / next frame, preferred audio and subtitle languages.
+
+## Example
+
+`hello/main.lua`:
+
+```lua
+local options = { greeting = "Hello" }
+require("mp.options").read_options(options, "hello")
+
+local function hello()
+    local pos = mp.get_property_number("time-pos", 0)
+    mp.commandv("script-message", "kinora-toast",
+        string.format("%s! You are %d seconds in.", options.greeting, pos), "sparkles")
+end
+
+mp.add_key_binding("h", "hello", hello)
+mp.register_script_message("hello-say", hello)
+mp.commandv("script-message", "kinora-menu", "hello-say", "Say Hello (H)")
+```
+
+`hello/plugin.json`:
+
+```json
+{
+  "title": "Hello",
+  "version": "1.0.0",
+  "author": "You",
+  "description": "Press H to see where you are.",
+  "options": [{ "key": "greeting", "label": "Greeting", "type": "text", "default": "Hello" }]
+}
+```
+
+The official plugins in this folder (sleep-timer, auto-crop, skip-black, bookmarks) are complete
+examples of options, notices, menu items and stored data.
+
+## Publishing
+
+Kinora's Settings → Plugins → Plugin Store lists the plugins in the store's catalogue. To add one, host a
+`.zip` of the plugin folder (one top folder named like the plugin) and add an entry with name, title,
+version, author, description, homepage, url and sha256 (of the zip) to `plugins/community.json` in the
+Kinora repository by pull request. Every new version needs a new zip URL and a higher version. Details:
+docs/plugins.md, "Publish to the store".
+
+## Safety
+
+Plugins run with the user's full permissions (files, network through `mp.command_native` subprocess).
+Do only what the description says, ask nothing of the user that a password manager would, and never
+send data anywhere without saying so in the description.

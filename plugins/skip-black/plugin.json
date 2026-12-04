@@ -1,0 +1,10 @@
+{
+  "title": "Skip Black",
+  "version": "1.0.0",
+  "author": "Kinora",
+  "description": "Fast-forwards through black stretches, such as gaps between episodes, with the sound off. Press K to turn it on or off.",
+  "options": [
+    { "key": "min_seconds", "label": "Shortest black stretch (seconds)", "type": "number", "default": "2" },
+    { "key": "speed", "label": "Speed while skipping", "type": "number", "default": "8" }
+  ]
+}
