@@ -336,26 +336,47 @@ pub(crate) async fn serve_with(
     }
 }
 
-/// `Range: bytes=…` → inclusive (start, end) clamped to `len`; None when unsatisfiable or not a
-/// single byte range.
-pub fn parse_range(header: &str, len: u64) -> Option<(u64, u64)> {
-    let spec = header.trim().strip_prefix("bytes=")?;
-    if len == 0 || spec.contains(',') {
-        return None;
-    }
-    let (a, b) = spec.split_once('-')?;
+/// What a `Range` header asks for.
+#[derive(Debug, PartialEq)]
+pub enum Range {
+    /// No usable range (other units, several ranges, invalid): serve the whole file, 200.
+    Full,
+    /// Inclusive (start, end), clamped to the length: 206.
+    Part(u64, u64),
+    /// A single byte range outside the file: 416.
+    Unsatisfiable,
+}
+
+/// `Range: bytes=…` for a file of `len` bytes (RFC 9110: what is not understood is ignored).
+pub fn parse_range(header: &str, len: u64) -> Range {
+    let Some(spec) = header.trim().strip_prefix("bytes=") else {
+        return Range::Full;
+    };
+    let Some((a, b)) = spec.split_once('-').filter(|_| !spec.contains(',')) else {
+        return Range::Full;
+    };
     let (a, b) = (a.trim(), b.trim());
     if a.is_empty() {
-        let n: u64 = b.parse().ok()?;
-        return (n > 0).then(|| (len.saturating_sub(n), len - 1));
+        return match b.parse::<u64>() {
+            Ok(n) if n > 0 && len > 0 => Range::Part(len.saturating_sub(n), len - 1),
+            Ok(_) => Range::Unsatisfiable,
+            Err(_) => Range::Full,
+        };
     }
-    let start: u64 = a.parse().ok()?;
-    let end = if b.is_empty() {
-        len - 1
-    } else {
-        b.parse::<u64>().ok()?.min(len - 1)
+    let Ok(start) = a.parse::<u64>() else {
+        return Range::Full;
     };
-    (start < len && start <= end).then_some((start, end))
+    let end = match b {
+        "" => u64::MAX,
+        b => match b.parse::<u64>() {
+            Ok(end) if end >= start => end,
+            _ => return Range::Full,
+        },
+    };
+    if start >= len {
+        return Range::Unsatisfiable;
+    }
+    Range::Part(start, end.min(len - 1))
 }
 
 fn status(code: StatusCode) -> Response<Body> {
@@ -509,9 +530,10 @@ async fn send_file(
     };
     let (code, start, count) = match range {
         None => (StatusCode::OK, 0, len),
-        Some(h) => match h.to_str().ok().and_then(|h| parse_range(h, len)) {
-            Some((a, b)) => (StatusCode::PARTIAL_CONTENT, a, b - a + 1),
-            None => {
+        Some(h) => match parse_range(h.to_str().unwrap_or_default(), len) {
+            Range::Full => (StatusCode::OK, 0, len),
+            Range::Part(a, b) => (StatusCode::PARTIAL_CONTENT, a, b - a + 1),
+            Range::Unsatisfiable => {
                 let mut r = status(StatusCode::RANGE_NOT_SATISFIABLE);
                 r.headers_mut()
                     .insert(header::CONTENT_RANGE, hv(&format!("bytes */{len}")));
@@ -994,19 +1016,22 @@ mod tests {
 
     #[test]
     fn ranges() {
-        assert_eq!(parse_range("bytes=0-9", 100), Some((0, 9)));
-        assert_eq!(parse_range("bytes=90-", 100), Some((90, 99)));
-        assert_eq!(parse_range("bytes=-10", 100), Some((90, 99)));
-        assert_eq!(parse_range("bytes=50-500", 100), Some((50, 99)));
-        assert_eq!(parse_range("bytes=100-", 100), None);
-        assert_eq!(parse_range("bytes=9-0", 100), None);
-        assert_eq!(parse_range("bytes=-0", 100), None);
-        assert_eq!(parse_range("items=0-1", 100), None);
-        assert_eq!(parse_range("bytes=0-1,5-6", 100), None);
-        assert_eq!(parse_range("bytes=0-0", 0), None);
-        assert_eq!(parse_range("bytes=-500", 100), Some((0, 99)));
-        assert_eq!(parse_range("bytes=a-b", 100), None);
-        assert_eq!(parse_range("bytes=", 100), None);
+        use Range::*;
+        assert_eq!(parse_range("bytes=0-9", 100), Part(0, 9));
+        assert_eq!(parse_range("bytes=90-", 100), Part(90, 99));
+        assert_eq!(parse_range("bytes=-10", 100), Part(90, 99));
+        assert_eq!(parse_range("bytes=50-500", 100), Part(50, 99));
+        assert_eq!(parse_range("bytes=-500", 100), Part(0, 99));
+        // Unsatisfiable single ranges: 416.
+        assert_eq!(parse_range("bytes=100-", 100), Unsatisfiable);
+        assert_eq!(parse_range("bytes=-0", 100), Unsatisfiable);
+        assert_eq!(parse_range("bytes=0-0", 0), Unsatisfiable);
+        // Other units, several ranges or an invalid header: ignored, the whole file (RFC 9110).
+        assert_eq!(parse_range("items=0-1", 100), Full);
+        assert_eq!(parse_range("bytes=0-1,5-6", 100), Full);
+        assert_eq!(parse_range("bytes=9-0", 100), Full);
+        assert_eq!(parse_range("bytes=a-b", 100), Full);
+        assert_eq!(parse_range("bytes=", 100), Full);
     }
 
     /// One request on a new pinned mutual-TLS connection: (status, headers, body).
@@ -1490,6 +1515,8 @@ mod tests {
         assert_eq!((s, body), (206, (0..10u8).collect::<Vec<_>>()));
         assert_eq!(h["content-range"], "bytes 0-9/100");
         let (s, _, body) = call(&b, &a, addr, "GET", &file, "", None).await;
+        assert_eq!((s, body.len()), (200, 100));
+        let (s, _, body) = call(&b, &a, addr, "GET", &file, "", Some("bytes=0-1,5-6")).await;
         assert_eq!((s, body.len()), (200, 100));
         let (s, h, _) = call(&b, &a, addr, "GET", &file, "", Some("bytes=100-")).await;
         assert_eq!(
