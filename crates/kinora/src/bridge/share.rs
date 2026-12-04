@@ -211,6 +211,8 @@ struct Svc {
     confirm: Mutex<Option<oneshot::Sender<bool>>>,
     /// The HTTPS server task and its port while sharing is on.
     server: Mutex<Option<(tokio::task::JoinHandle<()>, u16)>>,
+    /// Serializes `serve` and `stop_serving` (sharing turned on and off quickly).
+    toggle: tokio::sync::Mutex<()>,
     /// Wakes the poll loop at once (a device appeared, was paired, or progress was queued).
     poll: tokio::sync::Notify,
 }
@@ -300,6 +302,7 @@ impl Svc {
             connecting: Mutex::default(),
             confirm: Mutex::default(),
             server: Mutex::default(),
+            toggle: tokio::sync::Mutex::new(()),
             poll: tokio::sync::Notify::new(),
         }))
     }
@@ -331,9 +334,11 @@ impl Svc {
         changed();
     }
 
-    /// Serves and announces this library (port 47821, or a free one when that is taken).
+    /// Serves and announces this library (port 47821, or a free one when that is taken), unless
+    /// sharing was turned off meanwhile (then `stop_serving` follows).
     async fn serve(self: &Arc<Self>) {
-        if self.server.lock().unwrap().is_some() {
+        let _one = self.toggle.lock().await;
+        if !self.sharing() || self.server.lock().unwrap().is_some() {
             return;
         }
         let listener = match tokio::net::TcpListener::bind(("0.0.0.0", share::PORT)).await {
@@ -355,12 +360,10 @@ impl Svc {
                 queue(move |s| s.set_error(QString::from(&text)));
             }
         });
-        *self.server.lock().unwrap() = Some((task, port));
-        self.announce();
-        // Turned off again while starting.
-        if !self.sharing.load(Ordering::SeqCst) {
-            self.stop_serving();
+        if let Some((old, _)) = self.server.lock().unwrap().replace((task, port)) {
+            old.abort();
         }
+        self.announce();
     }
 
     fn announce(&self) {
@@ -373,8 +376,13 @@ impl Svc {
         }
     }
 
-    /// Open connections see `sharing() == false` and stop at once.
-    fn stop_serving(&self) {
+    /// Open connections see `sharing() == false` and stop at once. Nothing when sharing was turned
+    /// on again meanwhile (then `serve` follows, or already runs).
+    async fn stop_serving(&self) {
+        let _one = self.toggle.lock().await;
+        if self.sharing() {
+            return;
+        }
         if let Some((task, _)) = self.server.lock().unwrap().take() {
             task.abort();
         }
@@ -806,7 +814,7 @@ impl qobject::Share {
         if on {
             crate::RT.spawn(svc.serve());
         } else {
-            svc.stop_serving();
+            crate::RT.spawn(svc.stop_serving());
         }
     }
 
