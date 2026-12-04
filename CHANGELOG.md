@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.0.7 - 2026-12-04
+- Series pages scroll all the way to the last episode
+
 ## 0.0.6 - 2026-12-04
 - Plugins: Remove a plugin from Settings → Plugins
 - Plugins: an Update button on an installed plugin when the store has a new version
