@@ -16,6 +16,9 @@ export QMAKE="$deps/Qt/6.12.1/macos/bin/qmake"
 export RUSTFLAGS="${RUSTFLAGS:-} -L native=$mpv_lib -C link-arg=-Wl,-rpath,$mpv_lib"
 export CXXFLAGS="${CXXFLAGS:-} -I$deps/mpv/include"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/target}"
+# Proc macros and build scripts run on this Mac: built for macOS 15 and stripped, newer macOS refuses
+# to load them ("mis-aligned LINKEDIT string pool"), so they stay unstripped.
+export CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STRIP=none
 target="$(rustc --print host-tuple)"
 cargo build --release --locked --target "$target" -p kinora
 
