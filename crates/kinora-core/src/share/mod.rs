@@ -9,7 +9,7 @@ pub mod peers;
 // pub mod progress;
 // pub mod relay;
 // pub mod server;
-// pub mod tls;
+pub mod tls;
 
 use std::path::PathBuf;
 
