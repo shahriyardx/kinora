@@ -643,6 +643,15 @@ fn is_paired(peers: &[Peer], id: &str) -> bool {
     peers.iter().any(|p| p.id == id)
 }
 
+/// Whether paired device `id` can be reached now: its last library request worked and it is still
+/// announced on the network (a device that quits or stops sharing withdraws at once).
+pub fn reachable(id: &str) -> bool {
+    let Some(s) = svc() else { return false };
+    // One lock at a time (`refresh` takes found before online).
+    let online = s.online.lock().unwrap().contains(id);
+    online && s.found.lock().unwrap().contains_key(id)
+}
+
 /// Watch progress for an item of paired device `peer`: queued, and sent at once when it can be.
 /// Nothing for a device that is no longer paired.
 pub fn send_progress(peer: &str, u: ProgressUpdate) {

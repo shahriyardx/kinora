@@ -164,13 +164,11 @@ impl qobject::Player {
                     if why.contains("youtube-dl failed") || why.contains("[generic]") {
                         why = "the stream did not open (it may be offline, or blocked outside its country)".into();
                     }
-                    if is_remote(&self.target().to_string()) {
+                    if device_lost(&self.target().to_string(), share::reachable) {
                         self.as_mut().lost();
                         continue;
                     }
-                    let name = self.name().to_string();
-                    self.as_mut().set_failure(QString::from(&format!("Could not play “{name}”: {why}.")));
-                    self.as_mut().stop();
+                    self.as_mut().fail(&why);
                 }
             }
         }
@@ -234,7 +232,11 @@ impl qobject::Player {
             ("eof-reached", Val::Flag(true))
                 if self.rust().file_ready && is_remote(&self.target().to_string()) && *self.duration() - *self.position() > 10.0 =>
             {
-                self.lost()
+                if device_lost(&self.target().to_string(), share::reachable) {
+                    self.lost()
+                } else {
+                    self.fail("the stream from the other device broke off")
+                }
             }
             ("eof-reached", Val::Flag(true)) if self.rust().file_ready => {
                 // Save "finished" before auto-advance changes the current entry.
@@ -245,6 +247,13 @@ impl qobject::Player {
             }
             _ => {}
         }
+    }
+
+    /// "Could not play “<name>”: <why>." and stop.
+    fn fail(mut self: Pin<&mut Self>, why: &str) {
+        let name = self.name().to_string();
+        self.as_mut().set_failure(QString::from(&format!("Could not play “{name}”: {why}.")));
+        self.stop();
     }
 
     pub(super) fn refresh_tags(self: Pin<&mut Self>) {
