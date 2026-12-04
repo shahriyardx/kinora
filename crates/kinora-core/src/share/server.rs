@@ -78,13 +78,15 @@ struct Ctx {
     id: Arc<Identity>,
     host: Arc<dyn Host>,
     pair: Mutex<PairState>,
+    limits: Limits,
 }
 
 /// Connection limits against devices that only tie up the server. A certificate costs nothing to
 /// make, so nothing here is keyed on an unpaired fingerprint. A full strangers pool closes its
 /// oldest idle connection for a newcomer, so no one can hold it forever.
+#[derive(Clone, Copy)]
 pub(crate) struct Limits {
-    /// For the TLS handshake, and then for each request head.
+    /// For the TLS handshake, then for each request head, and for each request body.
     pub handshake: Duration,
     /// "Strangers" (in the handshake, or unpaired after it) per source (see `source`).
     pub per_address: usize,
@@ -244,6 +246,7 @@ pub(crate) async fn serve_with(
         id,
         host,
         pair: Mutex::default(),
+        limits,
     });
     let wait = limits.handshake;
     let pools = Arc::new(Pools {
@@ -333,6 +336,11 @@ pub fn parse_range(header: &str, len: u64) -> Option<(u64, u64)> {
 fn status(code: StatusCode) -> Response<Body> {
     let mut r = Response::new(empty());
     *r.status_mut() = code;
+    if code == StatusCode::REQUEST_TIMEOUT {
+        // The rest of the body may still come: no further requests on this connection.
+        r.headers_mut()
+            .insert(header::CONNECTION, HeaderValue::from_static("close"));
+    }
     r
 }
 
@@ -350,13 +358,16 @@ fn json(value: &impl serde::Serialize) -> Response<Body> {
     r
 }
 
-/// The JSON body, at most 64 KiB (else 413); 400 when it does not parse.
+/// The JSON body, at most 64 KiB (else 413), within the handshake timeout (else 408); 400 when
+/// it does not parse.
 async fn read_json<T: serde::de::DeserializeOwned>(
+    ctx: &Ctx,
     req: Request<Incoming>,
 ) -> Result<T, StatusCode> {
-    let body = Limited::new(req.into_body(), MAX_BODY)
-        .collect()
+    let read = Limited::new(req.into_body(), MAX_BODY).collect();
+    let body = tokio::time::timeout(ctx.limits.handshake, read)
         .await
+        .map_err(|_| StatusCode::REQUEST_TIMEOUT)?
         .map_err(|e| {
             if e.is::<http_body_util::LengthLimitError>() {
                 StatusCode::PAYLOAD_TOO_LARGE
@@ -412,7 +423,7 @@ async fn handle(ctx: Arc<Ctx>, fp: &str, req: Request<Incoming>) -> Response<Bod
             let file = n.parse().ok().and_then(|n| ctx.host.subtitle(item, n));
             send_file(&ctx, peer, fp, file, range, None).await
         }
-        (&Method::POST, ["v1", "progress"]) => match read_json::<ProgressUpdate>(req).await {
+        (&Method::POST, ["v1", "progress"]) => match read_json::<ProgressUpdate>(&ctx, req).await {
             Ok(u) => {
                 ctx.host.progress(&peer, u);
                 status(StatusCode::NO_CONTENT)
@@ -608,7 +619,7 @@ async fn pair_start(ctx: &Ctx, fp: &str, req: Request<Incoming>) -> Response<Bod
     if !ctx.host.sharing() {
         return status(StatusCode::SERVICE_UNAVAILABLE);
     }
-    let r = match read_json::<StartRequest>(req).await {
+    let r = match read_json::<StartRequest>(ctx, req).await {
         Ok(r) => r,
         Err(code) => return status(code),
     };
@@ -643,7 +654,7 @@ async fn pair_finish(ctx: &Ctx, fp: &str, req: Request<Incoming>) -> Response<Bo
     if !ctx.host.sharing() {
         return status(StatusCode::SERVICE_UNAVAILABLE);
     }
-    let r = match read_json::<FinishRequest>(req).await {
+    let r = match read_json::<FinishRequest>(ctx, req).await {
         Ok(r) => r,
         Err(code) => return status(code),
     };
@@ -1068,6 +1079,36 @@ mod tests {
             .body(Full::new(Bytes::new()))
             .unwrap();
         send.send_request(req).await.map(|r| r.status().as_u16())
+    }
+
+    /// A request whose body never arrives: 408 after the handshake timeout, then the connection closes.
+    #[tokio::test]
+    async fn stalled_body_is_408() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let ((a, _da), (b, _db)) = (identity(), identity());
+        let limits = Limits {
+            handshake: Duration::from_millis(200),
+            ..Limits::default()
+        };
+        let addr = serve_limited(a.clone(), Fake::new(), limits).await;
+        let tcp = tokio::net::TcpStream::connect(addr).await.unwrap();
+        let connector =
+            tokio_rustls::TlsConnector::from(tls::client_config(&b, Some(a.fingerprint.clone())));
+        let mut tls = connector
+            .connect(ServerName::try_from("kinora.local").unwrap(), tcp)
+            .await
+            .unwrap();
+        tls.write_all(b"POST /v1/pair/start HTTP/1.1\r\nhost: k\r\ncontent-length: 100\r\n\r\n{")
+            .await
+            .unwrap();
+        let mut got = Vec::new();
+        let read = tokio::time::timeout(Duration::from_secs(2), tls.read_to_end(&mut got)).await;
+        assert!(read.is_ok(), "the connection stays open");
+        assert!(
+            got.starts_with(b"HTTP/1.1 408"),
+            "{}",
+            String::from_utf8_lossy(&got)
+        );
     }
 
     #[tokio::test]
