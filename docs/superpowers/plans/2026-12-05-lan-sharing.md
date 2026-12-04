@@ -18,7 +18,7 @@
 - Files are served only by item ID (16 hex chars of SHA-256 of the full path) from shared categories; no request carries a path; exported JSON never contains a path.
 - mDNS TXT carries only `id`, `name`, `v`. Library counts only after pairing.
 - Relay binds 127.0.0.1 only, random port, random 128-bit secret in the URL, only while needed.
-- One pairing request at a time; 60 s timeout; 10 s cooldown after a Deny; refused while sharing is off.
+- One pairing slot, owned by the device that started it (others get 409 and change nothing); a start without finish expires after 15 s; the user has 60 s to answer; 10 s cooldown after a Deny per device; at most 5 starts per rolling 60 s from all devices together, every start counts (429); refused while sharing is off.
 - Remote item path in the merged library: `kinora://<peer id>/<item id>`.
 - Watch progress: owner applies an update only when its `at` is newer than the item's `last_played`.
 - All new user-facing text in plain, short sentences (ASD-STE100 style), no exclamation marks.
