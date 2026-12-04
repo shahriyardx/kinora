@@ -72,7 +72,7 @@ impl Client {
         let start = serde_json::json!({ "name": my_name, "commit": pairing::commit(&mine) });
         let res = timed(
             REQUEST_TIMEOUT,
-            send.send_request(post("/v1/pair/start", &start)),
+            send.send_request(post("/v1/pair/start", &start)?),
         )
         .await?;
         self.check_pair(res.status())?;
@@ -93,7 +93,7 @@ impl Client {
         let finish = serde_json::json!({ "nonce": mine });
         let res = timed(
             PAIR_ANSWER_TIMEOUT,
-            send.send_request(post("/v1/pair/finish", &finish)),
+            send.send_request(post("/v1/pair/finish", &finish)?),
         )
         .await?;
         self.check_pair(res.status())?;
@@ -118,9 +118,18 @@ impl Client {
         Ok(Some(serde_json::from_slice(&body(res).await?)?))
     }
 
+    /// `name` comes from the other device's library: anything that could leave the images
+    /// folder is refused before asking.
     pub async fn image(&self, name: &str) -> Result<Vec<u8>> {
+        if name.contains(['/', '\\']) || name.contains("..") || name.chars().any(char::is_control) {
+            return Err(msg("That image name is not valid."));
+        }
         let res = self
-            .get(&format!("/v1/image/{name}"), None, REQUEST_TIMEOUT)
+            .get(
+                &format!("/v1/image/{}", segment(name)),
+                None,
+                REQUEST_TIMEOUT,
+            )
             .await?;
         self.check(res.status())?;
         Ok(body(res).await?.to_vec())
@@ -133,6 +142,7 @@ impl Client {
         sub: Option<usize>,
         range: Option<HeaderValue>,
     ) -> Result<Response<Incoming>> {
+        let item = segment(item);
         let path = match sub {
             Some(n) => format!("/v1/file/{item}/sub/{n}"),
             None => format!("/v1/file/{item}"),
@@ -146,7 +156,7 @@ impl Client {
 
     pub async fn progress(&self, u: &ProgressUpdate) -> Result<()> {
         let (mut send, _) = self.connect().await?;
-        let res = timed(REQUEST_TIMEOUT, send.send_request(post("/v1/progress", u))).await?;
+        let res = timed(REQUEST_TIMEOUT, send.send_request(post("/v1/progress", u)?)).await?;
         self.check(res.status())
     }
 
@@ -157,7 +167,7 @@ impl Client {
         wait: Duration,
     ) -> Result<Response<Incoming>> {
         let (mut send, _) = self.connect().await?;
-        let mut req = request(Method::GET, path, Bytes::new());
+        let mut req = request(Method::GET, path, Bytes::new())?;
         if let Some(r) = range {
             req.headers_mut().insert(header::RANGE, r);
         }
@@ -221,26 +231,37 @@ fn common(s: StatusCode) -> Error {
     }
 }
 
-fn request(method: Method, path: &str, body: Bytes) -> Request<Full<Bytes>> {
-    let mut req = Request::new(Full::new(body));
-    *req.method_mut() = method;
-    *req.uri_mut() = path.parse().expect("request path");
-    req.headers_mut()
-        .insert(header::HOST, HeaderValue::from_static("kinora.local"));
-    req
+/// Percent-encodes everything but the unreserved characters (RFC 3986), so a name from the other
+/// device stays one path segment.
+fn segment(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                (b as char).to_string()
+            }
+            b => format!("%{b:02X}"),
+        })
+        .collect()
 }
 
-fn post(path: &str, value: &impl serde::Serialize) -> Request<Full<Bytes>> {
-    let mut req = request(
-        Method::POST,
-        path,
-        Bytes::from(serde_json::to_vec(value).unwrap_or_default()),
-    );
+fn request(method: Method, path: &str, body: Bytes) -> Result<Request<Full<Bytes>>> {
+    let mut req = Request::new(Full::new(body));
+    *req.method_mut() = method;
+    *req.uri_mut() = path
+        .parse()
+        .map_err(|_| msg(format!("Not a valid request path: {path}")))?;
+    req.headers_mut()
+        .insert(header::HOST, HeaderValue::from_static("kinora.local"));
+    Ok(req)
+}
+
+fn post(path: &str, value: &impl serde::Serialize) -> Result<Request<Full<Bytes>>> {
+    let mut req = request(Method::POST, path, Bytes::from(serde_json::to_vec(value)?))?;
     req.headers_mut().insert(
         header::CONTENT_TYPE,
         HeaderValue::from_static("application/json"),
     );
-    req
+    Ok(req)
 }
 
 async fn timed<T>(wait: Duration, f: impl Future<Output = hyper::Result<T>>) -> Result<T> {
@@ -294,6 +315,14 @@ mod tests {
         assert_eq!(lib.titles.len(), 1);
         assert!(c.library(lib.version).await.unwrap().is_none());
         assert_eq!(c.image("w500_p.jpg").await.unwrap(), b"poster");
+        // Names from the other device never panic and never leave their path segment.
+        for bad in ["../w500_p.jpg", "a/b.jpg", "a\\b.jpg", "..", "bad\n.jpg"] {
+            assert!(c.image(bad).await.is_err(), "{bad:?}");
+        }
+        let err = c.image("no such.jpg").await.unwrap_err().to_string();
+        assert_eq!(err, "That title is no longer on the other device.");
+        let res = c.file("x y?#\u{7f}", None, None).await.unwrap();
+        assert_eq!(res.status(), 404);
         let res = c
             .file(
                 &host.item(),
@@ -336,6 +365,12 @@ mod tests {
             c.library(0).await.unwrap_err().to_string(),
             "Sharing is off on that device."
         );
+    }
+
+    #[test]
+    fn path_segments_are_percent_encoded() {
+        assert_eq!(segment("w500_a-b.c~d.jpg"), "w500_a-b.c~d.jpg");
+        assert_eq!(segment("a b/ü?#%"), "a%20b%2F%C3%BC%3F%23%25");
     }
 
     #[tokio::test]

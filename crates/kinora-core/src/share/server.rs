@@ -379,6 +379,21 @@ pub fn parse_range(header: &str, len: u64) -> Range {
     Range::Part(start, end.min(len - 1))
 }
 
+/// A percent-decoded path segment; None when it is not valid (or not UTF-8).
+fn decode(seg: &str) -> Option<String> {
+    let mut out = Vec::with_capacity(seg.len());
+    let mut bytes = seg.bytes();
+    while let Some(b) = bytes.next() {
+        if b == b'%' {
+            let hex = [bytes.next()?, bytes.next()?];
+            out.push(u8::from_str_radix(std::str::from_utf8(&hex).ok()?, 16).ok()?);
+        } else {
+            out.push(b);
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
 fn status(code: StatusCode) -> Response<Body> {
     let mut r = Response::new(empty());
     *r.status_mut() = code;
@@ -441,7 +456,15 @@ async fn handle(ctx: Arc<Ctx>, fp: &str, src: IpAddr, req: Request<Incoming>) ->
     let Ok(snap) = tokio::task::spawn_blocking(move || host.snapshot()).await else {
         return status(StatusCode::INTERNAL_SERVER_ERROR);
     };
-    let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
+    let Some(parts) = path
+        .trim_start_matches('/')
+        .split('/')
+        .map(decode)
+        .collect::<Option<Vec<String>>>()
+    else {
+        return status(StatusCode::NOT_FOUND);
+    };
+    let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
     let range = req.headers().get(header::RANGE).cloned();
     match (req.method(), parts.as_slice()) {
         (&Method::GET, ["v1", "library"]) => {
@@ -1012,6 +1035,15 @@ mod tests {
             st.start("Z", ip(100), "Z", "c", t0 + Duration::from_secs(60))
                 .is_ok()
         );
+    }
+
+    #[test]
+    fn path_segments_are_percent_decoded() {
+        assert_eq!(decode("a%20b%2F%C3%BC").as_deref(), Some("a b/ü"));
+        assert_eq!(decode("plain.jpg").as_deref(), Some("plain.jpg"));
+        assert_eq!(decode("%zz"), None);
+        assert_eq!(decode("%2"), None);
+        assert_eq!(decode("%FF"), None, "not UTF-8");
     }
 
     #[test]
