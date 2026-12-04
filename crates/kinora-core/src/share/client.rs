@@ -62,7 +62,8 @@ impl Client {
         self
     }
 
-    /// Connects unpinned, calls `on_code` with the 6-digit code as soon as both nonces are known,
+    /// Connects unpinned (start), then pinned to that certificate (finish). Calls `on_code` with the
+    /// 6-digit code as soon as both nonces are known,
     /// then waits (up to 70 s) for the other side's Allow. Returns the other device as a Peer.
     pub async fn pair(&self, my_name: &str, on_code: impl FnOnce(String) + Send) -> Result<Peer> {
         let (mut send, fp) = self.connect().await?;
@@ -82,6 +83,13 @@ impl Client {
             &mine,
             &started.nonce,
         ));
+        // The server answers unpaired devices once per connection: finish on a new one, pinned
+        // to the certificate seen at start.
+        let pinned = Client {
+            pin: Some(fp.clone()),
+            ..self.clone()
+        };
+        let (mut send, _) = pinned.connect().await?;
         let finish = serde_json::json!({ "nonce": mine });
         let res = timed(
             PAIR_ANSWER_TIMEOUT,

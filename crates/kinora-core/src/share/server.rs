@@ -17,6 +17,7 @@ use std::collections::{HashMap, VecDeque};
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
@@ -79,35 +80,91 @@ struct Ctx {
     pair: Mutex<PairState>,
 }
 
+/// Connection limits against devices that only tie up the server.
+pub(crate) struct Limits {
+    /// For the TLS handshake, and then for each request head.
+    pub handshake: Duration,
+    /// Connections at once (checked before the handshake; over it the connection is dropped).
+    pub connections: usize,
+    /// Connections at once from devices that are not paired (checked after the handshake).
+    pub unpaired: usize,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Limits {
+            handshake: Duration::from_secs(10),
+            connections: 64,
+            unpaired: 4,
+        }
+    }
+}
+
 /// Accepts connections until the task is dropped.
 pub async fn serve(listener: tokio::net::TcpListener, id: Arc<Identity>, host: Arc<dyn Host>) {
+    serve_with(listener, id, host, Limits::default()).await
+}
+
+/// Counts an open unpaired connection while it lives.
+struct Unpaired(Arc<AtomicUsize>);
+
+impl Drop for Unpaired {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+pub(crate) async fn serve_with(
+    listener: tokio::net::TcpListener,
+    id: Arc<Identity>,
+    host: Arc<dyn Host>,
+    limits: Limits,
+) {
     let acceptor = tokio_rustls::TlsAcceptor::from(tls::server_config(&id));
     let ctx = Arc::new(Ctx {
         id,
         host,
         pair: Mutex::default(),
     });
+    let slots = Arc::new(tokio::sync::Semaphore::new(limits.connections));
+    let unpaired = Arc::new(AtomicUsize::new(0));
+    let (wait, max_unpaired) = (limits.handshake, limits.unpaired);
     loop {
         let Ok((tcp, _)) = listener.accept().await else {
             tokio::time::sleep(Duration::from_millis(100)).await; // e.g. too many open files
             continue;
         };
-        let (acceptor, ctx) = (acceptor.clone(), ctx.clone());
+        let Ok(slot) = slots.clone().try_acquire_owned() else {
+            continue; // full: drop the new connection
+        };
+        let (acceptor, ctx, unpaired) = (acceptor.clone(), ctx.clone(), unpaired.clone());
         tokio::spawn(async move {
-            let Ok(Ok(tls)) =
-                tokio::time::timeout(Duration::from_secs(10), acceptor.accept(tcp)).await
-            else {
+            let _slot = slot;
+            let Ok(Ok(tls)) = tokio::time::timeout(wait, acceptor.accept(tcp)).await else {
                 return;
             };
             let Some(fp) = tls::peer_fingerprint(tls.get_ref().1.peer_certificates()) else {
                 return;
             };
+            let paired = ctx.host.peer(&fp).is_some();
+            let _count = if paired {
+                None
+            } else {
+                if unpaired.fetch_add(1, Ordering::SeqCst) >= max_unpaired {
+                    unpaired.fetch_sub(1, Ordering::SeqCst);
+                    return;
+                }
+                Some(Unpaired(unpaired))
+            };
             let service = hyper::service::service_fn(move |req| {
                 let (ctx, fp) = (ctx.clone(), fp.clone());
                 async move { Ok::<_, std::convert::Infallible>(handle(ctx, &fp, req).await) }
             });
+            // Unpaired devices get one request per connection (pairing opens one per step).
             let _ = hyper::server::conn::http1::Builder::new()
                 .timer(TokioTimer::new())
+                .header_read_timeout(wait)
+                .keep_alive(paired)
                 .serve_connection(TokioIo::new(tls), service)
                 .await;
         });
@@ -156,12 +213,21 @@ fn json(value: &impl serde::Serialize) -> Response<Body> {
     r
 }
 
-async fn read_json<T: serde::de::DeserializeOwned>(req: Request<Incoming>) -> Option<T> {
+/// The JSON body, at most 64 KiB (else 413); 400 when it does not parse.
+async fn read_json<T: serde::de::DeserializeOwned>(
+    req: Request<Incoming>,
+) -> Result<T, StatusCode> {
     let body = Limited::new(req.into_body(), MAX_BODY)
         .collect()
         .await
-        .ok()?;
-    serde_json::from_slice(&body.to_bytes()).ok()
+        .map_err(|e| {
+            if e.is::<http_body_util::LengthLimitError>() {
+                StatusCode::PAYLOAD_TOO_LARGE
+            } else {
+                StatusCode::BAD_REQUEST
+            }
+        })?;
+    serde_json::from_slice(&body.to_bytes()).map_err(|_| StatusCode::BAD_REQUEST)
 }
 
 async fn handle(ctx: Arc<Ctx>, fp: &str, req: Request<Incoming>) -> Response<Body> {
@@ -210,11 +276,11 @@ async fn handle(ctx: Arc<Ctx>, fp: &str, req: Request<Incoming>) -> Response<Bod
             send_file(&ctx, peer, fp, file, range, None).await
         }
         (&Method::POST, ["v1", "progress"]) => match read_json::<ProgressUpdate>(req).await {
-            Some(u) => {
+            Ok(u) => {
                 ctx.host.progress(&peer, u);
                 status(StatusCode::NO_CONTENT)
             }
-            None => status(StatusCode::BAD_REQUEST),
+            Err(code) => status(code),
         },
         _ => status(StatusCode::NOT_FOUND),
     }
@@ -405,8 +471,9 @@ async fn pair_start(ctx: &Ctx, fp: &str, req: Request<Incoming>) -> Response<Bod
     if !ctx.host.sharing() {
         return status(StatusCode::SERVICE_UNAVAILABLE);
     }
-    let Some(r) = read_json::<StartRequest>(req).await else {
-        return status(StatusCode::BAD_REQUEST);
+    let r = match read_json::<StartRequest>(req).await {
+        Ok(r) => r,
+        Err(code) => return status(code),
     };
     let started =
         ctx.pair
@@ -439,8 +506,9 @@ async fn pair_finish(ctx: &Ctx, fp: &str, req: Request<Incoming>) -> Response<Bo
     if !ctx.host.sharing() {
         return status(StatusCode::SERVICE_UNAVAILABLE);
     }
-    let Some(r) = read_json::<FinishRequest>(req).await else {
-        return status(StatusCode::BAD_REQUEST);
+    let r = match read_json::<FinishRequest>(req).await {
+        Ok(r) => r,
+        Err(code) => return status(code),
     };
     let finished = ctx
         .pair
@@ -788,6 +856,76 @@ mod tests {
             s,
             pairing::code(&me.fingerprint, &server.fingerprint, &mine, &theirs),
         )
+    }
+
+    #[tokio::test]
+    async fn oversized_body_is_413() {
+        let ((a, _da), (b, _db)) = (identity(), identity());
+        let addr = start(a.clone(), Fake::new()).await;
+        let big = format!(r#"{{"name":"{}","commit":"c"}}"#, "x".repeat(70 * 1024));
+        let r = call(&b, &a, addr, "POST", "/v1/pair/start", &big, None).await;
+        assert_eq!(r.0, 413);
+    }
+
+    #[tokio::test]
+    async fn silent_client_is_dropped_after_the_handshake_timeout() {
+        use tokio::io::AsyncReadExt;
+        let (a, _da) = identity();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let limits = Limits {
+            handshake: Duration::from_millis(200),
+            ..Limits::default()
+        };
+        tokio::spawn(serve_with(listener, a, Fake::new(), limits));
+        let mut tcp = tokio::net::TcpStream::connect(addr).await.unwrap();
+        let t = Instant::now();
+        let mut buf = [0u8; 16];
+        let n = tokio::time::timeout(Duration::from_secs(2), tcp.read(&mut buf)).await;
+        assert!(matches!(n, Ok(Ok(0)) | Ok(Err(_))), "not closed: {n:?}");
+        assert!(t.elapsed() < Duration::from_secs(1));
+    }
+
+    #[tokio::test]
+    async fn at_most_four_unpaired_connections() {
+        let ((a, _da), (b, _db)) = (identity(), identity());
+        let addr = start(a.clone(), Fake::new()).await;
+        let open = |me: Arc<Identity>, pin: String| async move {
+            let tcp = tokio::net::TcpStream::connect(addr).await.unwrap();
+            let connector = tokio_rustls::TlsConnector::from(tls::client_config(&me, Some(pin)));
+            let tls = connector
+                .connect(ServerName::try_from("kinora.local").unwrap(), tcp)
+                .await
+                .unwrap();
+            let (send, conn) =
+                hyper::client::conn::http1::handshake(hyper_util::rt::TokioIo::new(tls))
+                    .await
+                    .unwrap();
+            tokio::spawn(conn);
+            send
+        };
+        let ask = |mut send: hyper::client::conn::http1::SendRequest<Full<Bytes>>| async move {
+            let req = Request::builder()
+                .uri("/v1/library")
+                .header("host", "kinora.local")
+                .body(Full::new(Bytes::new()))
+                .unwrap();
+            send.send_request(req).await.map(|r| r.status().as_u16())
+        };
+        let mut held = vec![];
+        for _ in 0..4 {
+            held.push(open(b.clone(), a.fingerprint.clone()).await);
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let fifth = open(b.clone(), a.fingerprint.clone()).await;
+        assert!(
+            ask(fifth).await.is_err(),
+            "the 5th unpaired connection is closed"
+        );
+        drop(held.pop());
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let again = open(b.clone(), a.fingerprint.clone()).await;
+        assert_eq!(ask(again).await.unwrap(), 403);
     }
 
     #[tokio::test]
