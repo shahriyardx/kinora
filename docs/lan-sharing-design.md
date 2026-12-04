@@ -103,7 +103,16 @@ and autostart.
   Both devices compute it from the certificates they actually see; because each side fixes its nonce before it
   learns the other's, a device in the middle cannot search for certificates or nonces that give both screens
   the same code (it gets one guess in 1 000 000).
-- One pairing request at a time, 60 s timeout, a cooldown after Deny; requests while sharing is off are refused.
+- One pairing slot at a time. It belongs to the device that started it: any other device gets 409 and cannot
+  finish, clear or extend it. A start with no finish frees the slot after 15 s; after finish the user has 60 s
+  to answer. A wrong nonce clears only that device's own pairing. Requests while sharing is off are refused.
+- 10 s cooldown after a Deny, per device (certificate fingerprint).
+- At most 5 pairing starts per rolling 60 s from all devices together (429 beyond that). Every start counts,
+  also one that is refused, expires or fails its commit. Why: each start gives a fresh server nonce, so a device
+  in the middle that already knows the watcher's code could retry until the sharer's code matches. Each attempt
+  matches with probability 1 in 1 000 000; at 5 per minute that takes about 380 years on average. Accepted cost:
+  someone on the same network can use up the budget (or hold the slot for 15 s at a time) and so delay a real
+  pairing; they cannot get in, a dialog shows only after a valid finish, and turning sharing off stops it.
 - Remove deletes the peer from `peers.json` and closes its open connections at once.
 - Only items of shared categories, by ID; no request carries a path; full paths are never sent.
 - mDNS announces only name, device ID and protocol version. Library counts are shown only after pairing (the
