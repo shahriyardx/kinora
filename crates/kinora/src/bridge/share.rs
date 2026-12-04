@@ -20,10 +20,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::future::Future;
+use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::sync::oneshot;
 
 #[cxx_qt::bridge]
@@ -137,18 +138,49 @@ fn change_options(f: impl FnOnce(&mut Options)) {
     }
 }
 
-/// The local library as the library bridge last published it, and what the server serves from it
-/// (built on first use after a change: it lists subtitle files on disk).
-type Local = (Option<Arc<Vec<Title>>>, Option<(Shared, Arc<Snapshot>)>);
-static LOCAL: Mutex<Local> = Mutex::new((None, None));
+/// The local library as the library bridge last published it (and its `shape`), and what the server
+/// serves from it (built on first use after a change: it lists subtitle files on disk).
+struct Local {
+    titles: Option<Arc<Vec<Title>>>,
+    shape: u64,
+    built: Option<Built>,
+}
 
-/// Called by the library bridge whenever its titles change.
+/// A snapshot and what it was built from.
+struct Built {
+    shared: Shared,
+    shape: u64,
+    titles: Arc<Vec<Title>>,
+    at: Instant,
+    snap: Arc<Snapshot>,
+}
+
+static LOCAL: Mutex<Local> = Mutex::new(Local { titles: None, shape: 0, built: None });
+
+/// While only watch progress changed, the snapshot is rebuilt at most this often.
+const PROGRESS_REBUILD: Duration = Duration::from_secs(10);
+
+/// A hash of the titles without watch progress (position, duration, last played, watched): it changes
+/// when titles, items, names or pictures do, not every few seconds while something plays.
+fn shape(titles: &[Title]) -> u64 {
+    let mut titles = titles.to_vec();
+    for i in titles.iter_mut().flat_map(|t| &mut t.items) {
+        (i.position, i.duration, i.last_played, i.watched) = (0.0, 0.0, None, false);
+    }
+    let mut h = std::hash::DefaultHasher::new();
+    serde_json::to_vec(&titles).unwrap_or_default().hash(&mut h);
+    h.finish()
+}
+
+/// Called by the library bridge whenever its titles change (also on every progress save).
 pub fn set_local(titles: Vec<Title>) {
-    *LOCAL.lock().unwrap() = (Some(Arc::new(titles)), None);
+    let shape = shape(&titles);
+    let mut l = LOCAL.lock().unwrap();
+    (l.titles, l.shape) = (Some(Arc::new(titles)), shape);
 }
 
 fn local() -> Arc<Vec<Title>> {
-    LOCAL.lock().unwrap().0.clone().unwrap_or_default()
+    LOCAL.lock().unwrap().titles.clone().unwrap_or_default()
 }
 
 /// The kind of the open pairing dialog ("connect" or "allow"), None when `pairing` is "". Claimed here
@@ -507,22 +539,26 @@ impl Host for Svc {
         options().name
     }
 
+    /// Called on a blocking thread (it may build the snapshot).
     fn snapshot(&self) -> Arc<Snapshot> {
         let shared = options().shared();
-        let titles = {
+        let (titles, shape) = {
             let l = LOCAL.lock().unwrap();
-            if let Some((s, snap)) = &l.1
-                && *s == shared
+            let titles = l.titles.clone().unwrap_or_default();
+            if let Some(b) = &l.built
+                && b.shared == shared
+                && b.shape == l.shape
+                && (Arc::ptr_eq(&b.titles, &titles) || b.at.elapsed() < PROGRESS_REBUILD)
             {
-                return snap.clone();
+                return b.snap.clone();
             }
-            l.0.clone().unwrap_or_default()
+            (titles, l.shape)
         };
         // Built without the lock: `set_local` (GUI thread) must never wait for the disk.
         let snap = Arc::new(Snapshot::new(&titles, shared, paths::images_dir()));
         let mut l = LOCAL.lock().unwrap();
-        if l.0.as_ref().is_some_and(|t| Arc::ptr_eq(t, &titles)) {
-            l.1 = Some((shared, snap.clone()));
+        if l.titles.as_ref().is_some_and(|t| Arc::ptr_eq(t, &titles)) {
+            l.built = Some(Built { shared, shape, titles, at: Instant::now(), snap: snap.clone() });
         }
         snap
     }
@@ -538,9 +574,13 @@ impl Host for Svc {
     }
 
     fn progress(&self, _from: &Peer, update: ProgressUpdate) {
-        if let Some(path) = self.snapshot().file(&update.item) {
-            super::library::apply_remote_progress_later(path.to_string_lossy().into_owned(), update);
-        }
+        // Not on this async worker: the snapshot may need building.
+        crate::RT.spawn_blocking(move || {
+            let Some(svc) = svc() else { return };
+            if let Some(path) = svc.snapshot().file(&update.item) {
+                super::library::apply_remote_progress_later(path.to_string_lossy().into_owned(), update);
+            }
+        });
     }
 
     fn watching(&self, from: &Peer, item: Option<&str>) {
@@ -967,6 +1007,21 @@ mod tests {
             peers_json(&peers, &online, &watching),
             json!([{"id": "c", "name": "Attic", "online": false, "watching": ""}, {"id": "b", "name": "PC", "online": true, "watching": "Film"}])
         );
+    }
+
+    #[test]
+    fn watch_progress_does_not_change_the_shape() {
+        let t = Title::new(Kind::Movie, "Film".into(), None, vec![Default::default()]);
+        let mut played = t.clone();
+        played.items[0].position = 600.0;
+        played.items[0].duration = 5400.0;
+        played.items[0].watched = true;
+        played.items[0].last_played = Some(Default::default());
+        assert_eq!(shape(std::slice::from_ref(&t)), shape(&[played]));
+        let mut renamed = t.clone();
+        renamed.name = "Other".into();
+        assert_ne!(shape(std::slice::from_ref(&t)), shape(&[renamed]));
+        assert_ne!(shape(std::slice::from_ref(&t)), shape(&[]));
     }
 
     #[test]
