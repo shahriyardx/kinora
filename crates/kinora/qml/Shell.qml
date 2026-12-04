@@ -364,7 +364,6 @@ Rectangle {
                     RotationAnimation on rotation { running: Library.enriching; from: 0; to: 360; duration: 1200; loops: Animation.Infinite
                                                     onStopped: refresh.rotation = 0 }
                 }
-                IconButton { iconName: "settings"; tip: "Settings"; onClicked: ui.openSettings() }
             }
         }
         WindowButtons {

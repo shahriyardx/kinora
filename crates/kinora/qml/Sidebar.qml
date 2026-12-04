@@ -135,9 +135,8 @@ Rectangle {
                 }
             }
         }
-        // With window buttons in the corner, settings live here (see Shell's search box).
+        // Settings live here on every system (not in the top bar).
         Nav {
-            visible: !Prefs.tiling
             icon: "settings"; label: "Settings"
             onActivated: side.openSettings()
         }
