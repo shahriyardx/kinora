@@ -78,6 +78,10 @@ pub mod qobject {
         fn remove_peer(self: Pin<&mut Share>, id: &QString);
         #[qinvokable]
         fn refresh(self: Pin<&mut Share>);
+        /// Starts looking for devices (Settings → Sharing is open).
+        #[qinvokable]
+        #[cxx_name = "lookAround"]
+        fn look_around(self: Pin<&mut Share>);
     }
 
     impl cxx_qt::Threading for Share {}
@@ -225,7 +229,9 @@ struct Svc {
     id: Arc<Identity>,
     peers: Mutex<Peers>,
     outbox: Mutex<Outbox>,
-    discovery: Option<Discovery>,
+    /// Started on first need (sharing on, a paired device, or Settings → Sharing opened): opening
+    /// network sockets at every launch made Windows ask for firewall access on first start.
+    discovery: std::sync::OnceLock<Option<Discovery>>,
     sharing: AtomicBool,
     /// Devices seen on the network, by id.
     found: Mutex<HashMap<String, Found>>,
@@ -319,12 +325,11 @@ impl Svc {
                 remote.insert(p.id.clone(), localize(lib, &p.id));
             }
         }
-        let discovery = Discovery::new().map_err(|e| eprintln!("kinora: {e}")).ok();
         Ok(Arc::new(Svc {
             id,
             peers: Mutex::new(peers),
             outbox: Mutex::new(Outbox::load(dir.join("outbox.json"))),
-            discovery,
+            discovery: std::sync::OnceLock::new(),
             sharing: AtomicBool::new(options().enabled),
             found: Mutex::default(),
             online: Mutex::default(),
@@ -399,9 +404,23 @@ impl Svc {
         self.announce();
     }
 
-    fn announce(&self) {
+    /// The mDNS daemon, started (and browsing) on first call.
+    fn discovery(self: &Arc<Self>) -> Option<&Discovery> {
+        self.discovery
+            .get_or_init(|| {
+                let d = Discovery::new().map_err(|e| eprintln!("kinora: {e}")).ok()?;
+                let s = self.clone();
+                if let Err(e) = d.browse(move |ev| s.discovered(ev)) {
+                    eprintln!("kinora: {e}");
+                }
+                Some(d)
+            })
+            .as_ref()
+    }
+
+    fn announce(self: &Arc<Self>) {
         let Some(port) = self.server.lock().unwrap().as_ref().map(|s| s.1) else { return };
-        if let Some(d) = &self.discovery {
+        if let Some(d) = self.discovery() {
             d.withdraw(&self.id.device_id);
             if let Err(e) = d.announce(&self.id.device_id, &options().name, port) {
                 eprintln!("kinora: {e}");
@@ -419,7 +438,7 @@ impl Svc {
         if let Some((task, _)) = self.server.lock().unwrap().take() {
             task.abort();
         }
-        if let Some(d) = &self.discovery {
+        if let Some(d) = self.discovery.get().and_then(|d| d.as_ref()) {
             d.withdraw(&self.id.device_id);
         }
     }
@@ -813,11 +832,9 @@ impl cxx_qt::Initialize for qobject::Share {
                 Err(e) => return eprintln!("kinora: sharing is not available: {e}"),
             };
             let svc = SVC.get_or_init(|| svc);
-            if let Some(d) = &svc.discovery {
-                let s = svc.clone();
-                if let Err(e) = d.browse(move |ev| s.discovered(ev)) {
-                    eprintln!("kinora: {e}");
-                }
+            // Look for devices only when there is a reason to; see `Svc::discovery`.
+            if svc.sharing.load(Ordering::SeqCst) || !svc.peers.lock().unwrap().all().is_empty() {
+                svc.discovery();
             }
             if svc.sharing.load(Ordering::SeqCst) {
                 svc.serve().await;
@@ -831,6 +848,14 @@ impl cxx_qt::Initialize for qobject::Share {
 
 impl qobject::Share {
     /// Publishes settings and device lists to QML; keeps this device awake while someone watches.
+    pub fn look_around(self: Pin<&mut Self>) {
+        if let Some(svc) = svc() {
+            crate::RT.spawn_blocking(move || {
+                svc.discovery();
+            });
+        }
+    }
+
     pub fn refresh(mut self: Pin<&mut Self>) {
         let tray = super::native::ffi::kinora_tray_available();
         if *self.tray() != tray {

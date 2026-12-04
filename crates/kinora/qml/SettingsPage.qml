@@ -17,7 +17,7 @@ Flickable {
         contentY = 0; recording = ""
         if (tab === "Subtitles" && osPass === null) osPass = Prefs.osPassword()
         if (tab === "Plugins" && store === null && !storeLoading) { storeLoading = true; Prefs.storeLoad() }
-        if (tab === "Sharing") { Share.refresh(); lookedLong = false; looking.restart() }
+        if (tab === "Sharing") { Share.lookAround(); Share.refresh(); lookedLong = false; looking.restart() }
     }
     Component.onCompleted: tabChanged()
 
