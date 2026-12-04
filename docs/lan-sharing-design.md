@@ -41,7 +41,7 @@ New core module `crates/kinora-core/src/share/` (no Qt types, unit-tested):
 | --- | --- |
 | `identity` | Creates this device's key pair and self-signed certificate on first use (`share/identity.pem`, file readable by the user only). Exposes the certificate's SHA-256 fingerprint and a stable device ID. |
 | `discovery` | mDNS / DNS-SD service `_kinora._tcp` (crate `mdns-sd`). Announces only while sharing is on: TXT = device ID, display name, protocol version. Browses for others while Settings → Sharing is open or paired devices are expected. |
-| `server` | HTTPS (rustls, TLS 1.3, mutual TLS) on a fixed default port with fallback to a free one (port published via mDNS). Endpoints below. |
+| `server` | HTTPS (rustls, TLS 1.3, mutual TLS) on port 47821 by default, or a free port when that is taken (the port is published via mDNS). Endpoints below. |
 | `pairing` | The pairing request, the code, and `share/peers.json` (paired devices: ID, name, certificate fingerprint, added date). |
 | `client` | Talks to a paired device with its pinned certificate: library, images, progress. |
 | `relay` | On the watching device: an HTTP server on `127.0.0.1`, random port, random 128-bit secret in the path, running only while a remote file plays. mpv opens `http://127.0.0.1:<port>/<secret>/<peer>/<item>`; the relay forwards GET with Range to the peer over the pinned TLS connection. |
@@ -65,7 +65,7 @@ and autostart.
 ## Joining the libraries
 
 - On connect, the laptop fetches the peer's library and caches it (`share/peers/<id>/library.json` and images),
-  then polls `since=<version>` every few seconds while the peer is reachable. When it is not, the cached titles
+  then polls `since=<version>` every 10 s while the peer is reachable. When it is not, the cached titles
   stay visible, greyed and not playable.
 - Same TMDB ID (and kind) on both devices → one card. Series episodes are joined by season/episode. When an
   episode exists on both, the local copy plays. Titles without a TMDB match stay separate cards.
