@@ -44,7 +44,7 @@ New core module `crates/kinora-core/src/share/` (no Qt types, unit-tested):
 
 | Part | Job |
 | --- | --- |
-| `identity` | Creates this device's key pair and self-signed certificate on first use (`share/identity.pem`, file readable by the user only). Exposes the certificate's SHA-256 fingerprint and a stable device ID. |
+| `identity` | Creates this device's key pair and self-signed certificate on first use (`share/identity.crt` and `share/identity.key`, the key readable by the user only; both written atomically). A pair that is incomplete or does not match is made again (logged); any other read error is shown ("Could not read this device's identity: …") rather than silently making a new identity. Exposes the certificate's SHA-256 fingerprint and a stable device ID. |
 | `discovery` | mDNS / DNS-SD service `_kinora._tcp` (crate `mdns-sd`). Announces only while sharing is on: TXT = device ID, display name, protocol version. Browses for others while Settings → Sharing is open or paired devices are expected. |
 | `server` | HTTPS (rustls, TLS 1.3, mutual TLS) on port 47821 by default, or a free port when that is taken (the port is published via mDNS). Endpoints below. The app implements `Host`; the library comes from `Host::snapshot() -> Arc<export::Snapshot>` (wire library, item ID → file, allowed image names), which the app builds with `Snapshot::new(titles, shared, images_dir)` only when the titles or the shared categories change, so no request rebuilds the library. The server calls it on a blocking thread and opens files with async I/O. |
 | `pairing` | The pairing request, the code, and `share/peers.json` (paired devices: ID, name, certificate fingerprint, added date). |

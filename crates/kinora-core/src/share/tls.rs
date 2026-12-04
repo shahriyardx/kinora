@@ -22,34 +22,41 @@ fn chain(id: &Identity) -> (Vec<CertificateDer<'static>>, PrivateKeyDer<'static>
     )
 }
 
+fn tls_error(e: rustls::Error) -> crate::Error {
+    crate::msg(format!("Could not set up a secure connection: {e}"))
+}
+
 /// TLS 1.3, presents `id`, requires a client certificate and accepts any (with a valid handshake signature).
-pub fn server_config(id: &Identity) -> Arc<rustls::ServerConfig> {
+pub fn server_config(id: &Identity) -> crate::Result<Arc<rustls::ServerConfig>> {
     let p = provider();
     let algs = p.signature_verification_algorithms;
     let (certs, key) = chain(id);
     let config = rustls::ServerConfig::builder_with_provider(p)
         .with_protocol_versions(&[&rustls::version::TLS13])
-        .expect("TLS 1.3")
+        .map_err(tls_error)?
         .with_client_cert_verifier(Arc::new(AnyClient(algs)))
         .with_single_cert(certs, key)
-        .expect("this device's identity");
-    Arc::new(config)
+        .map_err(tls_error)?;
+    Ok(Arc::new(config))
 }
 
 /// TLS 1.3, presents `id`. `Some(fp)`: only a server with that certificate fingerprint;
 /// `None` (pairing only): any server.
-pub fn client_config(id: &Identity, pin: Option<String>) -> Arc<rustls::ClientConfig> {
+pub fn client_config(
+    id: &Identity,
+    pin: Option<String>,
+) -> crate::Result<Arc<rustls::ClientConfig>> {
     let p = provider();
     let algs = p.signature_verification_algorithms;
     let (certs, key) = chain(id);
     let config = rustls::ClientConfig::builder_with_provider(p)
         .with_protocol_versions(&[&rustls::version::TLS13])
-        .expect("TLS 1.3")
+        .map_err(tls_error)?
         .dangerous()
         .with_custom_certificate_verifier(Arc::new(Pinned { pin, algs }))
         .with_client_auth_cert(certs, key)
-        .expect("this device's identity");
-    Arc::new(config)
+        .map_err(tls_error)?;
+    Ok(Arc::new(config))
 }
 
 /// Fingerprint of the end-entity certificate the other side presented.
@@ -150,8 +157,8 @@ mod tests {
         pin: Option<String>,
     ) -> Result<(String, String), String> {
         let (c, s) = tokio::io::duplex(64 * 1024);
-        let acceptor = tokio_rustls::TlsAcceptor::from(server_config(server));
-        let connector = tokio_rustls::TlsConnector::from(client_config(client, pin));
+        let acceptor = tokio_rustls::TlsAcceptor::from(server_config(server).unwrap());
+        let connector = tokio_rustls::TlsConnector::from(client_config(client, pin).unwrap());
         let name = ServerName::try_from("kinora.local").unwrap();
         let (sr, cr) = tokio::join!(acceptor.accept(s), connector.connect(name, c));
         // The client's error first: on a pin mismatch the server only sees the client's alert.

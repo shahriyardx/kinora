@@ -132,8 +132,13 @@ impl Default for Limits {
     }
 }
 
-/// Accepts connections until the task is dropped.
-pub async fn serve(listener: tokio::net::TcpListener, id: Arc<Identity>, host: Arc<dyn Host>) {
+/// Accepts connections until the task is dropped. Fails at once only when TLS cannot be set up
+/// with `id`.
+pub async fn serve(
+    listener: tokio::net::TcpListener,
+    id: Arc<Identity>,
+    host: Arc<dyn Host>,
+) -> crate::Result<()> {
     serve_with(listener, id, host, Limits::default()).await
 }
 
@@ -265,8 +270,8 @@ pub(crate) async fn serve_with(
     id: Arc<Identity>,
     host: Arc<dyn Host>,
     limits: Limits,
-) {
-    let acceptor = tokio_rustls::TlsAcceptor::from(tls::server_config(&id));
+) -> crate::Result<()> {
+    let acceptor = tokio_rustls::TlsAcceptor::from(tls::server_config(&id)?);
     let ctx = Arc::new(Ctx {
         id,
         host,
@@ -1102,10 +1107,9 @@ mod tests {
         range: Option<&str>,
     ) -> (u16, hyper::HeaderMap, Vec<u8>) {
         let tcp = tokio::net::TcpStream::connect(addr).await.unwrap();
-        let connector = tokio_rustls::TlsConnector::from(tls::client_config(
-            me,
-            Some(server.fingerprint.clone()),
-        ));
+        let connector = tokio_rustls::TlsConnector::from(
+            tls::client_config(me, Some(server.fingerprint.clone())).unwrap(),
+        );
         let tls = connector
             .connect(ServerName::try_from("kinora.local").unwrap(), tcp)
             .await
@@ -1206,10 +1210,9 @@ mod tests {
         let sock = tokio::net::TcpSocket::new_v4().unwrap();
         sock.bind(format!("{from}:0").parse().unwrap()).unwrap();
         let tcp = sock.connect(addr).await.unwrap();
-        let connector = tokio_rustls::TlsConnector::from(tls::client_config(
-            me,
-            Some(server.fingerprint.clone()),
-        ));
+        let connector = tokio_rustls::TlsConnector::from(
+            tls::client_config(me, Some(server.fingerprint.clone())).unwrap(),
+        );
         let tls = connector
             .connect(ServerName::try_from("kinora.local").unwrap(), tcp)
             .await
@@ -1243,8 +1246,9 @@ mod tests {
         };
         let addr = serve_limited(a.clone(), Fake::new(), limits).await;
         let tcp = tokio::net::TcpStream::connect(addr).await.unwrap();
-        let connector =
-            tokio_rustls::TlsConnector::from(tls::client_config(&b, Some(a.fingerprint.clone())));
+        let connector = tokio_rustls::TlsConnector::from(
+            tls::client_config(&b, Some(a.fingerprint.clone())).unwrap(),
+        );
         let mut tls = connector
             .connect(ServerName::try_from("kinora.local").unwrap(), tcp)
             .await

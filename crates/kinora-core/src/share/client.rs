@@ -234,7 +234,7 @@ impl Client {
             .map_err(|_| Error::Offline)?
             .map_err(|_| Error::Offline)?;
         let connector =
-            tokio_rustls::TlsConnector::from(tls::client_config(&self.id, self.pin.clone()));
+            tokio_rustls::TlsConnector::from(tls::client_config(&self.id, self.pin.clone())?);
         let name = ServerName::try_from("kinora.local").expect("server name");
         let tls = tokio::time::timeout(CONNECT_TIMEOUT, connector.connect(name, tcp))
             .await
