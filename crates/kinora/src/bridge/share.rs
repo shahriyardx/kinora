@@ -526,6 +526,28 @@ impl Host for Svc {
     }
 }
 
+/// Paired devices' cached libraries (for the merged library).
+pub fn remote_libraries() -> Vec<(String, WireLibrary)> {
+    svc().map(|s| s.remote.lock().unwrap().iter().map(|(id, l)| (id.clone(), l.clone())).collect()).unwrap_or_default()
+}
+
+/// Paired device id → (name, online).
+pub fn devices() -> HashMap<String, (String, bool)> {
+    let Some(s) = svc() else { return HashMap::new() };
+    let online = s.online.lock().unwrap();
+    s.peers.lock().unwrap().all().iter().map(|p| (p.id.clone(), (p.name.clone(), online.contains(&p.id)))).collect()
+}
+
+/// Watch progress for an item of paired device `peer`: queued, and sent at once when it can be.
+pub fn send_progress(peer: &str, u: ProgressUpdate) {
+    let Some(svc) = svc() else { return };
+    svc.outbox.lock().unwrap().push(peer, u);
+    if let Some(c) = svc.client(peer) {
+        let peer = peer.to_string();
+        crate::RT.spawn(async move { svc.flush(&peer, &c).await });
+    }
+}
+
 /// Starts pairing with `found`; the dialog follows the steps.
 fn pair(svc: &'static Arc<Svc>, found: Found) {
     let task = crate::RT.spawn(async move {

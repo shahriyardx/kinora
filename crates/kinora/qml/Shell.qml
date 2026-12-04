@@ -11,6 +11,11 @@ Rectangle {
     color: Theme.bg
 
     readonly property var titles: JSON.parse(Library.titles)
+    // Paired devices, and the device chip picked on Home, Movies and Series ("" all, "local" this device, else a device id).
+    readonly property var sharePeers: JSON.parse(Share.peers)
+    property string device: ""
+    readonly property var shown: device === "" || !(device === "local" || sharePeers.some(p => p.id === device)) ? titles
+                                 : titles.filter(t => t.devices.includes(device === "local" ? "" : device))
     readonly property var prefs: Config.s
     readonly property bool hasKey: (prefs.tmdbKey || "").trim() !== ""
     property string section: "home"
@@ -63,8 +68,8 @@ Rectangle {
         if (section !== "videos") items.push({ separator: true }, { text: "Hide watched", checked: hideWatched, action: () => hideWatched = !hideWatched })
         return items
     }
-    readonly property var movies: sorted(titles.filter(t => t.kind === "movie" && !(hideWatched && t.allWatched)), sortBy.movies)
-    readonly property var series: sorted(titles.filter(t => t.kind === "series" && !(hideWatched && t.allWatched)), sortBy.series)
+    readonly property var movies: sorted(shown.filter(t => t.kind === "movie" && !(hideWatched && t.allWatched)), sortBy.movies)
+    readonly property var series: sorted(shown.filter(t => t.kind === "series" && !(hideWatched && t.allWatched)), sortBy.series)
     readonly property var videos: sorted(titles.filter(t => t.kind === "video"), sortBy.videos)
     readonly property bool hasMedia: titles.some(t => t.kind !== "video")
 
@@ -77,14 +82,24 @@ Rectangle {
     function addFolder() { folderDialog.open() }
     function addPlaylist() { addPlaylistSheet.show() }
     signal openUrl()
-    // Click on a card: series → details, movie → play (resume item).
+    // Click on a card: series → details, movie → play (resume item). Titles of a device that is off do nothing.
     function activate(t) {
+        if (t.offline) return
         if (t.kind === "series") detail = t.id
         else Library.play(t.id, "", false)
     }
     function titleMenu(t) {
         const items = []
         if (t.kind === "movie") items.push({ text: "Details", action: () => ui.detail = t.id })
+        if (t.remote) {
+            // Metadata and files belong to the device that has them.
+            if (!t.offline) items.push({ text: t.allWatched ? "Mark as Unwatched" : "Mark as Watched", action: () => Library.setWatched(t.id, !t.allWatched) })
+            items.push({ separator: true }, { text: "Change this on " + t.deviceName, enabled: false })
+            const rm = menuC.createObject(ui, { items: items })
+            rm.closed.connect(() => Qt.callLater(() => rm.destroy()))
+            rm.popup()
+            return
+        }
         if (t.kind !== "video") items.push({ text: "Fix Match…", action: () => fixMatch.show(t) })
         items.push({ text: t.allWatched ? "Mark as Unwatched" : "Mark as Watched", action: () => Library.setWatched(t.id, !t.allWatched) })
         // A film or series that is really just a video, or the other way round.

@@ -39,6 +39,7 @@ Item {
                 font.family: Theme.display; font.pixelSize: 32; font.weight: Font.ExtraBold; font.letterSpacing: -0.6
                 textFormat: Text.PlainText
             }
+            DeviceChips { shell: page.shell; width: parent.width; visible: page.shell.section !== "home" && page.shell.sharePeers.length > 0 }
             Notice {}
         }
         delegate: Item {

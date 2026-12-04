@@ -3,9 +3,13 @@
 use super::*;
 
 impl qobject::Library {
-    pub(super) fn publish(self: Pin<&mut Self>) {
-        super::super::share::set_local(self.rust().store.titles().to_vec());
-        let all: Vec<Value> = self.rust().store.titles().iter().map(title_json).collect();
+    pub(super) fn publish(mut self: Pin<&mut Self>) {
+        let local = self.rust().store.titles().to_vec();
+        let shown = merge::merge(&local, &share::remote_libraries());
+        share::set_local(local);
+        let devices = share::devices();
+        let all: Vec<Value> = shown.iter().map(|m| merged_json(m, &devices)).collect();
+        self.as_mut().rust_mut().shown = shown;
         self.set_titles(QString::from(&Value::Array(all).to_string()));
     }
 
@@ -14,9 +18,16 @@ impl qobject::Library {
     }
 
     pub fn play(self: Pin<&mut Self>, id: &QString, path: &QString, from_start: bool) {
-        let Some(t) = self.rust().store.title(Self::id(id)) else { return };
+        let id = Self::id(id);
+        let Some(m) = self.rust().shown.iter().find(|m| m.title.id == id) else { return };
+        let t = &m.title;
         let path = path.to_string();
         let Some(item) = t.items.iter().find(|i| i.path == path).or(t.resume_item()) else { return };
+        // A file on a paired device that is off: nothing to play (QML greys it out).
+        let at = t.items.iter().position(|i| i.path == item.path).unwrap_or(0);
+        if offline(&m.item_devices[at], &share::devices()) {
+            return;
+        }
         // Mac resumeMode: "resume" (with Start Over) or "restart".
         let resume = settings().resume_mode != "restart";
         let entries: Vec<Entry> = t
@@ -67,6 +78,11 @@ impl qobject::Library {
 
     pub fn update_progress(mut self: Pin<&mut Self>, path: &QString, position: f64, duration: f64) {
         let path = path.to_string();
+        // A paired device's file: its progress belongs to that device.
+        if let Some((peer, item)) = merge::parse_remote(&path) {
+            let u = ProgressUpdate { item: item.into(), position, duration, watched: None, at: SystemTime::now().into() };
+            return share::send_progress(peer, u);
+        }
         if self.rust().store.title_containing(&path).is_some() {
             self.as_mut().rust_mut().store.update_progress(&path, position, duration);
             self.publish();
@@ -79,7 +95,15 @@ impl qobject::Library {
     }
 
     pub fn set_watched(mut self: Pin<&mut Self>, id: &QString, watched: bool) {
-        self.as_mut().rust_mut().store.set_watched(Self::id(id), watched);
+        let id = Self::id(id);
+        let remote: Vec<(String, f64)> = self.rust().shown.iter().filter(|m| m.title.id == id).flat_map(|m| &m.title.items).filter(|i| merge::parse_remote(&i.path).is_some()).map(|i| (i.path.clone(), i.duration)).collect();
+        for (path, duration) in remote {
+            if let Some((peer, item)) = merge::parse_remote(&path) {
+                let u = ProgressUpdate { item: item.into(), position: 0.0, duration, watched: Some(watched), at: SystemTime::now().into() };
+                share::send_progress(peer, u);
+            }
+        }
+        self.as_mut().rust_mut().store.set_watched(id, watched);
         self.publish();
     }
 

@@ -117,6 +117,24 @@ Rectangle {
         x: 14; width: parent.width - 28
         anchors { bottom: parent.bottom; bottomMargin: Prefs.tiling ? 24 : 14 }
         spacing: 8
+        // Paired devices: a green dot while they can be reached, else "off".
+        Column {
+            width: parent.width
+            Repeater {
+                model: JSON.parse(Share.peers)
+                Item {
+                    required property var modelData
+                    width: parent.width; height: 30
+                    Icon { name: "monitor"; size: 16; x: 14; anchors.verticalCenter: parent.verticalCenter; tint: Theme.dim }
+                    KText { x: 42; width: parent.width - 90; anchors.verticalCenter: parent.verticalCenter
+                            text: modelData.name; color: Theme.soft; font.pixelSize: 13 }
+                    Rectangle { visible: modelData.online; width: 8; height: 8; radius: 4; color: "#5bd49a"
+                                anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter } }
+                    KText { visible: !modelData.online; text: "off"; color: Theme.dim; font.pixelSize: 12
+                            anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter } }
+                }
+            }
+        }
         // With window buttons in the corner, settings live here (see Shell's search box).
         Nav {
             visible: !Prefs.tiling

@@ -2,7 +2,8 @@
 //! titles, metadata lookup, palettes, Fix Match, watched folders and routing of opened files.
 use super::player::{self, Entry, normalize_target};
 use super::settings::{settings, update};
-use super::{streams, torrents};
+use super::{share, streams, torrents};
+use kinora_core::share::progress::ProgressUpdate;
 use core::pin::Pin;
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QList, QString, QStringList};
@@ -10,6 +11,7 @@ use kinora_core::library::folders::{self, FolderWatcher};
 use kinora_core::library::{self, Library as Store};
 use kinora_core::library::models::{FolderKind, Item, Kind, Title};
 use kinora_core::metadata::palette::{self, Palette};
+use kinora_core::share::merge::{self, Merged};
 use kinora_core::{paths, services::tmdb::Tmdb};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -147,6 +149,8 @@ pub struct LibraryRust {
     framing: bool,
     /// Files no frame could be taken from this session; not tried again.
     no_frame: HashSet<String>,
+    /// The titles QML shows: this library joined with paired devices' libraries.
+    shown: Vec<Merged>,
 }
 
 impl Default for LibraryRust {
@@ -166,6 +170,7 @@ impl Default for LibraryRust {
             watcher: None,
             framing: false,
             no_frame: HashSet::new(),
+            shown: Vec::new(),
         }
     }
 }
@@ -255,6 +260,40 @@ fn title_json(t: &Title) -> Value {
         iv["code"] = i.code().unwrap_or_default().into();
         iv["label"] = label(t, i).into();
         iv["file"] = Path::new(&i.path).file_name().map_or(String::new(), |f| f.to_string_lossy().into()).into();
+    }
+    v
+}
+
+/// Paired device id → (name, online).
+type Devices = HashMap<String, (String, bool)>;
+
+/// An item on a paired device that is off (or no longer paired) cannot play.
+fn offline(device: &Option<String>, devices: &Devices) -> bool {
+    device.as_ref().is_some_and(|id| !devices.get(id).is_some_and(|d| d.1))
+}
+
+/// A merged title as QML sees it: `title_json` plus `devices` (ids, "" = this device), `remote` (all
+/// files on other devices), `deviceName` (their names), `offline` (nothing can play now) and, per
+/// item, `device`, `deviceName` and `offline`.
+fn merged_json(m: &Merged, devices: &Devices) -> Value {
+    let mut v = title_json(&m.title);
+    let name = |d: &Option<String>| d.as_ref().map_or(String::new(), |id| devices.get(id).map_or("another device".into(), |d| d.0.clone()));
+    let remote = !m.devices.is_empty() && !m.devices.contains(&None);
+    v["devices"] = m.devices.iter().map(|d| d.clone().unwrap_or_default()).collect::<Vec<_>>().into();
+    v["remote"] = remote.into();
+    v["deviceName"] = if remote { m.devices.iter().map(name).collect::<Vec<_>>().join(", ") } else { String::new() }.into();
+    v["offline"] = (!m.item_devices.is_empty() && m.item_devices.iter().all(|d| offline(d, devices))).into();
+    for (j, d) in m.item_devices.iter().enumerate() {
+        let iv = &mut v["items"][j];
+        iv["device"] = d.clone().unwrap_or_default().into();
+        iv["deviceName"] = name(d).into();
+        iv["offline"] = offline(d, devices).into();
+        if d.is_some() {
+            iv["file"] = "".into(); // the path is only "kinora://<device>/<item>"
+        }
+    }
+    if remote && m.title.kind == Kind::Video {
+        v["folder"] = v["deviceName"].clone();
     }
     v
 }
@@ -371,5 +410,25 @@ mod tests {
         assert_eq!(url_ext("https://x.m3u"), "");
         assert_eq!(url_ext("https://x/a.mkv#t=1"), "mkv");
         assert_eq!(dir_url(Path::new("C:\\K\\images")), "file:///C:/K/images/");
+    }
+
+    #[test]
+    fn merged_titles_name_their_devices() {
+        let ep = |path: &str, e| Item { path: path.into(), season: Some(1), episode: Some(e), ..Default::default() };
+        let t = Title::new(Kind::Series, "Show".into(), None, vec![ep("/s/a.mkv", 1), ep("kinora://pc/ab", 2)]);
+        let m = Merged { title: t.clone(), item_devices: vec![None, Some("pc".into())], devices: vec![None, Some("pc".into())] };
+        let mut devices = Devices::from([("pc".to_string(), ("PC".to_string(), true))]);
+        let v = merged_json(&m, &devices);
+        assert_eq!(v["devices"], json!(["", "pc"]));
+        assert_eq!((v["remote"].clone(), v["offline"].clone(), v["deviceName"].clone()), (json!(false), json!(false), json!("")));
+        assert_eq!((v["items"][1]["device"].clone(), v["items"][1]["deviceName"].clone()), (json!("pc"), json!("PC")));
+        assert_eq!(v["items"][0]["deviceName"], "");
+        devices.get_mut("pc").unwrap().1 = false;
+        let v = merged_json(&m, &devices);
+        assert_eq!((v["offline"].clone(), v["items"][1]["offline"].clone(), v["items"][0]["offline"].clone()), (json!(false), json!(true), json!(false)));
+        // All files on the PC, which is off: greyed, labelled.
+        let r = Merged { title: Title::new(Kind::Movie, "Film".into(), None, vec![ep("kinora://pc/cd", 1)]), item_devices: vec![Some("pc".into())], devices: vec![Some("pc".into())] };
+        let v = merged_json(&r, &devices);
+        assert_eq!((v["remote"].clone(), v["offline"].clone(), v["deviceName"].clone()), (json!(true), json!(true), json!("PC")));
     }
 }
