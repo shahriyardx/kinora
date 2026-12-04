@@ -40,13 +40,25 @@ impl Outbox {
         self.save();
     }
 
-    /// Everything queued for `peer` (queue it again with `push` if sending fails); saves.
-    pub fn take(&mut self, peer: &str) -> Vec<ProgressUpdate> {
-        let list = self.pending.remove(peer).unwrap_or_default();
-        if !list.is_empty() {
-            self.save();
+    /// Everything queued for `peer`; it stays queued until `sent`.
+    pub fn pending(&self, peer: &str) -> Vec<ProgressUpdate> {
+        self.pending.get(peer).cloned().unwrap_or_default()
+    }
+
+    /// Removes exactly these updates (not newer ones queued meanwhile); saves.
+    pub fn sent(&mut self, peer: &str, sent: &[ProgressUpdate]) {
+        let Some(list) = self.pending.get_mut(peer) else {
+            return;
+        };
+        let before = list.len();
+        list.retain(|u| !sent.contains(u));
+        if list.len() == before {
+            return;
         }
-        list
+        if list.is_empty() {
+            self.pending.remove(peer);
+        }
+        self.save();
     }
 
     fn save(&self) {
@@ -80,16 +92,23 @@ mod tests {
         o.push("pc", u("a", 0.5, t - Duration::seconds(5))); // older: ignored
         o.push("pc", u("b", 3.0, t));
         o.push("nas", u("c", 4.0, t));
-        let mut o = Outbox::load(file.clone());
-        let mut got = o.take("pc");
+        let o = Outbox::load(file.clone());
+        let mut got = o.pending("pc");
         got.sort_by(|x, y| x.item.cmp(&y.item));
         assert_eq!(
             got,
             vec![u("a", 2.0, t + Duration::seconds(5)), u("b", 3.0, t)]
         );
-        assert!(o.take("pc").is_empty());
+        // Not sent yet (a crash now): still there after a restart.
+        let mut o = Outbox::load(file.clone());
+        assert_eq!(o.pending("pc").len(), 2);
+        // While sending, a newer update for "a" comes in: only what was sent goes.
+        o.push("pc", u("a", 9.0, t + Duration::seconds(9)));
+        o.sent("pc", &got);
+        assert_eq!(o.pending("pc"), vec![u("a", 9.0, t + Duration::seconds(9))]);
         let mut o = Outbox::load(file);
-        assert!(o.take("pc").is_empty());
-        assert_eq!(o.take("nas").len(), 1);
+        o.sent("pc", &o.pending("pc"));
+        assert!(o.pending("pc").is_empty());
+        assert_eq!(o.pending("nas").len(), 1);
     }
 }
