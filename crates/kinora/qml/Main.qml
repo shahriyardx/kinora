@@ -179,6 +179,12 @@ Window {
     Connections {
         target: Player
         function onProgress(target, position, duration) { Library.updateProgress(target, position, duration) }
+        // A paired device went away while its file played.
+        function onUnreachable(device, position, queue, index) {
+            ask.show(device + " is no longer reachable",
+                     "Playback stopped at " + Theme.time(position) + ". Kinora keeps your place and resumes when " + device + " is back.",
+                     [{ text: "Back to library" }, { text: "Try again", accent: true, action: () => Player.playQueue(queue, index) }])
+        }
         function onStopped() {
             Torrents.playerStopped()
             if (win.mini) win.toggleMini()

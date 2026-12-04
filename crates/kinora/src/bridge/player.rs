@@ -1,7 +1,9 @@
 //! The mpv player exposed to QML (port of MPVPlayer.swift plus the queue and stop logic of AppModel.swift).
 use std::ffi::CString;
 use super::settings::{plugin_paths, settings, update, update_quiet};
+use super::share;
 use super::thumbs::Thumbnailer;
+use kinora_core::share::merge;
 use crate::platform::keep_awake::KeepAwake;
 use crate::platform::media_keys::{MediaControlEvent, MediaKeys, MediaPosition, NowPlaying, SeekDirection};
 use core::pin::Pin;
@@ -79,6 +81,10 @@ pub mod qobject {
         /// Playback stopped and the queue was cleared.
         #[qsignal]
         fn stopped(self: Pin<&mut Player>);
+        /// A file on a paired device stopped because the device can no longer be reached. `queue`
+        /// and `index` play it again from `position` (Try again).
+        #[qsignal]
+        fn unreachable(self: Pin<&mut Player>, device: &QString, position: f64, queue: &QString, index: i32);
         /// A plugin asked for a notice (`script-message kinora-toast <text> [icon]`).
         #[qsignal]
         fn toast(self: Pin<&mut Player>, text: &QString, icon: &QString);
@@ -282,6 +288,11 @@ pub fn normalize_target(t: &str) -> String {
         return t.to_owned();
     }
     std::path::absolute(t).map_or(t.to_owned(), |p| p.to_string_lossy().into_owned())
+}
+
+/// A library item on a paired device (`kinora://<device>/<item>`).
+fn is_remote(target: &str) -> bool {
+    kinora_core::share::merge::parse_remote(target).is_some()
 }
 
 fn entry_for(target: String) -> Entry {

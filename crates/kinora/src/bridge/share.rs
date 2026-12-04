@@ -11,7 +11,9 @@ use kinora_core::share::discovery::{Discovery, DiscoveryEvent, Found};
 use kinora_core::share::export::{self, Shared, Snapshot, WireLibrary};
 use kinora_core::share::identity::Identity;
 use kinora_core::share::peers::{Peer, Peers};
+use kinora_core::share::merge;
 use kinora_core::share::progress::{Outbox, ProgressUpdate};
+use kinora_core::share::relay::Relay;
 use kinora_core::share::server::{self, Host};
 use kinora_core::{paths, share};
 use serde::{Deserialize, Serialize};
@@ -548,6 +550,52 @@ pub fn send_progress(peer: &str, u: ProgressUpdate) {
     }
 }
 
+/// The relay mpv plays paired devices' files through (127.0.0.1 only); started on the first remote play.
+static RELAY: OnceLock<Relay> = OnceLock::new();
+
+/// What mpv opens for `target`: a paired device's item (`kinora://<device>/<item>`) goes through the
+/// relay, anything else as it is. None for a remote item while the relay is not running yet.
+pub fn mpv_target(target: &str) -> Option<String> {
+    resolve(target, RELAY.get())
+}
+
+fn resolve(target: &str, relay: Option<&Relay>) -> Option<String> {
+    match merge::parse_remote(target) {
+        Some((peer, item)) => relay.map(|r| r.url(peer, item)),
+        None => Some(target.to_string()),
+    }
+}
+
+/// Starts the relay (once); false when it could not.
+pub async fn start_relay() -> bool {
+    if RELAY.get().is_some() {
+        return true;
+    }
+    match Relay::start(Arc::new(|peer: &str| svc()?.client(peer))).await {
+        Ok(r) => {
+            let _ = RELAY.set(r); // started twice at once: the spare one stops when dropped
+            true
+        }
+        Err(e) => {
+            eprintln!("kinora: could not start the relay: {e}");
+            false
+        }
+    }
+}
+
+/// Relay URLs and file names of the subtitles next to a paired device's video.
+pub fn sub_urls(target: &str) -> Vec<(String, String)> {
+    let (Some((peer, item)), Some(relay), Some(svc)) = (merge::parse_remote(target), RELAY.get(), svc()) else { return vec![] };
+    let remote = svc.remote.lock().unwrap();
+    let subs = remote.get(peer).and_then(|l| l.titles.iter().flat_map(|t| &t.items).find(|i| i.id == item)).map(|i| i.subs.clone());
+    subs.unwrap_or_default().into_iter().enumerate().map(|(n, name)| (relay.sub_url(peer, item, n), name)).collect()
+}
+
+/// The name of paired device `id`.
+pub fn device_name_of(id: &str) -> String {
+    svc().and_then(|s| s.peer(id)).map_or_else(|| "The other device".into(), |p| p.name)
+}
+
 /// Starts pairing with `found`; the dialog follows the steps.
 fn pair(svc: &'static Arc<Svc>, found: Found) {
     let task = crate::RT.spawn(async move {
@@ -817,6 +865,18 @@ mod tests {
             peers_json(&peers, &online, &watching),
             json!([{"id": "c", "name": "Attic", "online": false, "watching": ""}, {"id": "b", "name": "PC", "online": true, "watching": "Film"}])
         );
+    }
+
+    #[test]
+    fn remote_targets_play_through_the_relay() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let relay = rt.block_on(Relay::start(Arc::new(|_: &str| None))).unwrap();
+        let url = resolve("kinora://pc/ab", Some(&relay)).unwrap();
+        assert!(url.starts_with("http://127.0.0.1:") && url.ends_with("/pc/ab"), "{url}");
+        assert_eq!(resolve("kinora://pc/ab", None), None);
+        assert_eq!(resolve("/films/a.mkv", None).as_deref(), Some("/films/a.mkv"));
+        assert_eq!(resolve("https://x.tv/a.m3u8", Some(&relay)).as_deref(), Some("https://x.tv/a.m3u8"));
+        drop(relay);
     }
 
     #[test]

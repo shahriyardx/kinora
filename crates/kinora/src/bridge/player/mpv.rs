@@ -143,6 +143,10 @@ impl qobject::Player {
                     self.set_str("pause", "no");
                     self.set_str("speed", &settings().default_speed.to_string());
                     self.as_mut().restore_file_prefs();
+                    // Subtitles next to a paired device's video (mpv cannot list that folder).
+                    for (url, name) in share::sub_urls(&self.target().to_string()) {
+                        self.cmd(&["sub-add", &url, "auto", &name]);
+                    }
                     self.as_mut().refresh_tags();
                     self.as_mut().refresh_info();
                 }
@@ -159,6 +163,10 @@ impl qobject::Player {
                     // When a stream URL fails, mpv's yt-dlp fallback reports its own useless error last.
                     if why.contains("youtube-dl failed") || why.contains("[generic]") {
                         why = "the stream did not open (it may be offline, or blocked outside its country)".into();
+                    }
+                    if is_remote(&self.target().to_string()) {
+                        self.as_mut().lost();
+                        continue;
                     }
                     let name = self.name().to_string();
                     self.as_mut().set_failure(QString::from(&format!("Could not play “{name}”: {why}.")));
@@ -222,6 +230,12 @@ impl qobject::Player {
             ("chapter", Val::None) => self.set_chapter(-1),
             ("track-list", Val::Str(s)) => self.set_tracks(QString::from(&s)),
             ("chapter-list", Val::Str(s)) => self.set_chapters(QString::from(&s)),
+            // A stream from a paired device that broke off looks like an early end: keep the place.
+            ("eof-reached", Val::Flag(true))
+                if self.rust().file_ready && is_remote(&self.target().to_string()) && *self.duration() - *self.position() > 10.0 =>
+            {
+                self.lost()
+            }
             ("eof-reached", Val::Flag(true)) if self.rust().file_ready => {
                 // Save "finished" before auto-advance changes the current entry.
                 let (target, d) = (self.target().clone(), *self.duration());
