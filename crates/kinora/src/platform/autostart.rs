@@ -18,12 +18,13 @@ fn program() -> std::io::Result<PathBuf> {
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn desktop_entry(program: &str) -> String {
     // Exec quoting (Desktop Entry spec): ", `, $ and \ are escaped with a backslash, and the
-    // backslash itself again because the value is a string.
+    // backslash itself again because the value is a string; `%` starts a field code, so it is `%%`.
     let mut quoted = String::new();
     for c in program.chars() {
         match c {
             '"' | '`' | '$' => quoted.push_str(&format!("\\\\{c}")),
             '\\' => quoted.push_str("\\\\\\\\"),
+            '%' => quoted.push_str("%%"),
             c => quoted.push(c),
         }
     }
@@ -107,6 +108,7 @@ mod tests {
         assert!(d.starts_with("[Desktop Entry]\nType=Application\n"), "{d}");
         assert!(d.contains("\nExec=\"/opt/My Apps/kinora/kinora\" --background\n"), "{d}");
         assert_eq!(desktop_entry("/a$b").lines().find(|l| l.starts_with("Exec=")), Some(r#"Exec="/a\\$b" --background"#));
+        assert_eq!(desktop_entry("/opt/100%u/kinora").lines().find(|l| l.starts_with("Exec=")), Some(r#"Exec="/opt/100%%u/kinora" --background"#));
         let p = launch_agent("/Applications/Kinora & Co.app/Contents/MacOS/kinora");
         assert!(p.contains("<string>app.kinora</string>"), "{p}");
         assert!(p.contains("<string>/Applications/Kinora &amp; Co.app/Contents/MacOS/kinora</string>\n        <string>--background</string>"), "{p}");
