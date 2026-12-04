@@ -54,7 +54,7 @@ and autostart.
 ### Server endpoints (all require a paired client certificate except `pair`)
 
 - `POST /v1/pair/start` – pairing request `{name, commit}` (`commit` = hex SHA-256 of the client's random
-  nonce); only while sharing is on; one at a time. Answers `{nonce}` (the server's random 32-byte nonce).
+  nonce); only while sharing is on. Answers `{nonce}` (the server's random 32-byte nonce).
 - `POST /v1/pair/finish` – `{nonce}`: the client reveals its nonce; the server checks it against the commit and
   that the client certificate is the same, then asks the user (60 s timeout). Allow → `{id, name}`.
   A pending pairing with no finish within 60 s is dropped.
@@ -103,16 +103,21 @@ and autostart.
   Both devices compute it from the certificates they actually see; because each side fixes its nonce before it
   learns the other's, a device in the middle cannot search for certificates or nonces that give both screens
   the same code (it gets one guess in 1 000 000).
-- One pairing slot at a time. It belongs to the device that started it: any other device gets 409 and cannot
-  finish, clear or extend it. A start with no finish frees the slot after 15 s; after finish the user has 60 s
-  to answer. A wrong nonce clears only that device's own pairing. Requests while sharing is off are refused.
+- Started pairings are kept per device (client certificate fingerprint), at most 8; when full, the oldest
+  unfinished one is dropped. A device can finish only its own (the finish must come with the same
+  certificate), so no one can block or clear another device's pairing. A start with no finish expires after
+  15 s. A finish uses its pairing up; a wrong nonce clears only that device's own pairing. Only the dialog is
+  single: a valid finish while a dialog is open gets 409; after finish the user has 60 s to answer. Requests
+  while sharing is off are refused.
 - 10 s cooldown after a Deny, per device (certificate fingerprint).
-- At most 5 pairing starts per rolling 60 s from all devices together (429 beyond that). Every start counts,
-  also one that is refused, expires or fails its commit. Why: each start gives a fresh server nonce, so a device
-  in the middle that already knows the watcher's code could retry until the sharer's code matches. Each attempt
-  matches with probability 1 in 1 000 000; at 5 per minute that takes about 380 years on average. Accepted cost:
-  someone on the same network can use up the budget (or hold the slot for 15 s at a time) and so delay a real
-  pairing; they cannot get in, a dialog shows only after a valid finish, and turning sharing off stops it.
+- At most 5 pairing starts per rolling 60 s per source (an IPv4 address or an IPv6 /64, as for connections
+  below) and 30 per rolling 60 s from all sources together (429 beyond that). Every start counts, also one
+  that is refused, expires or fails its commit. Why: each start gives a fresh server nonce, so a device in the
+  middle that already knows the watcher's code could retry until the sharer's code matches. Each attempt
+  matches with probability 1 in 1 000 000; at 5 per minute one source needs about 380 years on average, and
+  the global 30 per minute bounds all sources together (about 63 years). Accepted cost: someone who uses
+  many addresses can use up the global budget and so delay a real pairing for up to a minute at a time; they
+  cannot get in, a dialog shows only after a valid finish, and turning sharing off stops it.
 - Connection limits (nothing is keyed on an unpaired certificate, since one costs nothing to make):
   "strangers" are connections still in the TLS handshake or from an unpaired certificate. At most 4 per source
   (an IPv4 address; an IPv6 /64 prefix, since one device can hold many addresses in it; an IPv4-mapped IPv6

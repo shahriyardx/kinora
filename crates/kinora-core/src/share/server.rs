@@ -30,9 +30,13 @@ const PAIR_TIMEOUT: Duration = Duration::from_secs(60);
 const START_TIMEOUT: Duration = Duration::from_secs(15);
 /// No new pairing request from the same device this long after a Deny.
 const DENY_COOLDOWN: Duration = Duration::from_secs(10);
-/// At most this many starts from all devices together in `START_WINDOW` (bounds dialog spam).
+/// At most this many starts per source (see `source`) in `START_WINDOW`, and `MAX_STARTS_ALL`
+/// from all sources together (they bound a device in the middle that retries until the codes match).
 const MAX_STARTS: usize = 5;
+const MAX_STARTS_ALL: usize = 30;
 const START_WINDOW: Duration = Duration::from_secs(60);
+/// Started pairings waiting for their finish; when full, the oldest goes.
+const MAX_PENDING: usize = 8;
 const CHUNK: usize = 256 * 1024;
 /// Largest request body (pairing, progress).
 const MAX_BODY: usize = 64 * 1024;
@@ -55,23 +59,35 @@ pub trait Host: Send + Sync + 'static {
 
 /// A started pairing (`/v1/pair/start`) that waits for its `/v1/pair/finish`.
 struct Pending {
-    fingerprint: String,
     name: String,
     commit: String,
     nonce: String,
     created: Instant,
 }
 
-/// The one pairing slot. It belongs to the device that started it: others get 409 and change nothing.
+/// Started pairings by client fingerprint (one device cannot finish or clear another's), and the
+/// one dialog: a valid finish while it is open gets 409.
 #[derive(Default)]
 struct PairState {
-    pending: Option<Pending>,
+    pending: HashMap<String, Pending>,
     /// The device whose request the user is being asked about (one dialog at a time).
     asking: Option<String>,
     /// Deny time per device fingerprint.
     denied: HashMap<String, Instant>,
-    /// Accepted starts in the last `START_WINDOW`.
-    starts: VecDeque<Instant>,
+    /// Starts in the last `START_WINDOW`, per source and from all sources.
+    starts: HashMap<IpAddr, VecDeque<Instant>>,
+    all_starts: VecDeque<Instant>,
+}
+
+/// Drops the times older than `START_WINDOW`; true when `max` remain.
+fn full(times: &mut VecDeque<Instant>, max: usize, now: Instant) -> bool {
+    while times
+        .front()
+        .is_some_and(|t| now.duration_since(*t) >= START_WINDOW)
+    {
+        times.pop_front();
+    }
+    times.len() >= max
 }
 
 struct Ctx {
@@ -258,6 +274,7 @@ pub(crate) async fn serve_with(
             tokio::time::sleep(Duration::from_millis(100)).await; // e.g. too many open files
             continue;
         };
+        let src = source(from.ip());
         let Some((stranger, kick)) = pools.stranger(from.ip()) else {
             continue; // over the per-source limit: drop the new connection
         };
@@ -286,7 +303,7 @@ pub(crate) async fn serve_with(
                     pools.busy(seq);
                 }
                 let (ctx, fp) = (ctx.clone(), fp.clone());
-                async move { Ok::<_, std::convert::Infallible>(handle(ctx, &fp, req).await) }
+                async move { Ok::<_, std::convert::Infallible>(handle(ctx, &fp, src, req).await) }
             });
             // Unpaired devices get one request per connection (pairing opens one per step).
             let _ = hyper::server::conn::http1::Builder::new()
@@ -378,10 +395,10 @@ async fn read_json<T: serde::de::DeserializeOwned>(
     serde_json::from_slice(&body.to_bytes()).map_err(|_| StatusCode::BAD_REQUEST)
 }
 
-async fn handle(ctx: Arc<Ctx>, fp: &str, req: Request<Incoming>) -> Response<Body> {
+async fn handle(ctx: Arc<Ctx>, fp: &str, src: IpAddr, req: Request<Incoming>) -> Response<Body> {
     let path = req.uri().path().to_string();
     match (req.method(), path.as_str()) {
-        (&Method::POST, "/v1/pair/start") => return pair_start(&ctx, fp, req).await,
+        (&Method::POST, "/v1/pair/start") => return pair_start(&ctx, fp, src, req).await,
         (&Method::POST, "/v1/pair/finish") => return pair_finish(&ctx, fp, req).await,
         _ => {}
     }
@@ -529,59 +546,62 @@ struct FinishRequest {
 
 impl PairState {
     fn drop_expired(&mut self, now: Instant) {
-        if self
-            .pending
-            .as_ref()
-            .is_some_and(|p| now.duration_since(p.created) > START_TIMEOUT)
-        {
-            self.pending = None;
-        }
+        self.pending
+            .retain(|_, p| now.duration_since(p.created) <= START_TIMEOUT);
     }
 
-    /// Opens the slot for `fp`; returns the server nonce.
+    /// Opens a pairing for `fp` from source `src`; returns the server nonce.
     fn start(
         &mut self,
         fp: &str,
+        src: IpAddr,
         name: &str,
         commit: &str,
         now: Instant,
     ) -> Result<String, StatusCode> {
         // Every start within the budget counts, whatever happens to it later: each one gives a
         // fresh server nonce, so this bounds a device in the middle that retries until the codes match.
-        while self
-            .starts
-            .front()
-            .is_some_and(|t| now.duration_since(*t) >= START_WINDOW)
-        {
-            self.starts.pop_front();
-        }
-        if self.starts.len() >= MAX_STARTS {
+        self.starts.retain(|_, t| {
+            t.back()
+                .is_some_and(|b| now.duration_since(*b) < START_WINDOW)
+        });
+        let mine = self.starts.entry(src).or_default();
+        if full(mine, MAX_STARTS, now) || full(&mut self.all_starts, MAX_STARTS_ALL, now) {
             return Err(StatusCode::TOO_MANY_REQUESTS);
         }
-        self.starts.push_back(now);
-        self.drop_expired(now);
-        // The same device may start again (it cancelled); anyone else waits for the open one.
-        if self.asking.is_some() || self.pending.as_ref().is_some_and(|p| p.fingerprint != fp) {
-            return Err(StatusCode::CONFLICT);
-        }
+        mine.push_back(now);
+        self.all_starts.push_back(now);
         self.denied
             .retain(|_, t| now.duration_since(*t) < DENY_COOLDOWN);
         if self.denied.contains_key(fp) {
             return Err(StatusCode::TOO_MANY_REQUESTS);
         }
+        self.drop_expired(now);
+        if self.pending.len() >= MAX_PENDING && !self.pending.contains_key(fp) {
+            let oldest = self
+                .pending
+                .iter()
+                .min_by_key(|(_, p)| p.created)
+                .map(|(k, _)| k.clone());
+            if let Some(k) = oldest {
+                self.pending.remove(&k);
+            }
+        }
         let nonce = pairing::nonce();
-        self.pending = Some(Pending {
-            fingerprint: fp.to_string(),
-            name: name.trim().chars().take(64).collect(),
-            commit: commit.to_string(),
-            nonce: nonce.clone(),
-            created: now,
-        });
+        self.pending.insert(
+            fp.to_string(),
+            Pending {
+                name: name.trim().chars().take(64).collect(),
+                commit: commit.to_string(),
+                nonce: nonce.clone(),
+                created: now,
+            },
+        );
         Ok(nonce)
     }
 
-    /// Checks the revealed nonce of the slot's owner; returns (name, server nonce) and marks the
-    /// slot as asking. A wrong nonce clears the owner's pairing.
+    /// Checks the revealed nonce of `fp`'s own pairing; returns (name, server nonce) and opens the
+    /// dialog. The pairing is used up either way (a wrong nonce, or 409 while another dialog is open).
     fn finish(
         &mut self,
         fp: &str,
@@ -589,23 +609,18 @@ impl PairState {
         now: Instant,
     ) -> Result<(String, String), StatusCode> {
         self.drop_expired(now);
-        if self.asking.is_some() {
-            return Err(StatusCode::CONFLICT);
-        }
-        match &self.pending {
-            None => return Err(StatusCode::FORBIDDEN),
-            Some(p) if p.fingerprint != fp => return Err(StatusCode::CONFLICT),
-            Some(_) => {}
-        }
-        let p = self.pending.take().expect("pending");
+        let p = self.pending.remove(fp).ok_or(StatusCode::FORBIDDEN)?;
         if pairing::commit(client_nonce) != p.commit {
             return Err(StatusCode::FORBIDDEN);
         }
-        self.asking = Some(p.fingerprint);
+        if self.asking.is_some() {
+            return Err(StatusCode::CONFLICT);
+        }
+        self.asking = Some(fp.to_string());
         Ok((p.name, p.nonce))
     }
 
-    /// The user answered (or the time ran out, or the client hung up): frees the slot.
+    /// The user answered (or the time ran out, or the client hung up): the dialog is closed.
     fn done(&mut self, fp: &str, denied: bool, now: Instant) {
         self.asking = None;
         if denied {
@@ -615,7 +630,7 @@ impl PairState {
 }
 
 /// Step 1: the client commits to its nonce; the server answers with its own. No dialog yet.
-async fn pair_start(ctx: &Ctx, fp: &str, req: Request<Incoming>) -> Response<Body> {
+async fn pair_start(ctx: &Ctx, fp: &str, src: IpAddr, req: Request<Incoming>) -> Response<Body> {
     if !ctx.host.sharing() {
         return status(StatusCode::SERVICE_UNAVAILABLE);
     }
@@ -627,7 +642,7 @@ async fn pair_start(ctx: &Ctx, fp: &str, req: Request<Incoming>) -> Response<Bod
         ctx.pair
             .lock()
             .expect("pair state")
-            .start(fp, &r.name, &r.commit, Instant::now());
+            .start(fp, src, &r.name, &r.commit, Instant::now());
     match started {
         Ok(nonce) => json(&serde_json::json!({ "nonce": nonce })),
         Err(code) => status(code),
@@ -837,89 +852,105 @@ mod tests {
     use hyper::Request;
     use rustls::pki_types::ServerName;
 
+    fn ip(n: u8) -> IpAddr {
+        IpAddr::from([192, 168, 1, n])
+    }
+
     #[test]
-    fn pairing_slot_belongs_to_its_owner() {
+    fn pending_pairings_are_per_device_and_one_dialog_at_a_time() {
         let (mut st, t0) = (PairState::default(), Instant::now());
         let (n1, n2) = (pairing::nonce(), pairing::nonce());
-        assert!(st.start("A", "Laptop", &pairing::commit(&n1), t0).is_ok());
-        // Another device can neither start, finish nor clear it.
-        assert_eq!(
-            st.start("B", "X", &pairing::commit(&n2), t0).err(),
-            Some(StatusCode::CONFLICT)
+        // Two devices start at once; neither blocks the other.
+        assert!(
+            st.start("A", ip(1), "Laptop", &pairing::commit(&n1), t0)
+                .is_ok()
         );
-        assert_eq!(st.finish("B", &n2, t0).err(), Some(StatusCode::CONFLICT));
-        assert_eq!(st.finish("B", &n1, t0).err(), Some(StatusCode::CONFLICT));
-        // The owner still can; then the slot is busy until the answer.
-        assert_eq!(st.finish("A", &n1, t0).unwrap().0, "Laptop");
-        assert_eq!(
-            st.start("B", "X", &pairing::commit(&n2), t0).err(),
-            Some(StatusCode::CONFLICT)
-        );
-        st.done("A", false, t0);
-        assert!(st.start("B", "X", &pairing::commit(&n2), t0).is_ok());
-        // A wrong nonce from the owner clears only the owner's pairing.
+        assert!(st.start("B", ip(2), "X", &pairing::commit(&n2), t0).is_ok());
+        // B cannot finish A's pairing with A's nonce (it has only its own).
         assert_eq!(st.finish("B", &n1, t0).err(), Some(StatusCode::FORBIDDEN));
-        assert_eq!(st.finish("B", &n2, t0).err(), Some(StatusCode::FORBIDDEN));
-        assert!(st.start("C", "Y", &pairing::commit(&n1), t0).is_ok());
+        // That wrong nonce cleared only B's pairing.
+        assert_eq!(st.finish("A", &n1, t0).unwrap().0, "Laptop");
+        // A's dialog is open: B's valid finish waits for it (409).
+        assert!(st.start("B", ip(2), "X", &pairing::commit(&n2), t0).is_ok());
+        assert_eq!(st.finish("B", &n2, t0).err(), Some(StatusCode::CONFLICT));
+        st.done("A", false, t0);
+        assert!(st.start("B", ip(2), "X", &pairing::commit(&n2), t0).is_ok());
+        assert_eq!(st.finish("B", &n2, t0).unwrap().0, "X");
     }
 
     #[test]
     fn unfinished_start_expires_after_15_s() {
         let (mut st, t0) = (PairState::default(), Instant::now());
-        assert!(st.start("A", "Laptop", "c", t0).is_ok());
-        let t = t0 + Duration::from_secs(14);
-        assert_eq!(st.start("B", "X", "c", t).err(), Some(StatusCode::CONFLICT));
+        let n = pairing::nonce();
+        st.start("A", ip(1), "Laptop", &pairing::commit(&n), t0)
+            .unwrap();
         let t = t0 + Duration::from_secs(16);
-        assert!(st.start("B", "X", "c", t).is_ok());
+        assert_eq!(st.finish("A", &n, t).err(), Some(StatusCode::FORBIDDEN));
+        st.start("A", ip(1), "Laptop", &pairing::commit(&n), t)
+            .unwrap();
+        assert!(st.finish("A", &n, t + Duration::from_secs(14)).is_ok());
+    }
+
+    #[test]
+    fn at_most_8_pending_and_the_oldest_goes() {
+        let (mut st, t0) = (PairState::default(), Instant::now());
+        let n = pairing::nonce();
+        for k in 0..9u8 {
+            let t = t0 + Duration::from_millis(k as u64);
+            st.start(&k.to_string(), ip(k), "X", &pairing::commit(&n), t)
+                .unwrap();
+        }
+        assert_eq!(st.pending.len(), 8);
+        assert_eq!(st.finish("0", &n, t0).err(), Some(StatusCode::FORBIDDEN));
+        assert!(st.finish("8", &n, t0).is_ok());
     }
 
     #[test]
     fn deny_cooldown_is_per_device() {
         let (mut st, t0) = (PairState::default(), Instant::now());
         let n = pairing::nonce();
-        st.start("A", "Laptop", &pairing::commit(&n), t0).unwrap();
+        st.start("A", ip(1), "Laptop", &pairing::commit(&n), t0)
+            .unwrap();
         st.finish("A", &n, t0).unwrap();
         st.done("A", true, t0);
         let t = t0 + Duration::from_secs(5);
         let busy = Some(StatusCode::TOO_MANY_REQUESTS);
-        assert_eq!(st.start("A", "Laptop", "c", t).err(), busy);
-        assert!(st.start("B", "X", "c", t).is_ok());
-        st.pending = None;
-        assert!(
-            st.start("A", "Laptop", "c", t0 + Duration::from_secs(11))
-                .is_ok()
-        );
+        assert_eq!(st.start("A", ip(1), "Laptop", "c", t).err(), busy);
+        assert!(st.start("B", ip(1), "X", "c", t).is_ok());
+        let t = t0 + Duration::from_secs(11);
+        assert!(st.start("A", ip(1), "Laptop", "c", t).is_ok());
     }
 
     #[test]
-    fn every_start_counts_toward_five_a_minute() {
+    fn every_start_counts_five_per_source_and_thirty_in_all() {
         let (mut st, t0) = (PairState::default(), Instant::now());
         let busy = Some(StatusCode::TOO_MANY_REQUESTS);
-        // Five starts that are never finished (the owner restarting) → the 6th is refused, for everyone.
-        for _ in 0..5 {
-            assert!(st.start("A", "Laptop", "c", t0).is_ok());
-        }
-        assert_eq!(st.start("A", "Laptop", "c", t0).err(), busy);
-        assert_eq!(
-            st.start("B", "X", "c", t0 + Duration::from_secs(30)).err(),
-            busy
-        );
-        // The window rolls; refused starts did not extend it.
-        let t = t0 + Duration::from_secs(60);
-        assert!(st.start("B", "X", "c", t).is_ok());
-
-        // Starts refused with 409 count too.
-        let (mut st, t0) = (PairState::default(), Instant::now());
-        st.start("A", "Laptop", "c", t0).unwrap();
+        // Five starts from one source (also refused ones count) → the 6th from it is refused.
+        st.start("A", ip(1), "Laptop", "c", t0).unwrap();
+        st.finish("A", "wrong", t0).unwrap_err();
+        st.done("A", true, t0); // denied: the next starts of A are refused but count
         for _ in 0..4 {
-            assert_eq!(
-                st.start("B", "X", "c", t0).err(),
-                Some(StatusCode::CONFLICT)
-            );
+            assert_eq!(st.start("A", ip(1), "Laptop", "c", t0).err(), busy);
         }
-        assert_eq!(
-            st.start("B", "X", "c", t0 + Duration::from_secs(20)).err(),
-            busy
+        let t = t0 + Duration::from_secs(30);
+        assert_eq!(st.start("B", ip(1), "X", "c", t).err(), busy);
+        // Another source is not affected.
+        assert!(st.start("C", ip(2), "Y", "c", t).is_ok());
+        // The window rolls; starts refused by the budget did not extend it.
+        assert!(
+            st.start("B", ip(1), "X", "c", t0 + Duration::from_secs(60))
+                .is_ok()
+        );
+
+        // 30 from all sources together.
+        let (mut st, t0) = (PairState::default(), Instant::now());
+        for k in 0..30u8 {
+            assert!(st.start(&k.to_string(), ip(k / 5), "X", "c", t0).is_ok());
+        }
+        assert_eq!(st.start("Z", ip(100), "Z", "c", t0).err(), busy);
+        assert!(
+            st.start("Z", ip(100), "Z", "c", t0 + Duration::from_secs(60))
+                .is_ok()
         );
     }
 
