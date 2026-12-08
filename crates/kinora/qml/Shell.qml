@@ -10,9 +10,11 @@ Rectangle {
     property bool dropping: false
     color: Theme.bg
 
-    readonly property var titles: JSON.parse(Library.titles)
-    // Paired devices, and the device chip picked on Home, Movies and Series ("" all, "local" this device, else a device id).
-    readonly property var sharePeers: JSON.parse(Share.peers)
+    // Every title, and the ones shown: titles only on a device that is off are hidden.
+    readonly property var allTitles: JSON.parse(Library.titles)
+    readonly property var titles: allTitles.filter(t => !t.offline)
+    // Paired devices that are on, and the device chip picked on Home, Movies and Series ("" all, "local" this device, else a device id).
+    readonly property var sharePeers: JSON.parse(Share.peers).filter(p => p.online)
     property string device: ""
     readonly property var shown: device === "" || !(device === "local" || sharePeers.some(p => p.id === device)) ? titles
                                  : titles.filter(t => t.devices.includes(device === "local" ? "" : device))
@@ -119,7 +121,7 @@ Rectangle {
                  [{ text: "Just Add Once" }, { text: "Watch Folder", accent: true, action: () => folders.forEach(f => Library.watch(f)) }])
     }
 
-    onSectionChanged: { detail = ""; playlist = ""; discoverStack = [] }
+    onSectionChanged: { detail = ""; playlist = ""; discoverStack = []; search = "" }
     onSearchChanged: if (search) { detail = ""; discoverStack = [] }
 
     Sidebar {
@@ -245,7 +247,7 @@ Rectangle {
                 Icon { name: "search"; size: 17; x: 14; anchors.verticalCenter: parent.verticalCenter; opacity: 0.6 }
                 TextField {
                     id: field
-                    x: 38; width: parent.width - 46 - (inline.visible ? inline.width : 0); height: parent.height
+                    x: 38; width: parent.width - 46 - inline.width; height: parent.height
                     background: null
                     color: Theme.text
                     placeholderText: ui.section === "streams" ? "Search channels" : ui.section === "discover" ? "Search TMDB"
@@ -258,13 +260,13 @@ Rectangle {
                 }
                 Row {
                     id: inline
-                    visible: !Prefs.tiling
                     anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
-                    IconButton { size: 32; iconName: "link"; tip: "Open URL (Ctrl+U)"; onClicked: ui.openUrl() }
+                    IconButton { size: 32; visible: field.text !== ""; iconName: "x"; tip: "Clear"; onClicked: ui.search = "" }
+                    IconButton { size: 32; visible: !Prefs.tiling; iconName: "link"; tip: "Open URL (Ctrl+U)"; onClicked: ui.openUrl() }
                     IconButton {
                         id: inlineAdd
                         size: 32
-                        visible: ui.section !== "discover" && ui.section !== "wishlist"
+                        visible: !Prefs.tiling && ui.section !== "discover" && ui.section !== "wishlist"
                         iconName: "plus"; tip: ui.section === "streams" ? "Add Playlist" : "Add to Library"
                         onClicked: ui.section === "streams" ? ui.addPlaylist() : addMenu.popup(inlineAdd, 0, inlineAdd.height + 8)
                     }

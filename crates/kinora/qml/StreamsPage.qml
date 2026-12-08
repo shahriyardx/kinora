@@ -282,7 +282,14 @@ Item {
             onTextEdited: page.shell.search = text
             Keys.onEscapePressed: { page.shell.search = ""; focus = false }
             Keys.onDownPressed: channels.forceActiveFocus()
+            rightPadding: search.text ? 40 : 12
             Icon { name: "search"; size: 16; x: 14; anchors.verticalCenter: parent.verticalCenter; opacity: 0.6 }
+            IconButton {
+                visible: search.text !== ""
+                size: 30; iconName: "x"; tip: "Clear"
+                anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                onClicked: page.shell.search = ""
+            }
         }
         ListView {
             id: channels

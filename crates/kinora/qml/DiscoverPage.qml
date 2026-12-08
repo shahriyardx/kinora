@@ -11,7 +11,7 @@ Item {
     readonly property bool empty: movies.length === 0 && shows.length === 0
 
     function saved(d) { return page.shell.wishlist.some(w => w.tmdbID === d.id && w.kind === d.kind) }
-    function owned(d) { return page.shell.titles.some(t => t.tmdbID === d.id && t.kind === d.kind) }
+    function owned(d) { return page.shell.allTitles.some(t => t.tmdbID === d.id && t.kind === d.kind) }
     function load() { if (shell.hasKey) Discover.load(shell.search) }
 
     Component.onCompleted: load()

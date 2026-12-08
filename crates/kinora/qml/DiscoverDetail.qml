@@ -24,7 +24,7 @@ Item {
     }
     readonly property bool loaded: d.key !== "" && d.overview !== undefined
     readonly property bool saved: !!item && shell.wishlist.some(w => w.tmdbID === item.id && w.kind === item.kind)
-    readonly property bool owned: !!item && shell.titles.some(t => t.tmdbID === item.id && t.kind === item.kind)
+    readonly property bool owned: !!item && shell.allTitles.some(t => t.tmdbID === item.id && t.kind === item.kind)
     readonly property Flickable scroller: flick
     // The key from `item` itself: the `key` binding may not have caught up when this runs.
     onItemChanged: { if (item && !cache[item.kind + "-" + item.id]) Discover.wantDetail(item.kind, item.id); flick.contentY = 0 }

@@ -8,7 +8,7 @@ Item {
     property var shell
     readonly property var list: shell.wishlist
 
-    function owned(w) { return page.shell.titles.some(t => t.tmdbID === w.tmdbID && t.kind === w.kind) }
+    function owned(w) { return page.shell.allTitles.some(t => t.tmdbID === w.tmdbID && t.kind === w.kind) }
     function poster(w) { return w.posterFile ? Library.images + w.posterFile : "" }
     // The details page works with Discover's {id = TMDB id, kind, …}.
     function show(w) {
