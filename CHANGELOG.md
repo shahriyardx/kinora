@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.9 - 2026-12-08
+- Search clears when you change tabs, and an x button in the search box clears it
+- Films, series and the device chip of a computer that is off are hidden until it is on again
+
 ## 0.0.8 - 2026-12-05
 - LAN sharing: watch the library of another computer on the same home network, without copying files. Turn it on in Settings → Sharing, connect from the other computer and allow it with a 6-digit code
 - Titles from other computers join Home, Movies, Series and Videos with the device's name; chips filter by device; watch progress goes back to the computer that has the file
