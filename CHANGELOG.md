@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.0 - 2026-12-10
+- Sharing: changes on another computer (new films, posters, names) show within a second, instead of up to 10 seconds
+- Sharing: posters added on another computer after you connected now show; before, some never arrived
+- Sharing: a computer that closes Kinora shows as off at once
+
 ## 0.0.9 - 2026-12-08
 - Search clears when you change tabs, and an x button in the search box clears it
 - Films, series and the device chip of a computer that is off are hidden until it is on again
