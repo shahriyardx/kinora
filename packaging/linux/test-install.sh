@@ -49,11 +49,13 @@ engine=$(command -v podman || command -v docker) || {
     exit 0
 }
 tarball=$(cd "$(dirname "$tarball")" && pwd)/$(basename "$tarball")
+# The image for the tarball's CPU: a local image of the other CPU (left by an ARM64 build) cannot run it.
+case "$tarball" in *aarch64*) platform=linux/arm64 ;; *) platform=linux/amd64 ;; esac
 # Container images are not desktops: first add the libraries the tarball
 # expects from the host (see host_lib in build-tarball.sh), as any desktop has.
 in_container() { # image, install command
     echo "== $1"
-    "$engine" run --rm -e KINORA_IN_CONTAINER=1 -v "$here:/pkg:ro" -v "$tarball:/kinora.tar.gz:ro" \
+    "$engine" run --rm --pull=newer --platform "$platform" -e KINORA_IN_CONTAINER=1 -v "$here:/pkg:ro" -v "$tarball:/kinora.tar.gz:ro" \
         "$1" sh -c "$2 >/dev/null 2>&1 && sh /pkg/test-install.sh /kinora.tar.gz"
 }
 in_container docker.io/library/fedora:latest "dnf install -y -q tar gzip findutils \
