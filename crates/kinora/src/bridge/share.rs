@@ -872,6 +872,7 @@ fn unpair(svc: &Arc<Svc>, id: &str) {
         let _ = tokio::fs::remove_dir_all(dir).await;
     });
     svc.wake(); // its sync task stops
+    kinora_core::share::server::library_changed(); // its waiting requests end (403)
 }
 
 pub struct ShareRust {

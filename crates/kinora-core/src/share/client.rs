@@ -425,6 +425,19 @@ mod tests {
         c.progress(&u).await.unwrap();
         assert_eq!(host.state.lock().unwrap().progress[0].1, u);
 
+        // A device removed while its request waits gets nothing more, even when the library changes.
+        let now = host.snapshot.lock().unwrap().library.version;
+        let (removed, paired) = (host.clone(), host.state.lock().unwrap().peers.clone());
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            removed.state.lock().unwrap().peers.clear();
+            removed.rename("Film 3");
+            crate::share::server::library_changed();
+        });
+        let err = c.library(now, Duration::from_secs(20)).await.unwrap_err().to_string();
+        assert!(err.contains("does not allow this device"), "{err}");
+        host.state.lock().unwrap().peers = paired;
+
         let wrong = Client::new(b.clone(), addr, "00".repeat(32));
         let err = wrong.library(0, Duration::ZERO).await.unwrap_err().to_string();
         assert_eq!(err, "This device's identity changed. Pair it again.");

@@ -466,7 +466,13 @@ async fn read_json<T: serde::de::DeserializeOwned>(
 /// The library, or 204 while it is still at version `since`. With a `wait`, an unchanged library
 /// is held until it changes (see `library_changed`) or the wait ends, so the other device learns of
 /// a change at once without asking every few seconds.
-async fn library(ctx: &Ctx, mut snap: Arc<Snapshot>, since: Option<u64>, wait: Duration) -> Response<Body> {
+async fn library(
+    ctx: &Ctx,
+    fp: &str,
+    mut snap: Arc<Snapshot>,
+    since: Option<u64>,
+    wait: Duration,
+) -> Response<Body> {
     let deadline = tokio::time::Instant::now() + wait;
     loop {
         if since != Some(snap.library.version) {
@@ -487,6 +493,10 @@ async fn library(ctx: &Ctx, mut snap: Arc<Snapshot>, since: Option<u64>, wait: D
         }
         if tokio::time::timeout_at(deadline, changed).await.is_err() {
             return status(StatusCode::NO_CONTENT);
+        }
+        // Checked again after the wait: the device may have been removed, or sharing turned off.
+        if ctx.host.peer(fp).is_none() {
+            return status(StatusCode::FORBIDDEN);
         }
         if !ctx.host.sharing() {
             return status(StatusCode::SERVICE_UNAVAILABLE);
@@ -534,7 +544,7 @@ async fn handle(ctx: Arc<Ctx>, fp: &str, src: IpAddr, req: Request<Incoming>) ->
             };
             let since = number("since=");
             let wait = Duration::from_secs(number("wait=").unwrap_or(0)).min(MAX_LIBRARY_WAIT);
-            library(&ctx, snap, since, wait).await
+            library(&ctx, fp, snap, since, wait).await
         }
         (&Method::GET, ["v1", "image", name]) => match snap.image(name) {
             Some(p) => match tokio::fs::read(p).await {
