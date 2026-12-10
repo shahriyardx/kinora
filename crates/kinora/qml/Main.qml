@@ -149,6 +149,11 @@ Window {
             if (Player.active) Player.shutdown()
             Torrents.stop()
         }
+        // Mac: a Dock click on Kinora hidden by closing (sharing on) is a reopen; Qt reports it as
+        // becoming active, even when it already was.
+        function onStateChanged(state) {
+            if (Qt.platform.os === "osx" && state === Qt.ApplicationActive && !win.visible) win.showNormal()
+        }
     }
 
     // Settings reach mpv 300 ms after the last change.
