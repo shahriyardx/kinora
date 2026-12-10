@@ -40,6 +40,23 @@ const MAX_PENDING: usize = 8;
 const CHUNK: usize = 256 * 1024;
 /// Largest request body (pairing, progress).
 const MAX_BODY: usize = 64 * 1024;
+/// The longest a `GET /v1/library?wait=<seconds>` may wait for a change.
+pub const MAX_LIBRARY_WAIT: Duration = Duration::from_secs(30);
+
+/// Wakes waiting library requests (`GET /v1/library?wait=`).
+static LIBRARY_CHANGED: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
+/// Call whenever the library to serve, the shared categories or sharing itself may have changed:
+/// waiting library requests look again and answer at once if the library is new.
+pub fn library_changed() {
+    LIBRARY_CHANGED.notify_waiters();
+}
+
+/// The host's current snapshot, built on a blocking thread.
+async fn snapshot(ctx: &Ctx) -> Option<Arc<Snapshot>> {
+    let host = ctx.host.clone();
+    tokio::task::spawn_blocking(move || host.snapshot()).await.ok()
+}
 
 /// What the server needs from the app.
 pub trait Host: Send + Sync + 'static {
@@ -446,6 +463,41 @@ async fn read_json<T: serde::de::DeserializeOwned>(
     serde_json::from_slice(&body.to_bytes()).map_err(|_| StatusCode::BAD_REQUEST)
 }
 
+/// The library, or 204 while it is still at version `since`. With a `wait`, an unchanged library
+/// is held until it changes (see `library_changed`) or the wait ends, so the other device learns of
+/// a change at once without asking every few seconds.
+async fn library(ctx: &Ctx, mut snap: Arc<Snapshot>, since: Option<u64>, wait: Duration) -> Response<Body> {
+    let deadline = tokio::time::Instant::now() + wait;
+    loop {
+        if since != Some(snap.library.version) {
+            return json(&snap.library);
+        }
+        if wait.is_zero() {
+            return status(StatusCode::NO_CONTENT);
+        }
+        // Listen first, then look again: a change in between is not missed.
+        let changed = LIBRARY_CHANGED.notified();
+        tokio::pin!(changed);
+        changed.as_mut().enable();
+        let Some(now) = snapshot(ctx).await else {
+            return status(StatusCode::INTERNAL_SERVER_ERROR);
+        };
+        if since != Some(now.library.version) {
+            return json(&now.library);
+        }
+        if tokio::time::timeout_at(deadline, changed).await.is_err() {
+            return status(StatusCode::NO_CONTENT);
+        }
+        if !ctx.host.sharing() {
+            return status(StatusCode::SERVICE_UNAVAILABLE);
+        }
+        let Some(now) = snapshot(ctx).await else {
+            return status(StatusCode::INTERNAL_SERVER_ERROR);
+        };
+        snap = now;
+    }
+}
+
 async fn handle(ctx: Arc<Ctx>, fp: &str, src: IpAddr, req: Request<Incoming>) -> Response<Body> {
     let path = req.uri().path().to_string();
     match (req.method(), path.as_str()) {
@@ -459,8 +511,7 @@ async fn handle(ctx: Arc<Ctx>, fp: &str, src: IpAddr, req: Request<Incoming>) ->
     if !ctx.host.sharing() {
         return status(StatusCode::SERVICE_UNAVAILABLE);
     }
-    let host = ctx.host.clone();
-    let Ok(snap) = tokio::task::spawn_blocking(move || host.snapshot()).await else {
+    let Some(snap) = snapshot(&ctx).await else {
         return status(StatusCode::INTERNAL_SERVER_ERROR);
     };
     let Some(parts) = path
@@ -475,15 +526,15 @@ async fn handle(ctx: Arc<Ctx>, fp: &str, src: IpAddr, req: Request<Incoming>) ->
     let range = req.headers().get(header::RANGE).cloned();
     match (req.method(), parts.as_slice()) {
         (&Method::GET, ["v1", "library"]) => {
-            let since = req.uri().query().and_then(|q| {
-                q.split('&')
-                    .find_map(|kv| kv.strip_prefix("since=")?.parse::<u64>().ok())
-            });
-            if since == Some(snap.library.version) {
-                status(StatusCode::NO_CONTENT)
-            } else {
-                json(&snap.library)
-            }
+            let query = req.uri().query().unwrap_or("");
+            let number = |key: &str| {
+                query
+                    .split('&')
+                    .find_map(|kv| kv.strip_prefix(key)?.parse::<u64>().ok())
+            };
+            let since = number("since=");
+            let wait = Duration::from_secs(number("wait=").unwrap_or(0)).min(MAX_LIBRARY_WAIT);
+            library(&ctx, snap, since, wait).await
         }
         (&Method::GET, ["v1", "image", name]) => match snap.image(name) {
             Some(p) => match tokio::fs::read(p).await {
@@ -832,7 +883,7 @@ pub(crate) mod fake {
 
     pub struct Fake {
         pub state: Mutex<State>,
-        pub snapshot: Arc<Snapshot>,
+        pub snapshot: Mutex<Arc<Snapshot>>,
         pub dir: tempfile::TempDir,
     }
 
@@ -867,13 +918,23 @@ pub(crate) mod fake {
             ));
             Arc::new(Fake {
                 state: Mutex::new(state),
-                snapshot,
+                snapshot: Mutex::new(snapshot),
                 dir,
             })
         }
         pub fn item(&self) -> String {
             let s = self.state.lock().unwrap();
             export::item_id(&s.titles[0].items[0].path)
+        }
+        /// Renames the movie: a new library version, as after a metadata lookup.
+        pub fn rename(&self, name: &str) {
+            let mut s = self.state.lock().unwrap();
+            s.titles[0].name = name.into();
+            *self.snapshot.lock().unwrap() = Arc::new(Snapshot::new(
+                &s.titles,
+                Shared::ALL,
+                self.dir.path().to_path_buf(),
+            ));
         }
         pub fn answer(&self, a: Answer) {
             self.state.lock().unwrap().answers.push_back(a);
@@ -888,7 +949,7 @@ pub(crate) mod fake {
             "PC".into()
         }
         fn snapshot(&self) -> Arc<Snapshot> {
-            self.snapshot.clone()
+            self.snapshot.lock().unwrap().clone()
         }
         fn peer(&self, fingerprint: &str) -> Option<Peer> {
             let s = self.state.lock().unwrap();

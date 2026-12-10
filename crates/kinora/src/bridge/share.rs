@@ -162,6 +162,9 @@ struct Built {
 
 static LOCAL: Mutex<Local> = Mutex::new(Local { titles: None, shape: 0, built: None });
 
+/// How long a paired device may hold a library request until something changes.
+const LIBRARY_WAIT: Duration = Duration::from_secs(25);
+
 /// While only watch progress changed, the snapshot is rebuilt at most this often.
 const PROGRESS_REBUILD: Duration = Duration::from_secs(10);
 
@@ -180,8 +183,11 @@ fn shape(titles: &[Title]) -> u64 {
 /// Called by the library bridge whenever its titles change (also on every progress save).
 pub fn set_local(titles: Vec<Title>) {
     let shape = shape(&titles);
-    let mut l = LOCAL.lock().unwrap();
-    (l.titles, l.shape) = (Some(Arc::new(titles)), shape);
+    {
+        let mut l = LOCAL.lock().unwrap();
+        (l.titles, l.shape) = (Some(Arc::new(titles)), shape);
+    }
+    kinora_core::share::server::library_changed();
 }
 
 fn local() -> Arc<Vec<Title>> {
@@ -241,6 +247,8 @@ struct Svc {
     remote: Mutex<BTreeMap<String, WireLibrary>>,
     /// Peers whose images are being downloaded.
     fetching: Mutex<HashSet<String>>,
+    /// Library version of each peer whose images are all on disk.
+    fetched: Mutex<HashMap<String, u64>>,
     /// What paired devices play from here: peer id → title name.
     watching: Mutex<HashMap<String, String>>,
     /// The Allow dialog's answer.
@@ -252,8 +260,15 @@ struct Svc {
     server: Mutex<Option<(tokio::task::JoinHandle<()>, u16)>>,
     /// Serializes `serve` and `stop_serving` (sharing turned on and off quickly).
     toggle: tokio::sync::Mutex<()>,
-    /// Wakes the poll loop at once (a device appeared, was paired, or progress was queued).
-    poll: tokio::sync::Notify,
+    /// Wakes the sync tasks at once (a device appeared, was paired or removed, or progress was queued).
+    poll: tokio::sync::watch::Sender<()>,
+    /// Paired devices with a running `sync` task.
+    syncing: Mutex<HashSet<String>>,
+}
+
+/// Waits 10 s, or less when woken.
+async fn pause(wake: &mut tokio::sync::watch::Receiver<()>) {
+    let _ = tokio::time::timeout(Duration::from_secs(10), wake.changed()).await;
 }
 
 fn peer_dir(id: &str) -> PathBuf {
@@ -279,15 +294,16 @@ fn localize(mut lib: WireLibrary, peer: &str) -> WireLibrary {
     lib
 }
 
-/// Image names of a library (as the peer sent them).
+/// Image names of a cached (localized) library, as the peer sent them.
 fn image_names(lib: &WireLibrary) -> Vec<String> {
     let mut names: Vec<String> = lib
         .titles
         .iter()
         .flat_map(|t| [&t.poster_file, &t.backdrop_file].into_iter().chain(t.items.iter().map(|i| &i.still_file)))
         .flatten()
+        .map(|n| n.rsplit_once("/images/").map_or(n.as_str(), |(_, f)| f))
         .filter(|n| plain(n))
-        .cloned()
+        .map(String::from)
         .collect();
     names.sort();
     names.dedup();
@@ -335,13 +351,15 @@ impl Svc {
             online: Mutex::default(),
             remote: Mutex::new(remote),
             fetching: Mutex::default(),
+            fetched: Mutex::default(),
             watching: Mutex::default(),
             answer: Mutex::default(),
             connecting: Mutex::default(),
             confirm: Mutex::default(),
             server: Mutex::default(),
             toggle: tokio::sync::Mutex::new(()),
-            poll: tokio::sync::Notify::new(),
+            poll: tokio::sync::watch::channel(()).0,
+            syncing: Mutex::default(),
         }))
     }
 
@@ -360,9 +378,11 @@ impl Svc {
         match ev {
             DiscoveryEvent::Found(f) => {
                 let paired = self.peer(&f.id).is_some();
-                self.found.lock().unwrap().insert(f.id.clone(), f);
-                if paired {
-                    self.poll.notify_one();
+                let (id, addr) = (f.id.clone(), f.addr);
+                let old = self.found.lock().unwrap().insert(id, f);
+                // Only a new address: announcements repeat, and a wake restarts every waiting request.
+                if paired && old.is_none_or(|o| o.addr != addr) {
+                    self.wake();
                 }
             }
             DiscoveryEvent::Lost(id) => {
@@ -443,36 +463,86 @@ impl Svc {
         }
     }
 
-    /// Every 10 s (or when woken): asks each paired device on the network for its library.
+    /// Wakes the sync tasks (they look at the device list again and send queued progress).
+    fn wake(&self) {
+        self.poll.send_replace(());
+    }
+
+    /// Starts a `sync` task for each paired device, again whenever one is paired.
     async fn poll_loop(self: Arc<Self>) {
+        let mut wake = self.poll.subscribe();
         loop {
-            let peers: Vec<Peer> = self.peers.lock().unwrap().all().to_vec();
-            let (mut online, mut changed_libs) = (HashSet::new(), false);
-            for p in &peers {
-                let Some(c) = self.client(&p.id) else { continue };
-                let since = self.remote.lock().unwrap().get(&p.id).map_or(0, |l| l.version);
-                match c.library(since).await {
-                    Ok(lib) => {
-                        online.insert(p.id.clone());
-                        if let Some(lib) = lib {
-                            changed_libs |= self.keep_library(p, lib, &c).await;
-                        }
-                        self.flush(&p.id, &c).await;
-                    }
-                    Err(e) if self.online.lock().unwrap().contains(&p.id) => eprintln!("kinora: {}: {e}", p.name),
-                    Err(_) => {}
+            let ids: Vec<String> = self.peers.lock().unwrap().all().iter().map(|p| p.id.clone()).collect();
+            for id in ids {
+                if self.syncing.lock().unwrap().insert(id.clone()) {
+                    tokio::spawn(self.clone().sync(id));
                 }
             }
-            let before = std::mem::replace(&mut *self.online.lock().unwrap(), online.clone());
-            if changed_libs || before != online {
-                super::library::republish_later();
-                changed();
-            }
-            tokio::select! {
-                _ = tokio::time::sleep(Duration::from_secs(10)) => {}
-                _ = self.poll.notified() => {}
+            let _ = wake.changed().await;
+        }
+    }
+
+    /// Keeps the library of paired device `id` current until it is removed. The device holds each
+    /// request until its library changes (`LIBRARY_WAIT`), so a change shows within a second and an
+    /// idle device costs one request every 25 s. Older versions answer at once: asked every 10 s.
+    async fn sync(self: Arc<Self>, id: String) {
+        let mut wake = self.poll.subscribe();
+        while let Some(p) = self.peer(&id) {
+            let Some(c) = self.client(&id) else {
+                self.set_online(&id, false, false);
+                pause(&mut wake).await;
+                continue;
+            };
+            let since = self.remote.lock().unwrap().get(&id).map_or(0, |l| l.version);
+            let asked = Instant::now();
+            let answer = tokio::select! {
+                r = c.library(since, LIBRARY_WAIT) => Some(r),
+                _ = wake.changed() => None,
+            };
+            let Some(answer) = answer else {
+                // Woken: progress to send, or the device moved or was removed.
+                self.flush(&id, &c).await;
+                continue;
+            };
+            match answer {
+                Ok(lib) => {
+                    let old_version = lib.is_none() && asked.elapsed() < Duration::from_secs(2);
+                    let new = match lib {
+                        Some(lib) => self.keep_library(&p, lib).await,
+                        None => false,
+                    };
+                    self.set_online(&id, true, new);
+                    self.fetch_images(&id, &c);
+                    self.flush(&id, &c).await;
+                    if old_version {
+                        pause(&mut wake).await;
+                    }
+                }
+                Err(e) => {
+                    if self.set_online(&id, false, false) {
+                        eprintln!("kinora: {}: {e}", p.name);
+                    }
+                    pause(&mut wake).await;
+                }
             }
         }
+        self.syncing.lock().unwrap().remove(&id);
+        self.set_online(&id, false, false);
+    }
+
+    /// Marks device `id` on or off; shows the change (and a new library) in the app. Returns
+    /// whether it was on before.
+    fn set_online(&self, id: &str, on: bool, new_library: bool) -> bool {
+        let on = on && self.peer(id).is_some();
+        let was = {
+            let mut online = self.online.lock().unwrap();
+            if on { !online.insert(id.to_string()) } else { online.remove(id) }
+        };
+        if new_library || was != on {
+            super::library::republish_later();
+            changed();
+        }
+        was
     }
 
     /// Whether `id` is still paired. When it is not (removed meanwhile), its cache folder is removed
@@ -485,8 +555,8 @@ impl Svc {
         false
     }
 
-    /// Caches a new library of `p` (file and memory) and downloads its missing images.
-    async fn keep_library(self: &Arc<Self>, p: &Peer, lib: WireLibrary, c: &Client) -> bool {
+    /// Caches a new library of `p` (file and memory).
+    async fn keep_library(self: &Arc<Self>, p: &Peer, lib: WireLibrary) -> bool {
         if !self.still_paired(&p.id).await {
             return false;
         }
@@ -498,39 +568,55 @@ impl Svc {
         if !self.still_paired(&p.id).await {
             return false;
         }
-        let names = image_names(&lib);
-        {
-            // Under the peers lock: `unpair` drops the cached library only after removing the peer.
-            let peers = self.peers.lock().unwrap();
-            if !is_paired(peers.all(), &p.id) {
-                return false;
-            }
-            self.remote.lock().unwrap().insert(p.id.clone(), localize(lib, &p.id));
+        // Under the peers lock: `unpair` drops the cached library only after removing the peer.
+        let peers = self.peers.lock().unwrap();
+        if !is_paired(peers.all(), &p.id) {
+            return false;
         }
-        if self.fetching.lock().unwrap().insert(p.id.clone()) {
-            let (svc, c, id) = (self.clone(), c.clone(), p.id.clone());
-            tokio::spawn(async move {
-                let mut got = false;
-                for n in names {
-                    if !svc.still_paired(&id).await {
-                        break;
-                    }
-                    let file = dir.join("images").join(&n);
-                    if tokio::fs::try_exists(&file).await.unwrap_or(false) {
-                        continue;
-                    }
-                    if let Ok(data) = c.image(&n).await {
-                        got |= tokio::fs::write(&file, data).await.is_ok();
-                    }
-                }
-                svc.still_paired(&id).await; // removes what the last write left after a Remove
-                svc.fetching.lock().unwrap().remove(&id);
-                if got {
-                    super::library::republish_later();
-                }
-            });
-        }
+        self.remote.lock().unwrap().insert(p.id.clone(), localize(lib, &p.id));
+        self.fetched.lock().unwrap().remove(&p.id);
         true
+    }
+
+    /// Downloads the images of `id`'s cached library that are not on disk yet. Runs at every poll
+    /// until all are there, so images that failed, or arrived while a download ran, come later.
+    // ponytail: an image the peer cannot send is asked for again every poll; remember failures if that shows up.
+    fn fetch_images(self: &Arc<Self>, id: &str, c: &Client) {
+        let Some((version, names)) = self.remote.lock().unwrap().get(id).map(|l| (l.version, image_names(l))) else {
+            return;
+        };
+        if self.fetched.lock().unwrap().get(id) == Some(&version) || !self.fetching.lock().unwrap().insert(id.to_string()) {
+            return;
+        }
+        let (svc, c, id) = (self.clone(), c.clone(), id.to_string());
+        tokio::spawn(async move {
+            let dir = peer_dir(&id).join("images");
+            let _ = tokio::fs::create_dir_all(&dir).await;
+            let (mut got, mut all) = (false, true);
+            for n in names {
+                if !svc.still_paired(&id).await {
+                    all = false;
+                    break;
+                }
+                let file = dir.join(&n);
+                if tokio::fs::try_exists(&file).await.unwrap_or(false) {
+                    continue;
+                }
+                let ok = match c.image(&n).await {
+                    Ok(data) => tokio::fs::write(&file, data).await.is_ok(),
+                    Err(_) => false,
+                };
+                (got, all) = (got || ok, all && ok);
+            }
+            // still_paired also removes what the last write left after a Remove.
+            if svc.still_paired(&id).await && all {
+                svc.fetched.lock().unwrap().insert(id.clone(), version);
+            }
+            svc.fetching.lock().unwrap().remove(&id);
+            if got {
+                super::library::republish_later();
+            }
+        });
     }
 
     /// Sends progress queued for `peer`; what fails stays queued.
@@ -545,7 +631,6 @@ impl Svc {
         }
         if !sent.is_empty() {
             self.outbox.lock().unwrap().sent(peer, &sent);
-            self.poll.notify_one(); // the owner's library changed: fetch it
         }
     }
 }
@@ -589,7 +674,7 @@ impl Host for Svc {
 
     fn paired(&self, peer: Peer) {
         self.peers.lock().unwrap().add(peer);
-        self.poll.notify_one();
+        self.wake();
         changed();
     }
 
@@ -756,7 +841,7 @@ fn pair(svc: &'static Arc<Svc>, found: Found) {
         match r {
             Ok(peer) => {
                 svc.peers.lock().unwrap().add(peer);
-                svc.poll.notify_one();
+                svc.wake();
                 queue(move |s| s.close_dialog("connect"));
             }
             Err(e) => {
@@ -786,6 +871,7 @@ fn unpair(svc: &Arc<Svc>, id: &str) {
     crate::RT.spawn(async move {
         let _ = tokio::fs::remove_dir_all(dir).await;
     });
+    svc.wake(); // its sync task stops
 }
 
 pub struct ShareRust {
@@ -900,6 +986,7 @@ impl qobject::Share {
         self.as_mut().refresh();
         let Some(svc) = svc() else { return };
         svc.sharing.store(on, Ordering::SeqCst);
+        kinora_core::share::server::library_changed(); // waiting requests end when sharing stops
         if on {
             crate::RT.spawn(svc.serve());
         } else {
@@ -925,6 +1012,7 @@ impl qobject::Share {
             }
             o.name = o.name.trim().chars().take(64).collect();
         });
+        kinora_core::share::server::library_changed(); // the shared categories may have changed
         if key == "name"
             && let Some(svc) = svc()
         {
@@ -1120,8 +1208,8 @@ mod tests {
         bad.items[0].still_file = Some("x?y.jpg".into());
         bad.items[1].still_file = Some("x#y\n".into());
         let lib = export::library(&[t, bad], Shared { movies: true, series: true, videos: true });
-        assert_eq!(image_names(&lib), ["w500_a.jpg"]);
         let lib = localize(lib, "pc");
+        assert_eq!(image_names(&lib), ["w500_a.jpg"]);
         assert_eq!(lib.titles[0].poster_file.as_deref(), Some("../share/peers/pc/images/w500_a.jpg"));
         assert_eq!(lib.titles[0].backdrop_file, None);
         assert_eq!(lib.titles[0].items[0].still_file, None);

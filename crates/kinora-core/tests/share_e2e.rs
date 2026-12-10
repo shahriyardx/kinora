@@ -140,7 +140,7 @@ async fn pair_list_stream_and_progress() {
 
     // The library: only the movie, by ID.
     let client = Client::new(a.clone(), addr, peer.fingerprint.clone()).named(&peer.name);
-    let lib = client.library(0).await.unwrap().unwrap();
+    let lib = client.library(0, std::time::Duration::ZERO).await.unwrap().unwrap();
     assert_eq!(lib.titles.len(), 1);
     let id = lib.titles[0].items[0].id.clone();
     assert_eq!(id, export::item_id(&movie));
@@ -179,6 +179,6 @@ async fn pair_list_stream_and_progress() {
 
     // Sharing off on B.
     *host.sharing.lock().unwrap() = false;
-    let err = client.library(0).await.unwrap_err();
+    let err = client.library(0, std::time::Duration::ZERO).await.unwrap_err();
     assert_eq!(err.to_string(), "Sharing is off on that device.");
 }

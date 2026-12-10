@@ -152,11 +152,12 @@ impl Client {
         self
     }
 
-    /// The other library; None when it is still at version `since`.
-    pub async fn library(&self, since: u64) -> Result<Option<WireLibrary>> {
-        let res = self
-            .get(&format!("/v1/library?since={since}"), None, REQUEST_TIMEOUT)
-            .await?;
+    /// The other library; None when it is still at version `since`. With a `wait`, the other
+    /// device answers as soon as its library changes, or with None when the wait ends; versions
+    /// before 0.1.0 answer at once.
+    pub async fn library(&self, since: u64, wait: Duration) -> Result<Option<WireLibrary>> {
+        let path = format!("/v1/library?since={since}&wait={}", wait.as_secs());
+        let res = self.get(&path, None, REQUEST_TIMEOUT + wait).await?;
         self.check(res.status())?;
         if res.status() == StatusCode::NO_CONTENT {
             return Ok(None);
@@ -375,9 +376,23 @@ mod tests {
         );
 
         let c = Client::new(b.clone(), addr, peer.fingerprint.clone());
-        let lib = c.library(0).await.unwrap().unwrap();
+        let lib = c.library(0, Duration::ZERO).await.unwrap().unwrap();
         assert_eq!(lib.titles.len(), 1);
-        assert!(c.library(lib.version).await.unwrap().is_none());
+        assert!(c.library(lib.version, Duration::ZERO).await.unwrap().is_none());
+
+        // A waiting request: "no change" when the wait ends, the new library as soon as it changes.
+        let asked = std::time::Instant::now();
+        assert!(c.library(lib.version, Duration::from_secs(1)).await.unwrap().is_none());
+        assert!(asked.elapsed() >= Duration::from_secs(1));
+        let (renamed, asked) = (host.clone(), std::time::Instant::now());
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            renamed.rename("Film 2");
+            crate::share::server::library_changed();
+        });
+        let new = c.library(lib.version, Duration::from_secs(20)).await.unwrap().unwrap();
+        assert_eq!(new.titles[0].name, "Film 2");
+        assert!(asked.elapsed() < Duration::from_secs(5));
         assert_eq!(c.image("w500_p.jpg").await.unwrap(), b"poster");
         // Names from the other device never panic and never leave their path segment.
         for bad in ["../w500_p.jpg", "a/b.jpg", "a\\b.jpg", "..", "bad\n.jpg"] {
@@ -411,12 +426,12 @@ mod tests {
         assert_eq!(host.state.lock().unwrap().progress[0].1, u);
 
         let wrong = Client::new(b.clone(), addr, "00".repeat(32));
-        let err = wrong.library(0).await.unwrap_err().to_string();
+        let err = wrong.library(0, Duration::ZERO).await.unwrap_err().to_string();
         assert_eq!(err, "This device's identity changed. Pair it again.");
 
         let (stranger, _ds) = identity();
         let err = Client::new(stranger, addr, a.fingerprint.clone())
-            .library(0)
+            .library(0, Duration::ZERO)
             .await
             .unwrap_err();
         assert_eq!(
@@ -426,7 +441,7 @@ mod tests {
 
         host.state.lock().unwrap().sharing = false;
         assert_eq!(
-            c.library(0).await.unwrap_err().to_string(),
+            c.library(0, Duration::ZERO).await.unwrap_err().to_string(),
             "Sharing is off on that device."
         );
     }
@@ -498,7 +513,7 @@ mod tests {
             .local_addr()
             .unwrap();
         let err = Client::new(b, port, "00".repeat(32))
-            .library(0)
+            .library(0, Duration::ZERO)
             .await
             .unwrap_err();
         assert!(matches!(err, crate::Error::Offline), "{err}");
