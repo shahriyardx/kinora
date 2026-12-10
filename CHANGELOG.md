@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.1 - 2026-12-10
+- Mac: clicking Kinora in the Dock opens its window again when it runs in the background (closed with sharing on, or started at login)
+
 ## 0.1.0 - 2026-12-10
 - Sharing: changes on another computer (new films, posters, names) show within a second, instead of up to 10 seconds
 - Sharing: posters added on another computer after you connected now show; before, some never arrived
