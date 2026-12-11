@@ -90,12 +90,24 @@ Rectangle {
         if (t.kind === "series") detail = t.id
         else Library.play(t.id, "", false)
     }
+    // Download, Download to… or Cancel Download for the files of `t` on other devices that are on.
+    function downloadItems(t) {
+        const job = JSON.parse(Share.downloads).find(d => d.title === t.id)
+        if (job && job.state !== "failed") return [{ text: "Cancel Download", action: () => Share.cancelDownload(t.id) }]
+        const paths = t.items.filter(i => i.device && !i.offline).map(i => i.path)
+        if (!paths.length) return []
+        const files = JSON.stringify(paths)
+        return [{ text: job ? "Download Again" : "Download", action: () => Share.download(t.id, t.name, files, "") },
+                { text: "Download to…", action: () => { downloadDialog.job = { id: t.id, name: t.name, files: files }; downloadDialog.open() } }]
+    }
     function titleMenu(t) {
         const items = []
         if (t.kind === "movie") items.push({ text: "Details", action: () => ui.detail = t.id })
         if (t.remote) {
             // Metadata and files belong to the device that has them.
             if (!t.offline) items.push({ text: t.allWatched ? "Mark as Unwatched" : "Mark as Watched", action: () => Library.setWatched(t.id, !t.allWatched) })
+            const dl = downloadItems(t)
+            if (dl.length) items.push({ separator: true }, ...dl)
             items.push({ separator: true }, { text: "Change this on " + t.deviceName, enabled: false })
             const rm = menuC.createObject(ui, { items: items })
             rm.closed.connect(() => Qt.callLater(() => rm.destroy()))
@@ -107,6 +119,9 @@ Rectangle {
         // A film or series that is really just a video, or the other way round.
         items.push(t.kind === "video" ? { text: "Move to Movies or Series", action: () => Library.moveToMedia(t.id) }
                                       : { text: "Move to Videos", action: () => Library.moveToVideos(t.id) })
+        // Episodes of this series on other devices.
+        const dl = downloadItems(t)
+        if (dl.length) items.push({ separator: true }, ...dl)
         items.push({ separator: true }, { text: "Remove from Library", action: () => Library.remove(t.id) })
         const m = menuC.createObject(ui, { items: items })
         m.closed.connect(() => Qt.callLater(() => m.destroy()))
@@ -442,6 +457,12 @@ Rectangle {
         id: folderDialog
         title: "Add to Library"
         onAccepted: ui.offerWatch(Library.add([selectedFolder.toString()]))
+    }
+    FolderDialog {
+        id: downloadDialog
+        property var job: null
+        title: "Download To"
+        onAccepted: if (job) Share.download(job.id, job.name, job.files, selectedFolder.toString())
     }
     FixMatch { id: fixMatch }
     AddPlaylist { id: addPlaylistSheet }

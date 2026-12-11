@@ -348,6 +348,17 @@ pub fn republish_later() {
     }
 }
 
+/// A file downloaded from a paired device joins the library as `item` of `title`. Any thread.
+pub fn add_downloaded_later(title: kinora_core::library::models::Title, item: kinora_core::library::models::Item) {
+    if let Some(t) = THREAD.get() {
+        let _ = t.queue(move |mut l| {
+            l.as_mut().rust_mut().store.add_downloaded(&title, item);
+            l.as_mut().publish();
+            l.enrich(); // a title the other device had not looked up
+        });
+    }
+}
+
 /// Watch progress a paired device sent for local file `path`. Any thread.
 pub fn apply_remote_progress_later(path: String, u: kinora_core::share::progress::ProgressUpdate) {
     if let Some(t) = THREAD.get() {

@@ -70,6 +70,30 @@ Item {
                         width: Math.min(implicitWidth, art.width - 50) }
             }
         }
+        // Downloading from another device: how far, or why it stopped.
+        Rectangle {
+            readonly property var job: JSON.parse(Share.downloads).find(d => d.title === card.title.id) || null
+            visible: job !== null
+            anchors { left: art.left; right: art.right; bottom: art.bottom; margins: 8 }
+            height: 26; radius: 13
+            color: Qt.rgba(0, 0, 0, 0.7)
+            Rectangle {
+                visible: parent.job !== null && parent.job.state === "downloading"
+                width: parent.job ? parent.width * parent.job.progress : 0; height: parent.height; radius: 13
+                color: Theme.alpha(Theme.accent, 0.45)
+            }
+            KText {
+                anchors.centerIn: parent
+                width: parent.width - 16; elide: Text.ElideRight; horizontalAlignment: Text.AlignHCenter
+                font.pixelSize: 11; font.weight: Font.DemiBold
+                text: !parent.job ? "" : parent.job.state === "queued" ? "Waiting to download"
+                    : parent.job.state === "failed" ? "Download stopped"
+                    : "Downloading " + Math.floor(parent.job.progress * 100) + "%"
+            }
+            ToolTip.visible: job !== null && job.state === "failed" && tipHover.hovered
+            ToolTip.text: job ? job.error : ""
+            HoverHandler { id: tipHover }
+        }
         Rectangle {
             visible: card.title.allWatched
             anchors { top: art.top; right: art.right; margins: 8 }

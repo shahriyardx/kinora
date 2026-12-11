@@ -1,6 +1,7 @@
 //! LAN sharing (docs/lan-sharing-design.md): watch another computer's library on the home network.
 pub mod client;
 pub mod discovery;
+pub mod download;
 pub mod export;
 pub mod identity;
 pub mod merge;

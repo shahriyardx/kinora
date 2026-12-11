@@ -254,6 +254,12 @@ Flickable {
     FolderDialog { id: pluginFolderDialog; title: "Install Plugin Folder"; onAccepted: page.installPlugin(selectedFolder.toString()) }
     DoubleValidator { id: numberCheck; locale: "C" }
     FolderDialog { id: watchDialog; title: "Watch Folder"; onAccepted: Library.watch(selectedFolder.toString()) }
+    FolderDialog {
+        id: downloadFolderDialog
+        property bool series: false
+        title: series ? "Download Series To" : "Download Movies To"
+        onAccepted: Share.setDownloadFolder(series, selectedFolder.toString())
+    }
     Ask { id: ask }
 
     // Key catcher while recording a shortcut.
@@ -492,6 +498,28 @@ Flickable {
                 KButton { text: "Scan Now"; enabled: (Config.s.watchedFolders || []).length > 0; opacity: enabled ? 1 : 0.4; onClicked: Library.scanNow() }
             }
             Toggle { label: "Remove titles whose files were deleted"; key: "syncRemoveMissing" }
+        }
+        Section {
+            visible: page.tab === "Library"; title: "Downloads"
+            footer: "Right-click a film or series from another device and choose Download to watch it when that device is off. Films go in a folder named after them, episodes in a folder per season."
+            Repeater {
+                model: [["Movies", false], ["Series", true]]
+                Line {
+                    id: dl
+                    required property var modelData
+                    // Read again when the setting changes.
+                    readonly property string folder: (dl.modelData[1] ? Config.s.downloadSeries : Config.s.downloadMovies,
+                                                      Share.downloadFolder(dl.modelData[1]))
+                    label: dl.modelData[0]
+                    KText { text: dl.folder; color: Theme.dim; font.pixelSize: 12; elide: Text.ElideMiddle; width: 240
+                            anchors.verticalCenter: parent.verticalCenter }
+                    KButton { text: "Change…"; onClicked: { downloadFolderDialog.series = dl.modelData[1]; downloadFolderDialog.open() } }
+                    KButton {
+                        visible: (dl.modelData[1] ? Config.s.downloadSeries : Config.s.downloadMovies) !== ""
+                        text: "Default"; onClicked: Share.setDownloadFolder(dl.modelData[1], "")
+                    }
+                }
+            }
         }
         Section {
             visible: page.tab === "Library"; title: "Maintenance"

@@ -27,6 +27,8 @@ use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tokio::sync::oneshot;
 
+mod downloads;
+
 #[cxx_qt::bridge]
 pub mod qobject {
     unsafe extern "C++" {
@@ -50,6 +52,8 @@ pub mod qobject {
         #[qproperty(QString, pairing)]
         /// Why the last pairing failed ("" when fine).
         #[qproperty(QString, error)]
+        /// JSON [{title, name, state, progress, error}]: downloads from paired devices (`download`).
+        #[qproperty(QString, downloads)]
         /// The desktop has a system tray: closing the window with sharing on hides it there. Checked
         /// again by `refresh` (a tray can appear after Kinora started at login).
         #[qproperty(bool, tray, READ, NOTIFY)]
@@ -58,6 +62,21 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "setEnabled"]
         fn set_enabled(self: Pin<&mut Share>, on: bool);
+        /// Downloads the files `paths` (JSON array of "kinora://…" item paths) of title `id`, named
+        /// `name`, into `folder` (a folder or file: URL), or the download folder when it is "".
+        #[qinvokable]
+        fn download(self: Pin<&mut Share>, id: &QString, name: &QString, paths: &QString, folder: &QString);
+        #[qinvokable]
+        #[cxx_name = "cancelDownload"]
+        fn cancel_download(self: Pin<&mut Share>, id: &QString);
+        /// Where downloaded films (or series) go now.
+        #[qinvokable]
+        #[cxx_name = "downloadFolder"]
+        fn download_folder(self: Pin<&mut Share>, series: bool) -> QString;
+        /// Sets where downloaded films (or series) go: a folder or file: URL, "" for the default.
+        #[qinvokable]
+        #[cxx_name = "setDownloadFolder"]
+        fn set_download_folder(self: Pin<&mut Share>, series: bool, folder: &QString);
         /// Sets one of `options`; `json` is the JSON-encoded value.
         #[qinvokable]
         #[cxx_name = "setOption"]
@@ -970,6 +989,7 @@ pub struct ShareRust {
     peers: QString,
     pairing: QString,
     error: QString,
+    downloads: QString,
     tray: bool,
     /// Held while a paired device streams from here.
     awake: Option<KeepAwake>,
@@ -984,6 +1004,7 @@ impl Default for ShareRust {
             peers: QString::from("[]"),
             pairing: QString::default(),
             error: QString::default(),
+            downloads: QString::from("[]"),
             tray: super::native::ffi::kinora_tray_available(),
             awake: None,
         }
@@ -1068,6 +1089,27 @@ impl qobject::Share {
         if streaming != self.rust().awake.is_some() {
             self.as_mut().rust_mut().awake = streaming.then(KeepAwake::new);
         }
+    }
+
+    pub fn download(self: Pin<&mut Self>, id: &QString, name: &QString, paths: &QString, folder: &QString) {
+        let paths: Vec<String> = serde_json::from_str(&paths.to_string()).unwrap_or_default();
+        let folder = folder.to_string();
+        let folder = (!folder.is_empty()).then(|| PathBuf::from(crate::bridge::player::normalize_target(&folder)));
+        downloads::start(id.to_string(), name.to_string(), paths, folder);
+    }
+
+    pub fn cancel_download(self: Pin<&mut Self>, id: &QString) {
+        downloads::cancel(&id.to_string());
+    }
+
+    pub fn download_folder(self: Pin<&mut Self>, series: bool) -> QString {
+        QString::from(&*downloads::folder(series).to_string_lossy())
+    }
+
+    pub fn set_download_folder(self: Pin<&mut Self>, series: bool, folder: &QString) {
+        let folder = folder.to_string();
+        let folder = if folder.is_empty() { folder } else { crate::bridge::player::normalize_target(&folder) };
+        crate::bridge::settings::update(|s| if series { s.download_series = folder } else { s.download_movies = folder });
     }
 
     pub fn set_enabled(mut self: Pin<&mut Self>, on: bool) {

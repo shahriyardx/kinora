@@ -65,6 +65,10 @@ pub struct Settings {
     pub os_user: String,
     pub sub_search_lang: String,
     pub watched_folders: Vec<String>,
+    /// Where films and series downloaded from paired devices go; empty = the default
+    /// (`share::download::default_folder`).
+    pub download_movies: String,
+    pub download_series: String,
     /// How each watched folder's videos are filed (missing = Auto).
     pub folder_kinds: std::collections::HashMap<String, crate::library::models::FolderKind>,
     /// Plugin names, sorted.
@@ -123,6 +127,8 @@ impl Default for Settings {
             os_user: s(""),
             sub_search_lang: s("en"),
             watched_folders: vec![],
+            download_movies: s(""),
+            download_series: s(""),
             folder_kinds: Default::default(),
             disabled_plugins: vec![],
             plugin_options: Default::default(),

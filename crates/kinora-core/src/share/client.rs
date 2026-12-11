@@ -201,6 +201,73 @@ impl Client {
         }
     }
 
+    /// Saves item `item` (or its subtitle `sub`) as `dest`. It is written to "<dest>.part" first
+    /// and renamed when complete, and a ".part" left by an earlier try is continued, not started
+    /// again. `progress(done, total)` follows the bytes (total None while unknown).
+    pub async fn download(
+        &self,
+        item: &str,
+        sub: Option<usize>,
+        dest: &std::path::Path,
+        mut progress: impl FnMut(u64, Option<u64>),
+    ) -> Result<()> {
+        use tokio::io::AsyncWriteExt;
+        let part = std::path::PathBuf::from(format!("{}.part", dest.display()));
+        let mut have = tokio::fs::metadata(&part).await.map_or(0, |m| m.len());
+        let range = (have > 0)
+            .then(|| HeaderValue::from_str(&format!("bytes={have}-")).ok())
+            .flatten();
+        let res = self.file(item, sub, range).await?;
+        let total = match res.status() {
+            StatusCode::NOT_FOUND => {
+                return Err(msg(format!("The file is no longer on {}.", self.name)));
+            }
+            // The ".part" already holds all of it.
+            StatusCode::RANGE_NOT_SATISFIABLE => {
+                tokio::fs::rename(&part, dest).await?;
+                return Ok(());
+            }
+            StatusCode::PARTIAL_CONTENT => res
+                .headers()
+                .get(header::CONTENT_RANGE)
+                .and_then(|v| v.to_str().ok()?.rsplit('/').next()?.parse().ok()),
+            _ => {
+                have = 0; // the whole file: start over
+                res.headers()
+                    .get(header::CONTENT_LENGTH)
+                    .and_then(|v| v.to_str().ok()?.parse().ok())
+            }
+        };
+        let mut out = tokio::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .append(have > 0)
+            .truncate(have == 0)
+            .open(&part)
+            .await?;
+        progress(have, total);
+        let mut body = res.into_body();
+        loop {
+            let frame = tokio::time::timeout(REQUEST_TIMEOUT, body.frame())
+                .await
+                .map_err(|_| Error::Offline)?;
+            let Some(frame) = frame else { break };
+            let frame = frame.map_err(|_| Error::Offline)?;
+            if let Ok(data) = frame.into_data() {
+                out.write_all(&data).await?;
+                have += data.len() as u64;
+                progress(have, total);
+            }
+        }
+        out.flush().await?;
+        drop(out);
+        if total.is_some_and(|t| have < t) {
+            return Err(Error::Offline); // cut off: the ".part" is continued next time
+        }
+        tokio::fs::rename(&part, dest).await?;
+        Ok(())
+    }
+
     pub async fn progress(&self, u: &ProgressUpdate) -> Result<()> {
         let (mut send, ..) = self.connect().await?;
         let res = timed(REQUEST_TIMEOUT, send.send_request(post("/v1/progress", u)?)).await?;
@@ -403,6 +470,23 @@ mod tests {
         }
         let err = c.image("no_such.jpg").await.unwrap_err().to_string();
         assert_eq!(err, "That title is no longer on the other device.");
+        // A download continues a ".part" left by an earlier try, then takes the real name.
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("Film.mkv");
+        std::fs::write(dir.path().join("Film.mkv.part"), (0..40u8).collect::<Vec<_>>()).unwrap();
+        let mut seen = vec![];
+        c.download(&host.item(), None, &dest, |d, t| seen.push((d, t)))
+            .await
+            .unwrap();
+        assert_eq!(std::fs::read(&dest).unwrap(), (0..100u8).collect::<Vec<_>>());
+        assert!(!dir.path().join("Film.mkv.part").exists());
+        assert_eq!((seen[0], *seen.last().unwrap()), ((40, Some(100)), (100, Some(100))));
+        let sub = dir.path().join("Film.srt");
+        c.download(&host.item(), Some(0), &sub, |_, _| {}).await.unwrap();
+        assert_eq!(std::fs::read(&sub).unwrap(), b"subtitle");
+        let gone = c.download("no-such-item", None, &dir.path().join("x"), |_, _| {}).await;
+        assert!(gone.unwrap_err().to_string().contains("no longer on"));
+
         let res = c.file("x y?#\u{7f}", None, None).await.unwrap();
         assert_eq!(res.status(), 404);
         let res = c

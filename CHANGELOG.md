@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Download films and series from another computer: right-click → Download (or Download to…), and watch them when that computer is off. Films go into Videos/Kinora/Movies, series into Videos/Kinora/Series, one folder per film and per season; change the folders in Settings → Library. Subtitles next to the file come along, and a stopped download continues where it stopped
 - Sharing: a computer that restarts shows as connected again on both sides within a second; before, both could show each other as off until Settings → Sharing was opened
 
 ## 0.1.1 - 2026-12-10

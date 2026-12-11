@@ -46,6 +46,9 @@ pub struct WireItem {
     pub watched: bool,
     /// File names of the subtitles next to the video (served by index).
     pub subs: Vec<String>,
+    /// The video's file name (for a download to keep it). Empty from versions before 0.1.2.
+    #[serde(default)]
+    pub file: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -119,6 +122,9 @@ pub fn library(titles: &[Title], shared: Shared) -> WireLibrary {
                         .iter()
                         .filter_map(|s| s.file_name()?.to_str().map(String::from))
                         .collect(),
+                    file: Path::new(&i.path)
+                        .file_name()
+                        .map_or(String::new(), |f| f.to_string_lossy().into()),
                 })
                 .collect(),
         })

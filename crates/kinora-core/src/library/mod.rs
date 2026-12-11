@@ -166,6 +166,41 @@ impl Library {
         }
     }
 
+    /// A file downloaded from a paired device, as `item` of `title` (that device's details): it joins
+    /// the title with the same kind and TMDB ID (without one: the same name and year), else `title`
+    /// is added with only this item. Nothing when the file is in the library already.
+    pub fn add_downloaded(&mut self, title: &Title, item: Item) {
+        if self.title_containing(&item.path).is_some() {
+            return;
+        }
+        let same = |t: &&mut Title| {
+            t.kind == title.kind
+                && match title.tmdb_id {
+                    Some(id) => t.tmdb_id == Some(id),
+                    None => t.name.eq_ignore_ascii_case(&title.name) && t.year == title.year,
+                }
+        };
+        match self.titles.iter_mut().find(same) {
+            Some(t) => {
+                t.items.push(item);
+                t.items.sort_by(|a, b| {
+                    (a.season.unwrap_or(0), a.episode.unwrap_or(0), &a.path).cmp(&(
+                        b.season.unwrap_or(0),
+                        b.episode.unwrap_or(0),
+                        &b.path,
+                    ))
+                });
+            }
+            None => self.titles.push(Title {
+                id: Uuid::new_v4(),
+                items: vec![item],
+                added: Some(chrono::Utc::now()),
+                ..title.clone()
+            }),
+        }
+        crate::log_err(self.save());
+    }
+
     /// "Move to Videos": drops the lookup data; the file stays, now filed as a plain video.
     pub fn move_to_videos(&mut self, id: Uuid) {
         let Some(t) = self.titles.iter_mut().find(|t| t.id == id) else { return };
@@ -581,6 +616,28 @@ fn path_str(p: &Path) -> String {
 mod tests {
     use super::*;
     use tempfile::TempDir;
+
+    #[test]
+    fn downloads_join_their_title_or_bring_it() {
+        let (mut lib, _d) = make();
+        let mut show = Title::new(Kind::Series, "Show".into(), None, vec![]);
+        show.tmdb_id = Some(7);
+        let ep = |path: &str, e| Item { path: path.into(), season: Some(1), episode: Some(e), ..Default::default() };
+        lib.add_downloaded(&show, ep("/dl/b.mkv", 2));
+        lib.add_downloaded(&show, ep("/dl/a.mkv", 1));
+        lib.add_downloaded(&show, ep("/dl/a.mkv", 1)); // already there
+        assert_eq!(lib.titles().len(), 1);
+        let t = &lib.titles()[0];
+        assert_eq!((t.tmdb_id, t.name.as_str()), (Some(7), "Show"));
+        assert_eq!(t.items.iter().map(|i| i.path.as_str()).collect::<Vec<_>>(), ["/dl/a.mkv", "/dl/b.mkv"]);
+        assert_ne!(t.id, show.id, "a new id: the other device's title is not this one");
+        // Without a TMDB ID, the same name and year join; a film of the same name does not.
+        let film = Title::new(Kind::Movie, "Show".into(), Some(2020), vec![]);
+        lib.add_downloaded(&film, Item { path: "/dl/f.mkv".into(), ..Default::default() });
+        lib.add_downloaded(&film, Item { path: "/dl/g.mkv".into(), ..Default::default() });
+        assert_eq!(lib.titles().len(), 2);
+        assert_eq!(lib.titles()[1].items.len(), 2);
+    }
 
     fn make() -> (Library, TempDir) {
         let dir = tempfile::tempdir().unwrap();
