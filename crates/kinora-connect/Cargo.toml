@@ -1,0 +1,28 @@
+[package]
+name = "kinora-connect"
+description = "Introduces Kinora devices to each other over the internet (docs/internet-sharing-design.md)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = ["server"]
+# Without it, only the wire messages (what the app needs).
+server = ["dep:quinn", "dep:rustls", "dep:rcgen", "dep:ring", "tokio/rt", "tokio/macros", "tokio/time", "tokio/sync", "tokio/net"]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["io-util"] }
+quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-ring"], optional = true }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"], optional = true }
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"], optional = true }
+ring = { version = "0.17", optional = true }
+
+[[bin]]
+name = "kinora-connect"
+required-features = ["server"]
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt", "macros"] }

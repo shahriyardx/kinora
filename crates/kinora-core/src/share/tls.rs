@@ -64,6 +64,12 @@ pub fn peer_fingerprint(certs: Option<&[CertificateDer<'_>]>) -> Option<String> 
     certs?.first().map(|c| identity::fingerprint(c))
 }
 
+/// Fingerprint of the certificate the other side of a QUIC connection presented.
+pub fn quic_fingerprint(conn: &quinn::Connection) -> Option<String> {
+    let certs = conn.peer_identity()?.downcast::<Vec<CertificateDer<'static>>>().ok()?;
+    peer_fingerprint(Some(&certs))
+}
+
 #[derive(Debug)]
 struct AnyClient(WebPkiSupportedAlgorithms);
 

@@ -12,8 +12,10 @@ dirs.workspace = true
 http-body-util = { version = "0.1", features = ["channel"] }
 hyper = { version = "1", features = ["http1", "server", "client"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
+kinora-connect = { path = "../kinora-connect", default-features = false }
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp"] }
 mdns-sd = "0.22"
+quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"] }
 notify-debouncer-mini = "0.8.0"
 rcgen = { version = "0.14", default-features = false, features = ["crypto", "aws_lc_rs", "pem"] }
 regex = "1.13.2"
@@ -29,5 +31,6 @@ uuid = { workspace = true, features = ["v4", "serde"] }
 zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [dev-dependencies]
+kinora-connect = { path = "../kinora-connect" }
 tempfile = "3.27.0"
 tokio = { workspace = true, features = ["rt", "macros"] }

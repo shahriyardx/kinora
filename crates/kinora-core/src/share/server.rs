@@ -76,9 +76,10 @@ pub trait Host: Send + Sync + 'static {
     /// (the client hung up or the 60 s ran out): the dialog must close then. The server calls this
     /// again only after the previous future has been dropped, so there is one dialog at a time.
     fn ask_pair(&self, name: String, code: String) -> Pin<Box<dyn Future<Output = bool> + Send>>;
-    /// Paired device `from` sent a request from `ip`: it is on, and can be reached there. Called
-    /// for every request, so keep it cheap.
-    fn seen(&self, _from: &Peer, _ip: IpAddr) {}
+    /// Paired device `from` sent a request: it is on. `lan`: the address it called from on the
+    /// home network, where it can be reached; None when it came over the internet. Called for
+    /// every request, so keep it cheap.
+    fn seen(&self, _from: &Peer, _lan: Option<IpAddr>) {}
 }
 
 /// A started pairing (`/v1/pair/start`) that waits for its `/v1/pair/finish`.
@@ -159,7 +160,7 @@ pub async fn serve(
     id: Arc<Identity>,
     host: Arc<dyn Host>,
 ) -> crate::Result<()> {
-    serve_with(listener, id, host, Limits::default()).await
+    Server::new(id, host).serve_tcp(listener).await
 }
 
 /// The per-source key: an IPv4 address, or the /64 prefix of an IPv6 address (one device can
@@ -285,81 +286,165 @@ impl Drop for Paired {
     }
 }
 
+#[cfg(test)]
 pub(crate) async fn serve_with(
     listener: tokio::net::TcpListener,
     id: Arc<Identity>,
     host: Arc<dyn Host>,
     limits: Limits,
 ) -> crate::Result<()> {
-    let acceptor = tokio_rustls::TlsAcceptor::from(tls::server_config(&id)?);
-    let ctx = Arc::new(Ctx {
-        id,
-        host,
-        pair: Mutex::default(),
-        limits,
-        streams: Mutex::default(),
-    });
-    let wait = limits.handshake;
-    let pools = Arc::new(Pools {
-        limits,
-        counts: Mutex::default(),
-    });
-    loop {
-        let Ok((tcp, from)) = listener.accept().await else {
-            tokio::time::sleep(Duration::from_millis(100)).await; // e.g. too many open files
-            continue;
-        };
-        let (ip, src) = (from.ip(), source(from.ip()));
-        let Some((stranger, kick)) = pools.stranger(from.ip()) else {
-            continue; // over the per-source limit: drop the new connection
-        };
-        let (acceptor, ctx, pools) = (acceptor.clone(), ctx.clone(), pools.clone());
-        let work = async move {
-            let Ok(Ok(tls)) = tokio::time::timeout(wait, acceptor.accept(tcp)).await else {
-                return;
-            };
-            let Some(fp) = tls::peer_fingerprint(tls.get_ref().1.peer_certificates()) else {
-                return;
-            };
-            // A paired device leaves the strangers pool for its own (and can no longer be evicted).
-            let paired = ctx.host.peer(&fp).is_some();
-            let seq = stranger.1;
-            let _place: (Option<Stranger>, Option<Paired>) = if paired {
-                drop(stranger);
-                match pools.paired() {
-                    Some(p) => (None, Some(p)),
-                    None => return,
-                }
-            } else {
-                (Some(stranger), None)
-            };
-            let service = hyper::service::service_fn(move |req| {
-                if !paired {
-                    pools.busy(seq);
-                }
-                let (ctx, fp) = (ctx.clone(), fp.clone());
-                async move { Ok::<_, std::convert::Infallible>(handle(ctx, &fp, src, ip, req).await) }
-            });
-            // Unpaired devices get one request per connection (pairing opens one per step).
-            let _ = hyper::server::conn::http1::Builder::new()
-                .timer(TokioTimer::new())
-                .header_read_timeout(wait)
-                .keep_alive(paired)
-                .serve_connection(TokioIo::new(tls), service)
-                .await;
-        };
-        tokio::spawn(async move {
-            // Evicted: the kick arrives. Left the pool (paired): the sender is gone, keep going.
-            let kicked = async {
-                if kick.await.is_err() {
-                    std::future::pending::<()>().await
-                }
-            };
-            tokio::select! {
-                _ = kicked => {}
-                _ = work => {}
-            }
+    Server::with_limits(id, host, limits).serve_tcp(listener).await
+}
+
+/// The routes, pairing state and connection limits of this device, served on LAN connections
+/// (`serve_tcp`) and on QUIC connections from the internet (`serve_quic`) alike.
+#[derive(Clone)]
+pub struct Server {
+    ctx: Arc<Ctx>,
+    pools: Arc<Pools>,
+}
+
+/// Where a connection is counted (see `Pools`); given back on drop.
+type Place = (Option<Stranger>, Option<Paired>);
+
+impl Server {
+    pub fn new(id: Arc<Identity>, host: Arc<dyn Host>) -> Server {
+        Server::with_limits(id, host, Limits::default())
+    }
+
+    pub(crate) fn with_limits(id: Arc<Identity>, host: Arc<dyn Host>, limits: Limits) -> Server {
+        let ctx = Arc::new(Ctx {
+            id,
+            host,
+            pair: Mutex::default(),
+            limits,
+            streams: Mutex::default(),
         });
+        let pools = Arc::new(Pools {
+            limits,
+            counts: Mutex::default(),
+        });
+        Server { ctx, pools }
+    }
+
+    pub fn host(&self) -> &Arc<dyn Host> {
+        &self.ctx.host
+    }
+
+    /// Accepts TLS connections until the task is dropped. Fails at once only when TLS cannot be
+    /// set up with this device's identity.
+    pub async fn serve_tcp(&self, listener: tokio::net::TcpListener) -> crate::Result<()> {
+        let acceptor = tokio_rustls::TlsAcceptor::from(tls::server_config(&self.ctx.id)?);
+        let wait = self.ctx.limits.handshake;
+        loop {
+            let Ok((tcp, from)) = listener.accept().await else {
+                tokio::time::sleep(Duration::from_millis(100)).await; // e.g. too many open files
+                continue;
+            };
+            let Some((stranger, kick)) = self.pools.stranger(from.ip()) else {
+                continue; // over the per-source limit: drop the new connection
+            };
+            let (acceptor, server) = (acceptor.clone(), self.clone());
+            let work = async move {
+                let Ok(Ok(tls)) = tokio::time::timeout(wait, acceptor.accept(tcp)).await else {
+                    return;
+                };
+                let Some(fp) = tls::peer_fingerprint(tls.get_ref().1.peer_certificates()) else {
+                    return;
+                };
+                let Some((seq, _place)) = server.place(&fp, stranger) else {
+                    return;
+                };
+                server.http(TokioIo::new(tls), fp, from.ip(), Some(from.ip()), seq).await;
+            };
+            tokio::spawn(async move {
+                // Evicted: the kick arrives. Left the pool (paired): the sender is gone, keep going.
+                let kicked = async {
+                    if kick.await.is_err() {
+                        std::future::pending::<()>().await
+                    }
+                };
+                tokio::select! {
+                    _ = kicked => {}
+                    _ = work => {}
+                }
+            });
+        }
+    }
+
+    /// Serves an accepted QUIC connection (internet sharing, `share::net`) until it closes: one
+    /// HTTP/1.1 exchange per stream, with the same routes and limits as a LAN connection. A
+    /// stranger gets a few streams at a time and one request on each.
+    pub async fn serve_quic(&self, conn: quinn::Connection) {
+        let ip = conn.remote_address().ip();
+        let Some(fp) = tls::quic_fingerprint(&conn) else {
+            return;
+        };
+        let Some((stranger, kick)) = self.pools.stranger(ip) else {
+            return conn.close(0u32.into(), b"busy");
+        };
+        let Some((seq, _place)) = self.place(&fp, stranger) else {
+            return conn.close(0u32.into(), b"busy");
+        };
+        if seq.is_some() {
+            conn.set_max_concurrent_bi_streams(4u32.into());
+        }
+        let kicked = async {
+            if kick.await.is_err() {
+                std::future::pending::<()>().await
+            }
+        };
+        tokio::pin!(kicked);
+        loop {
+            let (send, recv) = tokio::select! {
+                _ = &mut kicked => break,
+                s = conn.accept_bi() => match s {
+                    Ok(s) => s,
+                    Err(_) => break,
+                },
+            };
+            let (server, fp) = (self.clone(), fp.clone());
+            tokio::spawn(async move {
+                let io = TokioIo::new(tokio::io::join(recv, send));
+                server.http(io, fp, ip, None, seq).await;
+            });
+        }
+        conn.close(0u32.into(), b"");
+    }
+
+    /// A paired device leaves the strangers pool for its own (and can no longer be evicted).
+    /// Returns the stranger's place number (None: paired) and the place; None when the paired
+    /// pool is full.
+    fn place(&self, fp: &str, stranger: Stranger) -> Option<(Option<u64>, Place)> {
+        if self.ctx.host.peer(fp).is_some() {
+            drop(stranger);
+            return Some((None, (None, Some(self.pools.paired()?))));
+        }
+        Some((Some(stranger.1), (Some(stranger), None)))
+    }
+
+    /// HTTP/1.1 on one connection (LAN) or stream (QUIC). `lan`: the address the request came
+    /// from on the home network, None over the internet. `stranger`: the place number of an
+    /// unpaired device (marked busy while it is served, so it is not evicted), None when paired.
+    async fn http<I>(&self, io: I, fp: String, ip: IpAddr, lan: Option<IpAddr>, stranger: Option<u64>)
+    where
+        I: hyper::rt::Read + hyper::rt::Write + Unpin + Send + 'static,
+    {
+        let (ctx, pools, src) = (self.ctx.clone(), self.pools.clone(), source(ip));
+        let service = hyper::service::service_fn(move |req| {
+            if let Some(seq) = stranger {
+                pools.busy(seq);
+            }
+            let (ctx, fp) = (ctx.clone(), fp.clone());
+            async move { Ok::<_, std::convert::Infallible>(handle(ctx, &fp, src, lan, req).await) }
+        });
+        // Unpaired devices get one request per connection (pairing opens one per step).
+        let _ = hyper::server::conn::http1::Builder::new()
+            .timer(TokioTimer::new())
+            .header_read_timeout(self.ctx.limits.handshake)
+            .keep_alive(stranger.is_none())
+            .serve_connection(io, service)
+            .await;
     }
 }
 
@@ -515,7 +600,7 @@ async fn handle(
     ctx: Arc<Ctx>,
     fp: &str,
     src: IpAddr,
-    ip: IpAddr,
+    lan: Option<IpAddr>,
     req: Request<Incoming>,
 ) -> Response<Body> {
     let path = req.uri().path().to_string();
@@ -527,7 +612,7 @@ async fn handle(
     let Some(peer) = ctx.host.peer(fp) else {
         return status(StatusCode::FORBIDDEN);
     };
-    ctx.host.seen(&peer, ip);
+    ctx.host.seen(&peer, lan);
     if !ctx.host.sharing() {
         return status(StatusCode::SERVICE_UNAVAILABLE);
     }
@@ -973,8 +1058,8 @@ pub(crate) mod fake {
         fn snapshot(&self) -> Arc<Snapshot> {
             self.snapshot.lock().unwrap().clone()
         }
-        fn seen(&self, _from: &Peer, ip: IpAddr) {
-            self.state.lock().unwrap().seen.push(ip);
+        fn seen(&self, _from: &Peer, lan: Option<IpAddr>) {
+            self.state.lock().unwrap().seen.extend(lan);
         }
         fn peer(&self, fingerprint: &str) -> Option<Peer> {
             let s = self.state.lock().unwrap();

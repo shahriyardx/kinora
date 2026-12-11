@@ -5,6 +5,7 @@ pub mod download;
 pub mod export;
 pub mod identity;
 pub mod merge;
+pub mod net;
 pub mod pairing;
 pub mod peers;
 pub mod progress;

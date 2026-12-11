@@ -1,7 +1,9 @@
 //! Talks to another device's server: pairing (`Client::for_pairing`, unpinned) and, after pairing,
-//! `Client::new` with its pinned certificate. Every call opens its own connection.
+//! `Client::new` with its pinned certificate. Every call opens its own connection on the home
+//! network, or its own stream on the QUIC connection over the internet (`share::net`).
 use crate::share::export::WireLibrary;
 use crate::share::identity::{self, Identity};
+use crate::share::net::Net;
 use crate::share::pairing;
 use crate::share::peers::Peer;
 use crate::share::progress::ProgressUpdate;
@@ -21,6 +23,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+/// With the internet as the other way, the home network is given this long.
+const LAN_FIRST_TIMEOUT: Duration = Duration::from_secs(2);
 /// Library, image and progress calls; a file waits this long for its response head only.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// The other side's user has 60 s to answer.
@@ -31,7 +35,10 @@ const MAX_BODY: usize = 64 * 1024 * 1024;
 #[derive(Clone)]
 pub struct Client {
     id: Arc<Identity>,
-    addr: SocketAddr,
+    /// On the home network.
+    addr: Option<SocketAddr>,
+    /// Over the internet: the device with this fingerprint, through `Net`.
+    net: Option<(Arc<Net>, String)>,
     /// None only inside `Pairing`.
     pin: Option<String>,
     /// The other device's name in error texts.
@@ -130,17 +137,50 @@ impl Client {
     pub fn new(id: Arc<Identity>, addr: SocketAddr, pin: String) -> Self {
         Client {
             id,
-            addr,
+            addr: Some(addr),
+            net: None,
             pin: Some(pin),
             name: "That device".into(),
         }
+    }
+
+    /// A paired device reached only over the internet (no address on the home network known).
+    pub fn remote(id: Arc<Identity>, net: Arc<Net>, pin: String) -> Self {
+        Client {
+            id,
+            addr: None,
+            net: Some((net, pin.clone())),
+            pin: Some(pin),
+            name: "That device".into(),
+        }
+    }
+
+    /// Also tries the internet when the home network does not answer (and first, while a
+    /// connection over the internet is open).
+    pub fn or_net(mut self, net: Arc<Net>) -> Self {
+        if let Some(pin) = &self.pin {
+            self.net = Some((net, pin.clone()));
+        }
+        self
     }
 
     /// A device to pair with (any certificate; it can only be asked to pair).
     pub fn for_pairing(id: Arc<Identity>, addr: SocketAddr) -> Pairing {
         Pairing(Client {
             id,
-            addr,
+            addr: Some(addr),
+            net: None,
+            pin: None,
+            name: "That device".into(),
+        })
+    }
+
+    /// The device found by a code (`Net::connect_code`), to pair with over the internet.
+    pub fn for_pairing_net(id: Arc<Identity>, net: Arc<Net>, fingerprint: String) -> Pairing {
+        Pairing(Client {
+            id,
+            addr: None,
+            net: Some((net, fingerprint)),
             pin: None,
             name: "That device".into(),
         })
@@ -288,16 +328,53 @@ impl Client {
         timed(wait, send.send_request(req)).await
     }
 
-    /// A new TLS connection; also returns the fingerprint the server presented and the task that
-    /// drives the connection (aborting it closes the connection).
-    async fn connect(
-        &self,
-    ) -> Result<(
-        SendRequest<Full<Bytes>>,
-        Option<String>,
-        tokio::task::JoinHandle<()>,
-    )> {
-        let tcp = tokio::time::timeout(CONNECT_TIMEOUT, tokio::net::TcpStream::connect(self.addr))
+    /// A new connection (LAN) or stream (internet); also returns the fingerprint the server
+    /// presented and the task that drives it (aborting it closes the connection or stream). The
+    /// open internet connection comes first, then the home network, then a new internet connection.
+    async fn connect(&self) -> Result<Connected> {
+        if let Some((net, fp)) = &self.net
+            && let Some(conn) = net.live(fp)
+        {
+            return self.stream(conn).await;
+        }
+        if let Some(addr) = self.addr {
+            let wait = if self.net.is_some() { LAN_FIRST_TIMEOUT } else { CONNECT_TIMEOUT };
+            match self.tcp(addr, wait).await {
+                Err(_) if self.net.is_some() => {}
+                r => return r,
+            }
+        }
+        let Some((net, fp)) = &self.net else {
+            return Err(Error::Offline);
+        };
+        let conn = net.connection(fp).await?;
+        self.stream(conn).await
+    }
+
+    /// HTTP/1.1 on a new stream of a QUIC connection to the device.
+    async fn stream(&self, conn: quinn::Connection) -> Result<Connected> {
+        let (send, recv) = tokio::time::timeout(CONNECT_TIMEOUT, conn.open_bi())
+            .await
+            .map_err(|_| Error::Offline)?
+            .map_err(|_| Error::Offline)?;
+        let fp = tls::quic_fingerprint(&conn);
+        if let Some(pin) = &self.pin
+            && fp.as_ref() != Some(pin)
+        {
+            return Err(msg(tls::IDENTITY_CHANGED));
+        }
+        let io = TokioIo::new(tokio::io::join(recv, send));
+        let (send, conn) = hyper::client::conn::http1::handshake(io)
+            .await
+            .map_err(|_| Error::Offline)?;
+        let conn = tokio::spawn(async move {
+            let _ = conn.await;
+        });
+        Ok((send, fp, conn))
+    }
+
+    async fn tcp(&self, addr: SocketAddr, wait: Duration) -> Result<Connected> {
+        let tcp = tokio::time::timeout(wait, tokio::net::TcpStream::connect(addr))
             .await
             .map_err(|_| Error::Offline)?
             .map_err(|_| Error::Offline)?;
@@ -343,6 +420,13 @@ impl Client {
         }
     }
 }
+
+/// A request sender, the fingerprint the other side presented, and the task driving the connection.
+type Connected = (
+    SendRequest<Full<Bytes>>,
+    Option<String>,
+    tokio::task::JoinHandle<()>,
+);
 
 fn common(s: StatusCode) -> Error {
     match s.as_u16() {

@@ -1752,6 +1752,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "kinora-connect"
+version = "0.1.1"
+dependencies = [
+ "quinn",
+ "rcgen",
+ "ring",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "kinora-core"
 version = "0.1.2"
 dependencies = [
@@ -1762,8 +1775,10 @@ dependencies = [
  "hyper",
  "hyper-util",
  "image",
+ "kinora-connect",
  "mdns-sd",
  "notify-debouncer-mini",
+ "quinn",
  "rcgen",
  "regex",
  "reqwest",
@@ -2466,6 +2481,7 @@ checksum = "83cc7c8e8367375810f3aaec74e67c1eeecbd2a32efabeaaa7fd210dc61f0ceb"
 dependencies = [
  "aws-lc-rs",
  "pem",
+ "ring",
  "rustls-pki-types",
  "time",
  "x509-parser",
@@ -2615,6 +2631,7 @@ checksum = "48e13bd8c0e9365c43cfa5c9e8f9ad49d3c8444926c9aac819e0e4dc503c8fdf"
 dependencies = [
  "aws-lc-rs",
  "once_cell",
+ "ring",
  "rustls-pki-types",
  "rustls-webpki",
  "subtle",
@@ -3761,6 +3778,7 @@ dependencies = [
  "lazy_static",
  "nom",
  "oid-registry",
+ "ring",
  "rusticata-macros",
  "thiserror 2.0.21",
  "time",
