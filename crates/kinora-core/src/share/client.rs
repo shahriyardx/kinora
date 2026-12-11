@@ -43,6 +43,8 @@ pub struct Client {
     pin: Option<String>,
     /// The other device's name in error texts.
     name: String,
+    /// The last connection was made on the home network (`via_lan`).
+    lan_used: Arc<std::sync::atomic::AtomicBool>,
 }
 
 #[derive(Deserialize)]
@@ -141,6 +143,7 @@ impl Client {
             net: None,
             pin: Some(pin),
             name: "That device".into(),
+            lan_used: Arc::default(),
         }
     }
 
@@ -152,6 +155,7 @@ impl Client {
             net: Some((net, pin.clone())),
             pin: Some(pin),
             name: "That device".into(),
+            lan_used: Arc::default(),
         }
     }
 
@@ -172,6 +176,7 @@ impl Client {
             net: None,
             pin: None,
             name: "That device".into(),
+            lan_used: Arc::default(),
         })
     }
 
@@ -183,7 +188,14 @@ impl Client {
             net: Some((net, fingerprint)),
             pin: None,
             name: "That device".into(),
+            lan_used: Arc::default(),
         })
+    }
+
+    /// Whether the last connection (of this client or a clone) was made on the home network,
+    /// with the pinned identity: the address answered.
+    pub fn via_lan(&self) -> bool {
+        self.lan_used.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     /// The other device's name for error texts ("<name> does not allow this device…").
@@ -341,7 +353,10 @@ impl Client {
             let wait = if self.net.is_some() { LAN_FIRST_TIMEOUT } else { CONNECT_TIMEOUT };
             match self.tcp(addr, wait).await {
                 Err(_) if self.net.is_some() => {}
-                r => return r,
+                r => {
+                    self.lan_used.store(r.is_ok(), std::sync::atomic::Ordering::SeqCst);
+                    return r;
+                }
             }
         }
         let Some((net, fp)) = &self.net else {
@@ -353,6 +368,7 @@ impl Client {
 
     /// HTTP/1.1 on a new stream of a QUIC connection to the device.
     async fn stream(&self, conn: quinn::Connection) -> Result<Connected> {
+        self.lan_used.store(false, std::sync::atomic::Ordering::SeqCst);
         let (send, recv) = tokio::time::timeout(CONNECT_TIMEOUT, conn.open_bi())
             .await
             .map_err(|_| Error::Offline)?

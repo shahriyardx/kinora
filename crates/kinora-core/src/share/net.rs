@@ -6,7 +6,7 @@ use crate::share::server::Server;
 use crate::share::tls;
 use crate::{Error, Result, msg};
 use kinora_connect::{ALPN, Down, PEER_ALPN, Reason, To, Up};
-pub use kinora_connect::ServerAddr;
+pub use kinora_connect::{CODE_SECS, ServerAddr};
 use quinn::crypto::rustls::{QuicClientConfig, QuicServerConfig};
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
