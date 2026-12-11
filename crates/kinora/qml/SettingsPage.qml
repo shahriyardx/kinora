@@ -111,6 +111,7 @@ Flickable {
     readonly property var shareOpts: JSON.parse(Share.options)
     readonly property var nearby: JSON.parse(Share.nearby)
     readonly property var paired: JSON.parse(Share.peers)
+    readonly property var netStatus: JSON.parse(Share.netStatus)
     property bool lookedLong: false
     Timer { id: looking; interval: 15000; onTriggered: page.lookedLong = true }
 
@@ -550,6 +551,52 @@ Flickable {
             Toggle { label: "Movies"; key: "movies"; share: true }
             Toggle { label: "Series"; key: "series"; share: true }
             Toggle { label: "Videos"; key: "videos"; share: true }
+        }
+        Section {
+            visible: page.tab === "Sharing"; title: "Over the internet"
+            footer: "The connection server only introduces your devices. Videos go straight from one device to the other. Both devices need this on."
+            Toggle { label: "Connect over the internet"; key: "internet"; share: true }
+            Line {
+                label: "Connection server"
+                enabled: !!page.shareOpts.internet
+                Field {
+                    width: 240
+                    placeholderText: "server:47823#…"
+                    text: page.shareOpts.server || ""
+                    // The start (the server's name) is what to recognize, not the fingerprint's end.
+                    Component.onCompleted: cursorPosition = 0
+                    onActiveFocusChanged: if (!activeFocus) cursorPosition = 0
+                    onEditingFinished: if (text.trim() !== page.shareOpts.server) Share.setOption("server", JSON.stringify(text.trim()))
+                }
+            }
+            Note {
+                visible: page.netStatus.text !== ""
+                text: page.netStatus.text
+                color: page.netStatus.state === "failed" ? Theme.danger : page.netStatus.state === "online" ? "#5bd49a" : Theme.muted
+            }
+            Line {
+                visible: page.netStatus.state === "online" && !!page.shareOpts.enabled && Share.code === ""
+                label: "Let a device far away pair with this one"
+                KButton { text: "Get a code"; onClicked: Share.newCode() }
+            }
+            Column {
+                visible: Share.code !== ""
+                width: parent.width; spacing: 6; topPadding: 8; bottomPadding: 10
+                KText { text: Share.code; font.pixelSize: 32; font.weight: Font.Bold; font.letterSpacing: 2 }
+                Note { text: "On the other device, type this code under \"Have a code?\". It works once, for 10 minutes." }
+                KButton { text: "Done"; onClicked: Share.closeCode() }
+            }
+            Line {
+                visible: page.netStatus.state === "online"
+                label: "Have a code?"
+                Field { id: codeField; width: 150; placeholderText: "XXXX-XXXX"; onAccepted: if (codeGo.enabled) codeGo.clicked() }
+                KButton {
+                    id: codeGo
+                    text: "Connect"
+                    enabled: codeField.text.replace(/[\s-]/g, "").length >= 8
+                    onClicked: { Share.connectCode(codeField.text); codeField.text = "" }
+                }
+            }
         }
         Note { visible: page.tab === "Sharing" && Share.error !== "" && Share.pairing === ""; text: Share.error; color: Theme.danger }
         Section {

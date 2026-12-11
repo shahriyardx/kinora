@@ -29,7 +29,9 @@ Popup {
         }
         KText {
             width: parent.width; wrapMode: Text.Wrap; color: Theme.muted
-            text: dlg.connecting ? "Does " + dlg.name + " show this code?" : "Allow it only if " + dlg.name + " shows this code too."
+            // A code from far away: the device is looked up first (its id is "" until then).
+            text: dlg.connecting && dlg.d.id === "" ? "Looking for the device with your code…"
+                : dlg.connecting ? "Does " + dlg.name + " show this code?" : "Allow it only if " + dlg.name + " shows this code too."
         }
         Item {
             width: parent.width; height: 64

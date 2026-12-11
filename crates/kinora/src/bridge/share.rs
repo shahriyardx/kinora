@@ -1,6 +1,7 @@
 //! LAN sharing for QML (docs/lan-sharing-design.md): the `Share` singleton (settings, devices nearby,
 //! pairing dialogs, paired devices) and the service behind it on `crate::RT`: the HTTPS server, mDNS,
-//! polling paired devices' libraries, the relay for mpv and the progress outbox.
+//! polling paired devices' libraries, the relay for mpv and the progress outbox. Internet sharing
+//! (docs/internet-sharing-design.md) adds the connection server, codes, and QUIC as a second way.
 use crate::platform::keep_awake::KeepAwake;
 use core::pin::Pin;
 use cxx_qt::{CxxQtThread, CxxQtType, Threading};
@@ -9,12 +10,13 @@ use kinora_core::library::models::Title;
 use kinora_core::share::client::Client;
 use kinora_core::share::discovery::{Discovery, DiscoveryEvent, Found};
 use kinora_core::share::export::{self, Shared, Snapshot, WireLibrary};
-use kinora_core::share::identity::Identity;
+use kinora_core::share::identity::{self, Identity};
+use kinora_core::share::net::{Net, ServerAddr, Status};
 use kinora_core::share::peers::{Peer, Peers};
 use kinora_core::share::merge;
 use kinora_core::share::progress::{Outbox, ProgressUpdate};
 use kinora_core::share::relay::Relay;
-use kinora_core::share::server::{self, Host};
+use kinora_core::share::server::{Host, Server};
 use kinora_core::{paths, share};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -54,6 +56,10 @@ pub mod qobject {
         #[qproperty(QString, error)]
         /// JSON [{title, name, state, progress, error}]: downloads from paired devices (`download`).
         #[qproperty(QString, downloads)]
+        /// Internet sharing for Settings: JSON {state: "off" | "connecting" | "online" | "failed", text}.
+        #[qproperty(QString, net_status, cxx_name = "netStatus")]
+        /// This device's open code for another device ("" when none), as `K7PQ-4XMC`.
+        #[qproperty(QString, code)]
         /// The desktop has a system tray: closing the window with sharing on hides it there. Checked
         /// again by `refresh` (a tray can appear after Kinora started at login).
         #[qproperty(bool, tray, READ, NOTIFY)]
@@ -97,6 +103,17 @@ pub mod qobject {
         fn remove_peer(self: Pin<&mut Share>, id: &QString);
         #[qinvokable]
         fn refresh(self: Pin<&mut Share>);
+        /// A new code that lets another device find this one over the internet (shown in `code`).
+        #[qinvokable]
+        #[cxx_name = "newCode"]
+        fn new_code(self: Pin<&mut Share>);
+        #[qinvokable]
+        #[cxx_name = "closeCode"]
+        fn close_code(self: Pin<&mut Share>);
+        /// Starts pairing with the device that shows `code` (the Connect dialog).
+        #[qinvokable]
+        #[cxx_name = "connectCode"]
+        fn connect_code(self: Pin<&mut Share>, code: &QString);
         /// Starts looking for devices (Settings → Sharing is open).
         #[qinvokable]
         #[cxx_name = "lookAround"]
@@ -117,11 +134,24 @@ pub struct Options {
     pub series: bool,
     pub videos: bool,
     pub at_login: bool,
+    /// "Connect over the internet".
+    pub internet: bool,
+    /// The connection server as pasted: `host[:port]#fingerprint`.
+    pub server: String,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { enabled: false, name: device_name(), movies: true, series: true, videos: true, at_login: false }
+        Options {
+            enabled: false,
+            name: device_name(),
+            movies: true,
+            series: true,
+            videos: true,
+            at_login: false,
+            internet: false,
+            server: String::new(),
+        }
     }
 }
 
@@ -286,6 +316,10 @@ struct Svc {
     /// The Connect dialog's pairing task, and its "Codes match" answer once the code shows.
     connecting: Mutex<Option<tokio::task::AbortHandle>>,
     confirm: Mutex<Option<oneshot::Sender<bool>>>,
+    /// The routes and pairing state, for the LAN listener and internet connections alike.
+    srv: OnceLock<Server>,
+    /// Internet sharing while it is on with a valid server address.
+    net: Mutex<Option<Arc<Net>>>,
     /// The HTTPS server task and its port while sharing is on.
     server: Mutex<Option<(tokio::task::JoinHandle<()>, u16)>>,
     /// Serializes `serve` and `stop_serving` (sharing turned on and off quickly).
@@ -398,6 +432,8 @@ impl Svc {
             answer: Mutex::default(),
             connecting: Mutex::default(),
             confirm: Mutex::default(),
+            srv: OnceLock::new(),
+            net: Mutex::default(),
             server: Mutex::default(),
             toggle: tokio::sync::Mutex::new(()),
             poll: tokio::sync::watch::channel(()).0,
@@ -417,15 +453,81 @@ impl Svc {
         if hint { hinted.or(checked) } else { checked.or(hinted) }
     }
 
-    /// A pinned client for paired device `id` at `addr`.
-    fn client_at(&self, id: &str, addr: std::net::SocketAddr) -> Option<Client> {
+    /// A pinned client for paired device `id`: at `addr` on the home network, and over the
+    /// internet while that is on. None when there is neither.
+    fn client_at(&self, id: &str, addr: Option<std::net::SocketAddr>) -> Option<Client> {
         let p = self.peer(id)?;
-        Some(Client::new(self.id.clone(), addr, p.fingerprint).named(&p.name))
+        let c = match (addr, self.net()) {
+            (Some(a), Some(net)) => Client::new(self.id.clone(), a, p.fingerprint).or_net(net),
+            (Some(a), None) => Client::new(self.id.clone(), a, p.fingerprint),
+            (None, Some(net)) => Client::remote(self.id.clone(), net, p.fingerprint),
+            (None, None) => return None,
+        };
+        Some(c.named(&p.name))
     }
 
-    /// A pinned client for paired device `id`, at its last checked address (else a hint).
+    /// A pinned client for paired device `id`, at its last checked address (else a hint), and
+    /// over the internet while that is on.
     fn client(&self, id: &str) -> Option<Client> {
-        self.client_at(id, self.address(id, false)?)
+        self.client_at(id, self.address(id, false))
+    }
+
+    fn net(&self) -> Option<Arc<Net>> {
+        self.net.lock().unwrap().clone()
+    }
+
+    fn srv(self: &Arc<Self>) -> Server {
+        self.srv.get_or_init(|| Server::new(self.id.clone(), self.clone())).clone()
+    }
+
+    /// Starts, restarts or stops internet sharing to match the options; the status line follows.
+    fn restart_net(self: &Arc<Self>) {
+        let o = options();
+        drop(self.net.lock().unwrap().take());
+        queue(|s| s.set_code(QString::default()));
+        fn status(state: &str, text: &str) {
+            let j = json!({"state": state, "text": text}).to_string();
+            queue(move |s| s.set_net_status(QString::from(&j)));
+        }
+        if !o.internet {
+            return status("off", "");
+        }
+        if o.server.is_empty() {
+            return status("off", "Paste the address of a connection server to connect.");
+        }
+        let addr = match o.server.parse::<ServerAddr>() {
+            Ok(a) => a,
+            Err(e) => return status("failed", &e),
+        };
+        let net = match Net::start(self.id.clone(), addr, self.srv()) {
+            Ok(n) => n,
+            Err(e) => return status("failed", &format!("Could not start internet sharing: {e}")),
+        };
+        let (mut rx, me) = (net.status(), Arc::downgrade(&net));
+        *self.net.lock().unwrap() = Some(net);
+        let svc = self.clone();
+        crate::RT.spawn(async move {
+            loop {
+                // A replaced connection (the options changed) no longer speaks for this device.
+                let current = svc.net.lock().unwrap().as_ref().is_some_and(|n| std::ptr::eq(Arc::as_ptr(n), me.as_ptr()));
+                if !current {
+                    return;
+                }
+                let now = rx.borrow_and_update().clone();
+                match now {
+                    Status::Connecting => status("connecting", "Connecting…"),
+                    Status::Online => {
+                        status("online", "Connected. Paired devices can reach this one from anywhere.");
+                        svc.wake(); // devices shown as off are asked again at once
+                    }
+                    Status::Failed(text) => status("failed", &text),
+                }
+                if rx.changed().await.is_err() {
+                    return;
+                }
+            }
+        });
+        self.wake();
     }
 
     /// Saves `addr` as where paired device `id` answered. Only for checked addresses.
@@ -444,6 +546,12 @@ impl Svc {
         if !new && self.is_online(id) {
             return;
         }
+        self.nudge(id);
+    }
+
+    /// Wakes the sync tasks for device `id`, at most every 2 s per device (fake announcements,
+    /// or a device calling in many times, cannot keep restarting every waiting request).
+    fn nudge(&self, id: &str) {
         let mut hinted = self.hinted.lock().unwrap();
         if hinted.get(id).is_some_and(|t| t.elapsed() < Duration::from_secs(2)) {
             return;
@@ -494,9 +602,9 @@ impl Svc {
             }
         };
         let port = listener.local_addr().map_or(share::PORT, |a| a.port());
-        let (id, host) = (self.id.clone(), self.clone());
+        let srv = self.srv();
         let task = tokio::spawn(async move {
-            if let Err(e) = server::serve(listener, id, host).await {
+            if let Err(e) = srv.serve_tcp(listener).await {
                 let text = format!("Could not start sharing: {e}");
                 queue(move |s| s.set_error(QString::from(&text)));
             }
@@ -573,7 +681,8 @@ impl Svc {
         // After a failure the other address is tried: a hint may be fake, a checked one old.
         let mut hint = false;
         while let Some(p) = self.peer(&id) {
-            let Some((c, addr)) = self.address(&id, hint).and_then(|a| Some((self.client_at(&id, a)?, a))) else {
+            let addr = self.address(&id, hint);
+            let Some(c) = self.client_at(&id, addr) else {
                 self.set_online(&id, false, false);
                 pause(&mut wake).await;
                 continue;
@@ -591,7 +700,12 @@ impl Svc {
             };
             match answer {
                 Ok(lib) => {
-                    self.remember(&id, addr); // answered with its pinned identity
+                    // Answered with its pinned identity there (not over the internet).
+                    if let Some(a) = addr
+                        && c.via_lan()
+                    {
+                        self.remember(&id, a);
+                    }
                     hint = false;
                     let old_version = lib.is_none() && asked.elapsed() < Duration::from_secs(2);
                     let new = match lib {
@@ -777,14 +891,19 @@ impl Host for Svc {
     }
 
     /// Knock knock: a request from a device shown as off means it is back. Ask it for its library
-    /// at once, at the address it called from (its port as last known), instead of waiting for
-    /// the network search or the next retry.
-    fn seen(&self, from: &Peer, ip: std::net::IpAddr) {
+    /// at once (on the home network at the address it called from, its port as last known),
+    /// instead of waiting for the network search or the next retry.
+    fn seen(&self, from: &Peer, lan: Option<std::net::IpAddr>) {
         if self.is_online(&from.id) {
             return;
         }
-        let port = self.address(&from.id, false).map_or(share::PORT, |a| a.port());
-        self.hint(&from.id, std::net::SocketAddr::new(ip, port));
+        match lan {
+            Some(ip) => {
+                let port = self.address(&from.id, false).map_or(share::PORT, |a| a.port());
+                self.hint(&from.id, std::net::SocketAddr::new(ip, port));
+            }
+            None => self.nudge(&from.id),
+        }
     }
 
     fn watching(&self, from: &Peer, item: Option<&str>) {
@@ -810,6 +929,10 @@ impl Host for Svc {
         }
         let (tx, rx) = oneshot::channel();
         *self.answer.lock().unwrap() = Some(tx);
+        // This device's code was used (it works once): it leaves Settings.
+        if self.net().is_some_and(|n| !n.offering()) {
+            queue(|s| s.set_code(QString::default()));
+        }
         // The window may be hidden in the tray (or minimized): bring it up, as the tray's Open does.
         super::library::open_later(vec![]);
         queue(move |mut s| {
@@ -849,13 +972,13 @@ fn is_paired(peers: &[Peer], id: &str) -> bool {
     peers.iter().any(|p| p.id == id)
 }
 
-/// Whether paired device `id` can be reached now: its last library request worked and it is still
-/// announced on the network (a device that quits or stops sharing withdraws at once).
+/// Whether paired device `id` can be reached now: its last library request worked, and it has a
+/// checked address on the home network or internet sharing is on.
 pub fn reachable(id: &str) -> bool {
     let Some(s) = svc() else { return false };
     // One lock at a time (`refresh` takes found before online).
     let online = s.online.lock().unwrap().contains(id);
-    online && s.addresses.lock().unwrap().contains_key(id)
+    online && (s.addresses.lock().unwrap().contains_key(id) || s.net().is_some())
 }
 
 /// Watch progress for an item of paired device `peer`: queued, and sent at once when it can be.
@@ -922,12 +1045,41 @@ pub fn device_name_of(id: &str) -> String {
     svc().and_then(|s| s.peer(id)).map_or_else(|| "The other device".into(), |p| p.name)
 }
 
-/// Starts pairing with `found`; the dialog follows the steps.
-fn pair(svc: &'static Arc<Svc>, found: Found) {
+/// Whom the Connect dialog pairs with.
+enum Target {
+    /// A device on this network.
+    Nearby(Found),
+    /// The device that shows this code, over the internet.
+    Code(String),
+}
+
+/// Starts pairing with `target`; the dialog follows the steps.
+fn pair(svc: &'static Arc<Svc>, target: Target) {
     let task = crate::RT.spawn(async move {
-        let client = Client::for_pairing(svc.id.clone(), found.addr).named(&found.name);
+        let (client, id, name, lan) = match target {
+            Target::Nearby(f) => (Client::for_pairing(svc.id.clone(), f.addr).named(&f.name), f.id, f.name, Some(f.addr)),
+            Target::Code(code) => {
+                let found = match svc.net() {
+                    Some(net) => net.connect_code(&code).await.map(|(_, fp, name)| (net, fp, name)),
+                    None => Err(kinora_core::Error::Message("Turn on Connect over the internet first.".into())),
+                };
+                let (net, fp, name) = match found {
+                    Ok(f) => f,
+                    Err(e) => {
+                        svc.connecting.lock().unwrap().take();
+                        let text = e.to_string();
+                        return queue(move |s| s.set_error(QString::from(&text)));
+                    }
+                };
+                let id = identity::device_id(&fp);
+                let name = if name.trim().is_empty() { "The other device".to_string() } else { name };
+                let (i, n) = (id.clone(), name.clone());
+                queue(move |s| s.update_connect("", |d| (d["id"], d["name"]) = (i.into(), n.into())));
+                (Client::for_pairing_net(svc.id.clone(), net, fp).named(&name), id, name, None)
+            }
+        };
         let confirm = {
-            let id = found.id.clone();
+            let id = id.clone();
             move |code: String| {
                 let (tx, rx) = oneshot::channel();
                 *svc.confirm.lock().unwrap() = Some(tx);
@@ -939,14 +1091,17 @@ fn pair(svc: &'static Arc<Svc>, found: Found) {
         svc.connecting.lock().unwrap().take();
         match r {
             Ok(peer) => {
-                svc.remember(&peer.id, found.addr); // pairing checked its identity there
+                if let Some(addr) = lan {
+                    svc.remember(&peer.id, addr); // pairing checked its identity there
+                }
                 svc.peers.lock().unwrap().add(peer);
                 svc.wake();
                 queue(move |s| s.close_dialog("connect"));
             }
             Err(e) => {
                 let text = match e {
-                    kinora_core::Error::Offline => format!("{} is not reachable. Check that it is on and on the same network.", found.name),
+                    kinora_core::Error::Offline if lan.is_some() => format!("{name} is not reachable. Check that it is on and on the same network."),
+                    kinora_core::Error::Offline => format!("{name} is not reachable."),
                     e => e.to_string(),
                 };
                 queue(move |s| s.set_error(QString::from(&text)));
@@ -990,6 +1145,8 @@ pub struct ShareRust {
     pairing: QString,
     error: QString,
     downloads: QString,
+    net_status: QString,
+    code: QString,
     tray: bool,
     /// Held while a paired device streams from here.
     awake: Option<KeepAwake>,
@@ -1005,6 +1162,8 @@ impl Default for ShareRust {
             pairing: QString::default(),
             error: QString::default(),
             downloads: QString::from("[]"),
+            net_status: QString::from(r#"{"state":"off","text":""}"#),
+            code: QString::default(),
             tray: super::native::ffi::kinora_tray_available(),
             awake: None,
         }
@@ -1035,6 +1194,7 @@ impl cxx_qt::Initialize for qobject::Share {
             if svc.sharing.load(Ordering::SeqCst) {
                 svc.serve().await;
             }
+            svc.restart_net();
             tokio::spawn(svc.clone().poll_loop());
             super::library::republish_later();
             changed();
@@ -1063,7 +1223,7 @@ impl qobject::Share {
             self.as_mut().rust_mut().enabled = o.enabled;
             self.as_mut().enabled_changed();
         }
-        let opts = json!({"enabled": o.enabled, "name": o.name, "movies": o.movies, "series": o.series, "videos": o.videos, "atLogin": o.at_login});
+        let opts = json!({"enabled": o.enabled, "name": o.name, "movies": o.movies, "series": o.series, "videos": o.videos, "atLogin": o.at_login, "internet": o.internet, "server": o.server});
         self.as_mut().set_options(QString::from(&opts.to_string()));
         let Some(svc) = svc() else {
             return super::native::ffi::kinora_tray_update(o.enabled, "");
@@ -1141,6 +1301,7 @@ impl qobject::Share {
             if o.name.trim().is_empty() {
                 o.name = device_name();
             }
+            o.server = o.server.trim().to_string();
             o.name = o.name.trim().chars().take(64).collect();
         });
         kinora_core::share::server::library_changed(); // the shared categories may have changed
@@ -1148,6 +1309,11 @@ impl qobject::Share {
             && let Some(svc) = svc()
         {
             crate::RT.spawn(async { svc.announce() });
+        }
+        if (key == "internet" || key == "server")
+            && let Some(svc) = svc()
+        {
+            crate::RT.spawn(async { svc.restart_net() });
         }
         if key == "atLogin" {
             let on = options().at_login;
@@ -1173,7 +1339,54 @@ impl qobject::Share {
         self.as_mut().set_error(QString::default());
         let dialog = json!({"kind": "connect", "id": id, "name": found.name, "code": "", "waiting": false});
         self.as_mut().set_pairing(QString::from(&dialog.to_string()));
-        pair(svc, found);
+        pair(svc, Target::Nearby(found));
+    }
+
+    pub fn connect_code(mut self: Pin<&mut Self>, code: &QString) {
+        let Some(svc) = svc() else { return };
+        let code = code.to_string();
+        if code.trim().is_empty() {
+            return;
+        }
+        if !claim_dialog(&mut DIALOG.lock().unwrap(), "connect") {
+            return eprintln!("kinora: Finish the open pairing first.");
+        }
+        self.as_mut().set_error(QString::default());
+        // The id and name follow once the server found the device.
+        let dialog = json!({"kind": "connect", "id": "", "name": "the other device", "code": "", "waiting": false});
+        self.as_mut().set_pairing(QString::from(&dialog.to_string()));
+        pair(svc, Target::Code(code));
+    }
+
+    pub fn new_code(mut self: Pin<&mut Self>) {
+        let Some(net) = svc().and_then(|s| s.net()) else { return };
+        self.as_mut().set_error(QString::default());
+        crate::RT.spawn(async move {
+            match net.offer(&options().name).await {
+                Ok(code) => {
+                    let c = code.clone();
+                    queue(move |s| s.set_code(QString::from(&c)));
+                    // It runs out after 10 minutes: it leaves Settings then (unless a newer one shows).
+                    tokio::time::sleep(Duration::from_secs(kinora_core::share::net::CODE_SECS)).await;
+                    queue(move |s| {
+                        if s.code().to_string() == code {
+                            s.set_code(QString::default());
+                        }
+                    });
+                }
+                Err(e) => {
+                    let text = e.to_string();
+                    queue(move |s| s.set_error(QString::from(&text)));
+                }
+            }
+        });
+    }
+
+    pub fn close_code(mut self: Pin<&mut Self>) {
+        self.as_mut().set_code(QString::default());
+        if let Some(net) = svc().and_then(|s| s.net()) {
+            crate::RT.spawn(async move { net.withdraw().await });
+        }
     }
 
     pub fn cancel_pairing(mut self: Pin<&mut Self>) {
