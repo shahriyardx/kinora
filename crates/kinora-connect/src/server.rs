@@ -20,7 +20,7 @@ const HELLO_TIMEOUT: Duration = Duration::from_secs(10);
 const RING_TIMEOUT: Duration = Duration::from_secs(10);
 /// Connections per source (see `source`: a household or office behind one address).
 const PER_IP: usize = 16;
-const DIALS_PER_MINUTE: usize = 30;
+const DIALS_PER_MINUTE: usize = 60;
 const BAD_CODES_PER_MINUTE: usize = 5;
 const MINUTE: Duration = Duration::from_secs(60);
 
@@ -102,6 +102,11 @@ pub async fn start(opts: &Options) -> io::Result<Running> {
     let ep = endpoint.clone();
     let task = tokio::spawn(async move {
         while let Some(incoming) = ep.accept().await {
+            // A forged sender address cannot take a place: it must first prove it receives there.
+            if !incoming.remote_address_validated() && incoming.may_retry() {
+                let _ = incoming.retry();
+                continue;
+            }
             let Some(slot) = state.slot(incoming.remote_address().ip()) else {
                 incoming.refuse();
                 continue;

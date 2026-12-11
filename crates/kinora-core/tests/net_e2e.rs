@@ -133,6 +133,14 @@ async fn pair_by_code_then_watch_over_quic() {
     let c = Client::remote(laptop.id.clone(), laptop.net.clone(), fp.clone()).named("PC");
     let lib = c.library(0, Duration::ZERO).await.unwrap().unwrap();
     assert_eq!(lib.titles.len(), 1);
+    // Paired on the connection it came in on: no longer held to a stranger's few streams.
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let mut open = Vec::new();
+    for _ in 0..10 {
+        let s = tokio::time::timeout(Duration::from_secs(2), conn.open_bi()).await;
+        open.push(s.expect("more streams once paired").unwrap());
+    }
+    drop(open);
     let id = lib.titles[0].items[0].id.clone();
     let res = c.file(&id, None, Some(HeaderValue::from_static("bytes=1000-200999"))).await.unwrap();
     assert_eq!(res.status(), 206);
@@ -171,6 +179,12 @@ async fn pair_by_code_then_watch_over_quic() {
     }
     let err = stranger.net.connect_code("AAAA-AAAA").await.unwrap_err().to_string();
     assert_eq!(err, "Too many tries. Wait a minute.");
+
+    // Stopped (internet sharing turned off): the PC cannot be reached any more.
+    pc.net.stop();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let err = c.library(0, Duration::ZERO).await.unwrap_err();
+    assert!(matches!(err, kinora_core::Error::Offline), "{err}");
 
     // A server with another key is refused.
     let other = format!("127.0.0.1:{}#{}", rendezvous.addr.port(), "00".repeat(32));

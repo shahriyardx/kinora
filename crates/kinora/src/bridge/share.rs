@@ -483,7 +483,9 @@ impl Svc {
     /// Starts, restarts or stops internet sharing to match the options; the status line follows.
     fn restart_net(self: &Arc<Self>) {
         let o = options();
-        drop(self.net.lock().unwrap().take());
+        if let Some(old) = self.net.lock().unwrap().take() {
+            old.stop(); // its session task keeps it alive otherwise
+        }
         queue(|s| s.set_code(QString::default()));
         fn status(state: &str, text: &str) {
             let j = json!({"state": state, "text": text}).to_string();

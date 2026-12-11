@@ -27,6 +27,9 @@ const EXPECT: Duration = Duration::from_secs(30);
 const PUNCHES: u32 = 25;
 const PUNCH_EVERY: Duration = Duration::from_millis(120);
 const RETRY_MAX: Duration = Duration::from_secs(60);
+/// A device the server said is not connected is not dialled again for this long (the server
+/// allows a household 60 dials a minute, and every paired device that is off is asked every 10 s).
+const OFFLINE_FOR: Duration = Duration::from_secs(30);
 
 pub const SERVER_CHANGED: &str = "The connection server's identity changed. Paste its address again.";
 pub const NOT_DIRECT: &str = "Could not connect to that device directly. Its network or this one blocks it.";
@@ -61,17 +64,17 @@ pub struct Net {
     expected: Mutex<HashMap<IpAddr, Instant>>,
     /// Live connections to devices, by fingerprint.
     conns: Mutex<HashMap<String, quinn::Connection>>,
-    /// One dial at a time (two requests for the same device must not make two connections).
-    dialing: tokio::sync::Mutex<()>,
+    /// One dial at a time per device (two requests for it must not make two connections), by
+    /// fingerprint; one slow device does not hold up the others.
+    dialing: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    /// Devices the server last said are not connected, and when.
+    offline: Mutex<HashMap<String, Instant>>,
     tasks: Mutex<Vec<tokio::task::AbortHandle>>,
 }
 
 impl Drop for Net {
     fn drop(&mut self) {
-        for t in self.tasks.lock().expect("tasks").drain(..) {
-            t.abort();
-        }
-        self.endpoint.close(0u32.into(), b"");
+        self.stop();
     }
 }
 
@@ -140,7 +143,8 @@ impl Net {
             offering: AtomicBool::new(false),
             expected: Mutex::default(),
             conns: Mutex::default(),
-            dialing: tokio::sync::Mutex::new(()),
+            dialing: Mutex::default(),
+            offline: Mutex::default(),
             tasks: Mutex::default(),
         });
         // The tasks hold only a weak reference: dropping the last `Arc<Net>` stops everything.
@@ -149,6 +153,17 @@ impl Net {
         let accept = tokio::spawn(accept_loop(weak, net.endpoint.clone()));
         net.tasks.lock().expect("tasks").extend([session.abort_handle(), accept.abort_handle()]);
         Ok(net)
+    }
+
+    /// Stops at once: the session with the server, every connection and the socket. Needed when
+    /// internet sharing is turned off: the session task holds the `Net` while it is connected.
+    pub fn stop(&self) {
+        for t in self.tasks.lock().expect("tasks").drain(..) {
+            t.abort();
+        }
+        self.session.lock().expect("session").take();
+        self.conns.lock().expect("conns").clear();
+        self.endpoint.close(0u32.into(), b"");
     }
 
     pub fn status(&self) -> watch::Receiver<Status> {
@@ -173,14 +188,23 @@ impl Net {
         if let Some(c) = self.live(fp) {
             return Ok(c);
         }
-        let _one = self.dialing.lock().await;
+        let lock = self.dialing.lock().expect("dialing").entry(fp.to_string()).or_default().clone();
+        let _one = lock.lock().await;
         if let Some(c) = self.live(fp) {
             return Ok(c);
         }
+        if self.offline.lock().expect("offline").get(fp).is_some_and(|t| t.elapsed() < OFFLINE_FOR) {
+            return Err(Error::Offline);
+        }
         let (found, addr, _) = self.dial(To::Device(fp.to_string())).await.map_err(|reason| match reason {
             Some(Reason::Limit) => msg("Too many tries. Wait a minute."),
+            Some(Reason::Offline) => {
+                self.offline.lock().expect("offline").insert(fp.to_string(), Instant::now());
+                Error::Offline
+            }
             _ => Error::Offline,
         })?;
+        self.offline.lock().expect("offline").remove(fp);
         // Only the address comes from the server: the connection is pinned to the device asked for.
         if found != fp {
             return Err(Error::Offline);
@@ -191,7 +215,6 @@ impl Net {
     /// Finds the device that shows `code` and connects to it. Returns the connection, its
     /// fingerprint and the name it gave with the code.
     pub async fn connect_code(&self, code: &str) -> Result<(quinn::Connection, String, String)> {
-        let _one = self.dialing.lock().await;
         let (fp, addr, name) = self.dial(To::Code(code.to_string())).await.map_err(|reason| {
             msg(match reason {
                 Some(Reason::BadCode) => "That code is not valid. Ask for a new one.",

@@ -385,13 +385,14 @@ impl Server {
         let Some((stranger, kick)) = self.pools.stranger(ip) else {
             return conn.close(0u32.into(), b"busy");
         };
-        let Some((seq, _place)) = self.place(&fp, stranger) else {
+        let Some((mut seq, mut _place)) = self.place(&fp, stranger) else {
             return conn.close(0u32.into(), b"busy");
         };
+        // Paired: as many requests at once as its own pool allows LAN connections. A stranger
+        // keeps the endpoint's `STRANGER_STREAMS`, set before the handshake.
+        let paired_streams = (self.ctx.limits.paired as u32).into();
         if seq.is_none() {
-            // Paired: as many requests at once as its own pool allows LAN connections. A stranger
-            // keeps the endpoint's `STRANGER_STREAMS`, set before the handshake.
-            conn.set_max_concurrent_bi_streams((self.ctx.limits.paired as u32).into());
+            conn.set_max_concurrent_bi_streams(paired_streams);
         }
         let kicked = async {
             if kick.await.is_err() {
@@ -407,6 +408,15 @@ impl Server {
                     Err(_) => break,
                 },
             };
+            // Paired on this connection meanwhile (a code from far away keeps the connection it
+            // paired on): it moves to the paired pool, as a new connection would.
+            if seq.is_some()
+                && self.ctx.host.peer(&fp).is_some()
+                && let Some(p) = self.pools.paired()
+            {
+                (seq, _place) = (None, (None, Some(p)));
+                conn.set_max_concurrent_bi_streams(paired_streams);
+            }
             let (server, fp) = (self.clone(), fp.clone());
             tokio::spawn(async move {
                 let io = TokioIo::new(tokio::io::join(recv, send));

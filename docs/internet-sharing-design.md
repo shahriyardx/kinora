@@ -66,7 +66,7 @@ laptop                       kinora-connect (UDP 47823)                PC
 - The server keeps nothing on disk but its own key, and nothing in memory but the open connections,
   open codes and Rings waiting for an answer (10 s).
 - Limits on the server: message size 4 KiB, 16 connections per IP address (IPv6: per /64),
-  2000 in all (`--max`), 30 dials and 5 wrong codes per IP address per minute (kept per address,
+  2000 in all (`--max`), 60 dials and 5 wrong codes per IP address per minute (kept per address,
   so a device cannot reset them by connecting again).
 - A device's QUIC endpoint lets a stranger open 4 streams at once from the handshake on (a limit
   lowered later would not take back streams already allowed); a paired device gets 48. Outgoing
