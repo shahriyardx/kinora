@@ -5,7 +5,8 @@ use crate::share::identity::Identity;
 use crate::share::server::Server;
 use crate::share::tls;
 use crate::{Error, Result, msg};
-use kinora_connect::{ALPN, Down, PEER_ALPN, Reason, ServerAddr, To, Up};
+use kinora_connect::{ALPN, Down, PEER_ALPN, Reason, To, Up};
+pub use kinora_connect::ServerAddr;
 use quinn::crypto::rustls::{QuicClientConfig, QuicServerConfig};
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
@@ -74,10 +75,17 @@ impl Drop for Net {
     }
 }
 
-fn transport() -> Arc<quinn::TransportConfig> {
+/// `streams`: how many streams the other side may open at once. A device only opens streams on
+/// connections it made, so its outgoing connections allow none; incoming ones start with what a
+/// stranger gets (`Server::serve_quic` raises it for a paired device). This must hold from the
+/// handshake on: a limit lowered later does not take back streams already allowed.
+fn transport(streams: u32) -> Arc<quinn::TransportConfig> {
     let mut t = quinn::TransportConfig::default();
     t.keep_alive_interval(Some(KEEP_ALIVE))
-        .max_idle_timeout(Some(IDLE.try_into().expect("idle timeout")));
+        .max_idle_timeout(Some(IDLE.try_into().expect("idle timeout")))
+        .max_concurrent_bidi_streams(streams.into())
+        .max_concurrent_uni_streams(0u32.into())
+        .datagram_receive_buffer_size(None);
     Arc::new(t)
 }
 
@@ -86,7 +94,7 @@ fn client_config(id: &Identity, pin: String, alpn: &[u8]) -> Result<quinn::Clien
     tls.alpn_protocols = vec![alpn.to_vec()];
     let crypto = QuicClientConfig::try_from(tls).map_err(|e| msg(format!("Could not set up a secure connection: {e}")))?;
     let mut c = quinn::ClientConfig::new(Arc::new(crypto));
-    c.transport_config(transport());
+    c.transport_config(transport(0));
     Ok(c)
 }
 
@@ -95,7 +103,7 @@ fn server_config(id: &Identity) -> Result<quinn::ServerConfig> {
     tls.alpn_protocols = vec![PEER_ALPN.to_vec()];
     let crypto = QuicServerConfig::try_from(tls).map_err(|e| msg(format!("Could not set up a secure connection: {e}")))?;
     let mut c = quinn::ServerConfig::with_crypto(Arc::new(crypto));
-    c.transport_config(transport());
+    c.transport_config(transport(crate::share::server::STRANGER_STREAMS));
     Ok(c)
 }
 
@@ -169,11 +177,15 @@ impl Net {
         if let Some(c) = self.live(fp) {
             return Ok(c);
         }
-        let (fp, addr, _) = self.dial(To::Device(fp.to_string())).await.map_err(|reason| match reason {
+        let (found, addr, _) = self.dial(To::Device(fp.to_string())).await.map_err(|reason| match reason {
             Some(Reason::Limit) => msg("Too many tries. Wait a minute."),
             _ => Error::Offline,
         })?;
-        self.connect(&fp, addr).await
+        // Only the address comes from the server: the connection is pinned to the device asked for.
+        if found != fp {
+            return Err(Error::Offline);
+        }
+        self.connect(fp, addr).await
     }
 
     /// Finds the device that shows `code` and connects to it. Returns the connection, its
@@ -209,6 +221,11 @@ impl Net {
                 Err(msg("The connection server did not answer."))
             }
         }
+    }
+
+    /// Whether this device's code is open (not used, withdrawn or lost with the server).
+    pub fn offering(&self) -> bool {
+        self.offering.load(Ordering::SeqCst)
     }
 
     /// Closes this device's open code.

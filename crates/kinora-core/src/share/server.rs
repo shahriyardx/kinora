@@ -40,6 +40,8 @@ const MAX_PENDING: usize = 8;
 const CHUNK: usize = 256 * 1024;
 /// Largest request body (pairing, progress).
 const MAX_BODY: usize = 64 * 1024;
+/// Streams a stranger's QUIC connection may have open at once (each carries one request).
+pub const STRANGER_STREAMS: u32 = 4;
 /// The longest a `GET /v1/library?wait=<seconds>` may wait for a change.
 pub const MAX_LIBRARY_WAIT: Duration = Duration::from_secs(30);
 
@@ -386,8 +388,10 @@ impl Server {
         let Some((seq, _place)) = self.place(&fp, stranger) else {
             return conn.close(0u32.into(), b"busy");
         };
-        if seq.is_some() {
-            conn.set_max_concurrent_bi_streams(4u32.into());
+        if seq.is_none() {
+            // Paired: as many requests at once as its own pool allows LAN connections. A stranger
+            // keeps the endpoint's `STRANGER_STREAMS`, set before the handshake.
+            conn.set_max_concurrent_bi_streams((self.ctx.limits.paired as u32).into());
         }
         let kicked = async {
             if kick.await.is_err() {

@@ -101,8 +101,15 @@ async fn pair_by_code_then_watch_over_quic() {
     // The PC gives a code; the laptop finds the PC with it.
     let code = pc.net.offer("PC").await.unwrap();
     assert_eq!(code.len(), 9, "{code}");
-    let (_, fp, name) = laptop.net.connect_code(&code.to_lowercase()).await.unwrap();
+    let (conn, fp, name) = laptop.net.connect_code(&code.to_lowercase()).await.unwrap();
     assert_eq!((fp.as_str(), name.as_str()), (pc.id.fingerprint.as_str(), "PC"));
+    // Not paired yet: a stranger, allowed a few streams at once from the handshake on.
+    let mut open = Vec::new();
+    for _ in 0..kinora_core::share::server::STRANGER_STREAMS {
+        open.push(conn.open_bi().await.unwrap());
+    }
+    assert!(tokio::time::timeout(Duration::from_millis(300), conn.open_bi()).await.is_err());
+    drop(open);
 
     // The LAN pairing, over the internet connection.
     let shown = Mutex::new(String::new());

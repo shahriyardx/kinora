@@ -18,7 +18,7 @@ use tokio::time::timeout;
 const HELLO_TIMEOUT: Duration = Duration::from_secs(10);
 /// A Ring not answered within this fails the dial as Offline.
 const RING_TIMEOUT: Duration = Duration::from_secs(10);
-/// Connections per IP address (a household or office behind one address).
+/// Connections per source (see `source`: a household or office behind one address).
 const PER_IP: usize = 16;
 const DIALS_PER_MINUTE: usize = 30;
 const BAD_CODES_PER_MINUTE: usize = 5;
@@ -174,6 +174,8 @@ struct Inner {
     per_ip: HashMap<IpAddr, usize>,
     codes: HashMap<String, Code>,
     rings: HashMap<u64, Ring>,
+    /// Per source (not per connection, which a device can open again): dials and wrong codes.
+    dials: HashMap<IpAddr, VecDeque<Instant>>,
     bad_codes: HashMap<IpAddr, VecDeque<Instant>>,
     next: u64,
 }
@@ -213,6 +215,22 @@ impl Me<'_> {
     }
 }
 
+/// The key for limits: an IPv4 address, or the /64 prefix of an IPv6 address (one device can hold
+/// many addresses in its /64); an IPv4-mapped IPv6 address counts as its IPv4 address.
+fn source(ip: IpAddr) -> IpAddr {
+    match ip {
+        IpAddr::V4(_) => ip,
+        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+            Some(v4) => IpAddr::V4(v4),
+            None => {
+                let mut seg = v6.segments();
+                seg[4..].fill(0);
+                IpAddr::V6(seg.into())
+            }
+        },
+    }
+}
+
 /// Drops the times older than a minute; true when `max` remain.
 fn full(times: &mut VecDeque<Instant>, max: usize, now: Instant) -> bool {
     while times.front().is_some_and(|t| now.duration_since(*t) >= MINUTE) {
@@ -230,6 +248,7 @@ fn new_code() -> String {
 
 impl State {
     fn slot(self: &Arc<Self>, ip: IpAddr) -> Option<Slot> {
+        let ip = source(ip);
         let mut i = self.inner.lock().expect("state");
         let n = i.per_ip.get(&ip).copied().unwrap_or(0);
         if i.conns >= self.max || n >= PER_IP {
@@ -259,7 +278,7 @@ impl State {
         }
     }
 
-    fn on(self: &Arc<Self>, me: &Me, msg: Up, dials: &mut VecDeque<Instant>) {
+    fn on(self: &Arc<Self>, me: &Me, msg: Up) {
         let now = Instant::now();
         match msg {
             Up::Hello => {}
@@ -280,16 +299,18 @@ impl State {
             Up::Withdraw => self.inner.lock().expect("state").codes.retain(|_, c| c.fingerprint != me.fp),
             Up::Dial { id, to } => {
                 let fail = |reason| me.send(Down::Failed { id, reason });
-                if full(dials, DIALS_PER_MINUTE, now) {
+                let ip = source(me.conn.remote_address().ip());
+                let mut i = self.inner.lock().expect("state");
+                let Inner { devices, codes, rings, dials, bad_codes, next, .. } = &mut *i;
+                dials.retain(|_, t| t.back().is_some_and(|b| now.duration_since(*b) < MINUTE));
+                let mine = dials.entry(ip).or_default();
+                if full(mine, DIALS_PER_MINUTE, now) {
                     return fail(Reason::Limit);
                 }
-                dials.push_back(now);
-                let mut i = self.inner.lock().expect("state");
-                let Inner { devices, codes, rings, bad_codes, next, .. } = &mut *i;
+                mine.push_back(now);
                 let (target, name, by_code) = match to {
                     To::Device(fp) => (fp.to_ascii_lowercase(), String::new(), false),
                     To::Code(typed) => {
-                        let ip = me.conn.remote_address().ip();
                         bad_codes.retain(|_, t| t.back().is_some_and(|b| now.duration_since(*b) < MINUTE));
                         let bad = bad_codes.entry(ip).or_default();
                         if full(bad, BAD_CODES_PER_MINUTE, now) {
@@ -382,9 +403,8 @@ async fn serve(state: &Arc<State>, incoming: quinn::Incoming) {
         }
     });
     let me = Me { fp: &fp, session, conn: &conn, tx: &tx };
-    let mut dials = VecDeque::new();
     while let Ok(Some(msg)) = read::<Up>(&mut recv).await {
-        state.on(&me, msg, &mut dials);
+        state.on(&me, msg);
     }
     state.leave(&fp, session);
     writer.abort();
@@ -455,6 +475,16 @@ mod tests {
         std::fs::remove_file(dir.join("cert.der")).unwrap();
         assert!(load_or_create_key(&dir).is_err(), "half a key is not replaced");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn limits_count_per_ipv4_address_and_ipv6_64() {
+        let v4: IpAddr = "1.2.3.4".parse().unwrap();
+        assert_eq!(source(v4), v4);
+        assert_eq!(source("::ffff:1.2.3.4".parse().unwrap()), v4);
+        let (a, b): (IpAddr, IpAddr) = ("2001:db8:1:2:aaaa::1".parse().unwrap(), "2001:db8:1:2:bbbb::9".parse().unwrap());
+        assert_eq!(source(a), source(b));
+        assert_ne!(source(a), source("2001:db8:1:3::1".parse().unwrap()));
     }
 
     #[test]
