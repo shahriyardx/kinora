@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Sharing: a computer that restarts shows as connected again on both sides within a second; before, both could show each other as off until Settings → Sharing was opened
+
 ## 0.1.1 - 2026-12-10
 - Mac: clicking Kinora in the Dock opens its window again when it runs in the background (closed with sharing on, or started at login)
 

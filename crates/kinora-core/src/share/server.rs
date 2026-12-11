@@ -76,6 +76,9 @@ pub trait Host: Send + Sync + 'static {
     /// (the client hung up or the 60 s ran out): the dialog must close then. The server calls this
     /// again only after the previous future has been dropped, so there is one dialog at a time.
     fn ask_pair(&self, name: String, code: String) -> Pin<Box<dyn Future<Output = bool> + Send>>;
+    /// Paired device `from` sent a request from `ip`: it is on, and can be reached there. Called
+    /// for every request, so keep it cheap.
+    fn seen(&self, _from: &Peer, _ip: IpAddr) {}
 }
 
 /// A started pairing (`/v1/pair/start`) that waits for its `/v1/pair/finish`.
@@ -306,7 +309,7 @@ pub(crate) async fn serve_with(
             tokio::time::sleep(Duration::from_millis(100)).await; // e.g. too many open files
             continue;
         };
-        let src = source(from.ip());
+        let (ip, src) = (from.ip(), source(from.ip()));
         let Some((stranger, kick)) = pools.stranger(from.ip()) else {
             continue; // over the per-source limit: drop the new connection
         };
@@ -335,7 +338,7 @@ pub(crate) async fn serve_with(
                     pools.busy(seq);
                 }
                 let (ctx, fp) = (ctx.clone(), fp.clone());
-                async move { Ok::<_, std::convert::Infallible>(handle(ctx, &fp, src, req).await) }
+                async move { Ok::<_, std::convert::Infallible>(handle(ctx, &fp, src, ip, req).await) }
             });
             // Unpaired devices get one request per connection (pairing opens one per step).
             let _ = hyper::server::conn::http1::Builder::new()
@@ -508,7 +511,13 @@ async fn library(
     }
 }
 
-async fn handle(ctx: Arc<Ctx>, fp: &str, src: IpAddr, req: Request<Incoming>) -> Response<Body> {
+async fn handle(
+    ctx: Arc<Ctx>,
+    fp: &str,
+    src: IpAddr,
+    ip: IpAddr,
+    req: Request<Incoming>,
+) -> Response<Body> {
     let path = req.uri().path().to_string();
     match (req.method(), path.as_str()) {
         (&Method::POST, "/v1/pair/start") => return pair_start(&ctx, fp, src, req).await,
@@ -518,6 +527,7 @@ async fn handle(ctx: Arc<Ctx>, fp: &str, src: IpAddr, req: Request<Incoming>) ->
     let Some(peer) = ctx.host.peer(fp) else {
         return status(StatusCode::FORBIDDEN);
     };
+    ctx.host.seen(&peer, ip);
     if !ctx.host.sharing() {
         return status(StatusCode::SERVICE_UNAVAILABLE);
     }
@@ -886,6 +896,8 @@ pub(crate) mod fake {
         pub asked: Vec<(String, String)>,
         pub progress: Vec<(String, ProgressUpdate)>,
         pub watching: Vec<Option<String>>,
+        /// Paired devices' requests, by sender address (`Host::seen`).
+        pub seen: Vec<IpAddr>,
         /// Dialog futures not dropped yet; `overlapped` when a dialog was asked for while one was.
         pub live: Arc<std::sync::atomic::AtomicUsize>,
         pub overlapped: bool,
@@ -960,6 +972,9 @@ pub(crate) mod fake {
         }
         fn snapshot(&self) -> Arc<Snapshot> {
             self.snapshot.lock().unwrap().clone()
+        }
+        fn seen(&self, _from: &Peer, ip: IpAddr) {
+            self.state.lock().unwrap().seen.push(ip);
         }
         fn peer(&self, fingerprint: &str) -> Option<Peer> {
             let s = self.state.lock().unwrap();

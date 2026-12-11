@@ -378,6 +378,9 @@ mod tests {
         let c = Client::new(b.clone(), addr, peer.fingerprint.clone());
         let lib = c.library(0, Duration::ZERO).await.unwrap().unwrap();
         assert_eq!(lib.titles.len(), 1);
+        // A paired device's request tells the host it is on, and from where.
+        let localhost: std::net::IpAddr = "127.0.0.1".parse().unwrap();
+        assert_eq!(host.state.lock().unwrap().seen, [localhost]);
         assert!(c.library(lib.version, Duration::ZERO).await.unwrap().is_none());
 
         // A waiting request: "no change" when the wait ends, the new library as soon as it changes.
@@ -442,6 +445,7 @@ mod tests {
         let err = wrong.library(0, Duration::ZERO).await.unwrap_err().to_string();
         assert_eq!(err, "This device's identity changed. Pair it again.");
 
+        let seen = host.state.lock().unwrap().seen.len();
         let (stranger, _ds) = identity();
         let err = Client::new(stranger, addr, a.fingerprint.clone())
             .library(0, Duration::ZERO)
@@ -451,6 +455,7 @@ mod tests {
             err.to_string(),
             "That device does not allow this device. Pair it again."
         );
+        assert_eq!(host.state.lock().unwrap().seen.len(), seen, "a stranger is not seen");
 
         host.state.lock().unwrap().sharing = false;
         assert_eq!(

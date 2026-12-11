@@ -243,6 +243,10 @@ struct Svc {
     found: Mutex<HashMap<String, Found>>,
     /// Paired devices whose last library request worked.
     online: Mutex<HashSet<String>>,
+    /// Last known address of each paired device: kept when it leaves the network (a computer
+    /// that shuts down says goodbye, and the network search may not find it again for a long
+    /// time), and saved, so it is tried at once after a restart. `share/addresses.json`.
+    addresses: Mutex<HashMap<String, std::net::SocketAddr>>,
     /// Cached libraries of paired devices (image names point into their cache), by id.
     remote: Mutex<BTreeMap<String, WireLibrary>>,
     /// Peers whose images are being downloaded.
@@ -269,6 +273,13 @@ struct Svc {
 /// Waits 10 s, or less when woken.
 async fn pause(wake: &mut tokio::sync::watch::Receiver<()>) {
     let _ = tokio::time::timeout(Duration::from_secs(10), wake.changed()).await;
+}
+
+fn save_addresses(all: &HashMap<String, std::net::SocketAddr>) {
+    let file = share::dir().join("addresses.json");
+    if let Err(e) = std::fs::write(&file, serde_json::to_vec(all).unwrap_or_default()) {
+        eprintln!("kinora: could not save {}: {e}", file.display());
+    }
 }
 
 fn peer_dir(id: &str) -> PathBuf {
@@ -349,6 +360,9 @@ impl Svc {
             sharing: AtomicBool::new(options().enabled),
             found: Mutex::default(),
             online: Mutex::default(),
+            addresses: Mutex::new(
+                std::fs::read(dir.join("addresses.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default(),
+            ),
             remote: Mutex::new(remote),
             fetching: Mutex::default(),
             fetched: Mutex::default(),
@@ -367,21 +381,36 @@ impl Svc {
         self.peers.lock().unwrap().get(id).cloned()
     }
 
-    /// A pinned client for paired device `id`, when it is on the network.
+    /// A pinned client for paired device `id`, at its last known address.
     fn client(&self, id: &str) -> Option<Client> {
         let p = self.peer(id)?;
-        let addr = self.found.lock().unwrap().get(id)?.addr;
+        let addr = *self.addresses.lock().unwrap().get(id)?;
         Some(Client::new(self.id.clone(), addr, p.fingerprint).named(&p.name))
+    }
+
+    /// Keeps `addr` as paired device `id`'s address; true when it is new.
+    fn remember(&self, id: &str, addr: std::net::SocketAddr) -> bool {
+        let mut all = self.addresses.lock().unwrap();
+        if all.get(id) == Some(&addr) {
+            return false;
+        }
+        all.insert(id.to_string(), addr);
+        save_addresses(&all);
+        true
+    }
+
+    fn is_online(&self, id: &str) -> bool {
+        self.online.lock().unwrap().contains(id)
     }
 
     fn discovered(&self, ev: DiscoveryEvent) {
         match ev {
             DiscoveryEvent::Found(f) => {
-                let paired = self.peer(&f.id).is_some();
                 let (id, addr) = (f.id.clone(), f.addr);
-                let old = self.found.lock().unwrap().insert(id, f);
-                // Only a new address: announcements repeat, and a wake restarts every waiting request.
-                if paired && old.is_none_or(|o| o.addr != addr) {
+                self.found.lock().unwrap().insert(id.clone(), f);
+                // A wake restarts every waiting request, and announcements repeat: only for a
+                // new address, or a device shown as off.
+                if self.peer(&id).is_some() && (self.remember(&id, addr) | !self.is_online(&id)) {
                     self.wake();
                 }
             }
@@ -399,7 +428,9 @@ impl Svc {
         if !self.sharing() || self.server.lock().unwrap().is_some() {
             return;
         }
-        let listener = match tokio::net::TcpListener::bind(("0.0.0.0", share::PORT)).await {
+        // KINORA_SHARE_PORT: for running two copies on one computer (tests).
+        let wanted = std::env::var("KINORA_SHARE_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(share::PORT);
+        let listener = match tokio::net::TcpListener::bind(("0.0.0.0", wanted)).await {
             Ok(l) => Ok(l),
             Err(_) => tokio::net::TcpListener::bind(("0.0.0.0", 0)).await,
         };
@@ -688,6 +719,18 @@ impl Host for Svc {
         });
     }
 
+    /// Knock knock: a request from a device shown as off means it is back. Ask it for its library
+    /// at once, at the address it called from (its port as last known), instead of waiting for
+    /// the network search or the next retry.
+    fn seen(&self, from: &Peer, ip: std::net::IpAddr) {
+        if self.is_online(&from.id) {
+            return;
+        }
+        let port = self.addresses.lock().unwrap().get(&from.id).map_or(share::PORT, |a| a.port());
+        self.remember(&from.id, std::net::SocketAddr::new(ip, port));
+        self.wake();
+    }
+
     fn watching(&self, from: &Peer, item: Option<&str>) {
         match item {
             Some(item) => {
@@ -756,7 +799,7 @@ pub fn reachable(id: &str) -> bool {
     let Some(s) = svc() else { return false };
     // One lock at a time (`refresh` takes found before online).
     let online = s.online.lock().unwrap().contains(id);
-    online && s.found.lock().unwrap().contains_key(id)
+    online && s.addresses.lock().unwrap().contains_key(id)
 }
 
 /// Watch progress for an item of paired device `peer`: queued, and sent at once when it can be.
@@ -840,6 +883,7 @@ fn pair(svc: &'static Arc<Svc>, found: Found) {
         svc.connecting.lock().unwrap().take();
         match r {
             Ok(peer) => {
+                svc.remember(&peer.id, found.addr);
                 svc.peers.lock().unwrap().add(peer);
                 svc.wake();
                 queue(move |s| s.close_dialog("connect"));
@@ -864,6 +908,12 @@ fn unpair(svc: &Arc<Svc>, id: &str) {
     svc.peers.lock().unwrap().remove(id);
     svc.remote.lock().unwrap().remove(id);
     svc.online.lock().unwrap().remove(id);
+    {
+        let mut all = svc.addresses.lock().unwrap();
+        if all.remove(id).is_some() {
+            save_addresses(&all);
+        }
+    }
     svc.watching.lock().unwrap().remove(id);
     let queued = svc.outbox.lock().unwrap().pending(id);
     svc.outbox.lock().unwrap().sent(id, &queued);
