@@ -32,6 +32,16 @@ Films on the desktop, but you are on the laptop? Kinora streams them over your h
 
 Only devices you allowed can see your library, and everything between them is encrypted. With sharing on, closing the window keeps Kinora in the system tray.
 
+### Away from home
+
+Kinora can also reach your devices over the internet. A small server you host, **kinora-connect**, only introduces the devices to each other; the video goes straight from one device to the other.
+
+1. Host the server: build it with `sh packaging/connect/build.sh` (one static Linux binary, about 2 MB RAM), copy it to a server, run it (`packaging/connect/kinora-connect.service` is a systemd unit) and open UDP port 47823. It prints the text to paste into Kinora.
+2. On both devices: **Settings → Sharing → Over the internet** → turn on **Connect over the internet** and paste the server's text.
+3. Devices already paired at home now also find each other away from home. To pair from far away: **Get a code** on the computer with the films, and type it under **Have a code?** on the other one.
+
+Some networks (for example two strict mobile networks) cannot connect directly; Kinora then says so.
+
 ## Install
 
 | | |

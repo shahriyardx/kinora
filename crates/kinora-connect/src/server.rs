@@ -139,6 +139,7 @@ fn server_config(key: Key) -> io::Result<quinn::ServerConfig> {
         .receive_window(32_768u32.into())
         .send_window(65_536)
         .datagram_receive_buffer_size(None)
+        .mtu_discovery_config(None)
         .max_idle_timeout(Some(Duration::from_secs(60).try_into().expect("idle timeout")));
     config.transport_config(Arc::new(t));
     Ok(config)
@@ -393,7 +394,7 @@ async fn serve(state: &Arc<State>, incoming: quinn::Incoming) {
     let Ok(Ok(Some(Up::Hello))) = timeout(HELLO_TIMEOUT, read::<Up>(&mut recv)).await else {
         return conn.close(1u32.into(), b"hello");
     };
-    let (tx, mut rx) = mpsc::channel::<Down>(32);
+    let (tx, mut rx) = mpsc::channel::<Down>(8);
     let session = state.join(&fp, conn.clone(), tx.clone());
     let writer = tokio::spawn(async move {
         while let Some(m) = rx.recv().await {

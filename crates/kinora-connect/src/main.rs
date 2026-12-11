@@ -9,13 +9,13 @@ Usage: kinora-connect [--listen ADDR] [--data DIR] [--host NAME] [--max N]
   --listen ADDR  UDP address to listen on (default 0.0.0.0:47823)
   --data DIR     where the server's key is kept (default ./kinora-connect-data)
   --host NAME    this server's public name or IP, only to print the exact text to paste
-  --max N        connections in all (default 10000)";
+  --max N        connections in all (default 2000; each takes about 45 KB)";
 
 fn main() -> ExitCode {
     let mut opts = Options {
         listen: ([0, 0, 0, 0], kinora_connect::PORT).into(),
         data: "kinora-connect-data".into(),
-        max: 10_000,
+        max: 2_000,
     };
     let mut host = None;
     let mut args = std::env::args().skip(1);

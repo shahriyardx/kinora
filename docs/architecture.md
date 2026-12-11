@@ -52,6 +52,11 @@ the merged titles in `library.rs`, `kinora://<device>/<item>` targets in the pla
 Its files are in `<data>/share/` (identity, `peers.json`, `settings.json`, `outbox.json`, and per paired device
 its cached library and images under `peers/<id>/`).
 
+Internet sharing ([internet-sharing-design.md](internet-sharing-design.md)) adds `share/net.rs`: one quinn
+(QUIC) endpoint that talks to the connection server and to other devices, which reach the same routes over
+QUIC streams (`Server::serve_quic`). The connection server is its own crate, `crates/kinora-connect` (wire
+messages for the app, and the server binary).
+
 ## Where things are saved
 
 | System | Data (`library.json`, `settings.json`, images, plugins) | Cache |

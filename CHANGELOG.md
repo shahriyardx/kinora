@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Sharing over the internet: paired devices reach each other away from home through a connection server you host (kinora-connect, in this repository). It only introduces the devices; videos go straight between them. Pair from far away with a one-time code. Settings → Sharing → Over the internet
+
 ## 0.1.2 - 2026-12-12
 - Download films and series from another computer: right-click → Download (or Download to…), and watch them when that computer is off. Films go into Videos/Kinora/Movies, series into Videos/Kinora/Series, one folder per film and per season; change the folders in Settings → Library. Series download one episode at a time, and each one plays as soon as it is finished. Subtitles next to the file come along, and a stopped download continues where it stopped
 - Sharing: a computer that restarts shows as connected again on both sides within a second; before, both could show each other as off until Settings → Sharing was opened

@@ -1,0 +1,27 @@
+# systemd unit for kinora-connect. Install:
+#   sudo install -m 755 kinora-connect-x86_64 /usr/local/bin/kinora-connect
+#   sudo cp kinora-connect.service /etc/systemd/system/
+#   sudo systemctl enable --now kinora-connect
+#   journalctl -u kinora-connect     (shows the text to paste into Kinora)
+# Open UDP port 47823 in the firewall (for example: sudo ufw allow 47823/udp).
+[Unit]
+Description=Kinora connection server (introduces devices for internet sharing)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/kinora-connect --listen 0.0.0.0:47823 --data ${STATE_DIRECTORY}
+DynamicUser=yes
+StateDirectory=kinora-connect
+Restart=on-failure
+MemoryMax=192M
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target

@@ -65,8 +65,14 @@ laptop                       kinora-connect (UDP 47823)                PC
   6-digit check and Allow on the PC still decide, so a guessed code alone gets nothing.
 - The server keeps nothing on disk but its own key, and nothing in memory but the open connections,
   open codes and Rings waiting for an answer (10 s).
-- Limits on the server: message size 4 KiB, 16 connections per IP, 10 000 in all (`--max`),
-  30 dials per connection per minute.
+- Limits on the server: message size 4 KiB, 16 connections per IP address (IPv6: per /64),
+  2000 in all (`--max`), 30 dials and 5 wrong codes per IP address per minute (kept per address,
+  so a device cannot reset them by connecting again).
+- A device's QUIC endpoint lets a stranger open 4 streams at once from the handshake on (a limit
+  lowered later would not take back streams already allowed); a paired device gets 48. Outgoing
+  connections accept no streams from the other side.
+- When dialling a paired device, only the address comes from the server: the connection is pinned
+  to the fingerprint asked for.
 
 ## Parts
 
@@ -83,11 +89,14 @@ length then JSON (ALPN `kinora-connect/1`). Between devices: ALPN `kinora/1`.
 
 ## Server
 
-- Rust, tokio + quinn + rustls (ring). No database, no HTTP. One binary (`x86_64-unknown-linux-musl`,
-  static), a few MB of RAM idle; each connected device costs a few KB (small QUIC windows).
+- Rust, tokio (one thread) + quinn + rustls (ring). No database, no HTTP. One static binary
+  (musl, about 2.2 MB). Measured: 2 MB of RAM idle, 23 MB with 500 devices connected (about 45 KB
+  each, mostly QUIC and TLS state).
 - `kinora-connect [--listen 0.0.0.0:47823] [--data DIR] [--host NAME] [--max N]`. On first start it
   makes its key in `DIR` (default `./kinora-connect-data`) and prints the text to paste into Kinora.
-- Deploy: `packaging/connect/` has the build script and a systemd unit. Open UDP 47823.
+- Deploy: `packaging/connect/build.sh [x86_64|aarch64]` builds `dist/kinora-connect-<arch>` in a
+  `rust:alpine` container; `packaging/connect/kinora-connect.service` is a hardened systemd unit
+  (its journal shows the text to paste). Open UDP 47823.
 
 ## Errors shown
 
@@ -101,7 +110,10 @@ length then JSON (ALPN `kinora-connect/1`). Between devices: ALPN `kinora/1`.
 ## Testing
 
 - Unit: proto round trip and size limit, code format, server rate limits.
-- In-process end-to-end (`kinora-core/tests/net_e2e.rs`): a real kinora-connect on 127.0.0.1 and two
+- In-process end-to-end (`kinora-core/tests/net_e2e.rs`): a real kinora-connect on 127.0.0.1 and
   devices; pair by code, list the library and stream a byte range over QUIC, dial by fingerprint,
-  wrong code, stranger refused.
+  home address that does not answer falls back to the internet, wrong and withdrawn codes, the
+  wrong-code limit, a stranger refused, a server with another key refused, the stranger stream limit.
+- Done once by hand (2026-12-12): two hidden app copies in a private network namespace paired by
+  code through a local kinora-connect and showed each other online.
 - Not testable here: real NATs. The owner must try two devices on different networks.
