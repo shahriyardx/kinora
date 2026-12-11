@@ -243,10 +243,17 @@ struct Svc {
     found: Mutex<HashMap<String, Found>>,
     /// Paired devices whose last library request worked.
     online: Mutex<HashSet<String>>,
-    /// Last known address of each paired device: kept when it leaves the network (a computer
-    /// that shuts down says goodbye, and the network search may not find it again for a long
-    /// time), and saved, so it is tried at once after a restart. `share/addresses.json`.
+    /// Last address where each paired device answered (checked: its pinned identity), kept when
+    /// it leaves the network (a computer that shuts down says goodbye, and the network search
+    /// may not find it again for a long time) and saved, so it is tried at once after a restart.
+    /// `share/addresses.json`.
     addresses: Mutex<HashMap<String, std::net::SocketAddr>>,
+    /// Unchecked addresses of paired devices: from the network search (anyone on the network can
+    /// announce any id) and from their requests. Tried, never saved.
+    hints: Mutex<HashMap<String, std::net::SocketAddr>>,
+    /// When a hint last woke the sync tasks, by device: fake announcements cannot keep
+    /// restarting every waiting request.
+    hinted: Mutex<HashMap<String, Instant>>,
     /// Cached libraries of paired devices (image names point into their cache), by id.
     remote: Mutex<BTreeMap<String, WireLibrary>>,
     /// Peers whose images are being downloaded.
@@ -360,6 +367,8 @@ impl Svc {
             sharing: AtomicBool::new(options().enabled),
             found: Mutex::default(),
             online: Mutex::default(),
+            hints: Mutex::default(),
+            hinted: Mutex::default(),
             addresses: Mutex::new(
                 std::fs::read(dir.join("addresses.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default(),
             ),
@@ -381,22 +390,48 @@ impl Svc {
         self.peers.lock().unwrap().get(id).cloned()
     }
 
-    /// A pinned client for paired device `id`, at its last known address.
-    fn client(&self, id: &str) -> Option<Client> {
+    /// Where to reach paired device `id`: the checked address, else the hint; with `hint`, the
+    /// other way round.
+    fn address(&self, id: &str, hint: bool) -> Option<std::net::SocketAddr> {
+        let checked = self.addresses.lock().unwrap().get(id).copied();
+        let hinted = self.hints.lock().unwrap().get(id).copied();
+        if hint { hinted.or(checked) } else { checked.or(hinted) }
+    }
+
+    /// A pinned client for paired device `id` at `addr`.
+    fn client_at(&self, id: &str, addr: std::net::SocketAddr) -> Option<Client> {
         let p = self.peer(id)?;
-        let addr = *self.addresses.lock().unwrap().get(id)?;
         Some(Client::new(self.id.clone(), addr, p.fingerprint).named(&p.name))
     }
 
-    /// Keeps `addr` as paired device `id`'s address; true when it is new.
-    fn remember(&self, id: &str, addr: std::net::SocketAddr) -> bool {
+    /// A pinned client for paired device `id`, at its last checked address (else a hint).
+    fn client(&self, id: &str) -> Option<Client> {
+        self.client_at(id, self.address(id, false)?)
+    }
+
+    /// Saves `addr` as where paired device `id` answered. Only for checked addresses.
+    fn remember(&self, id: &str, addr: std::net::SocketAddr) {
         let mut all = self.addresses.lock().unwrap();
-        if all.get(id) == Some(&addr) {
-            return false;
+        if all.get(id) != Some(&addr) {
+            all.insert(id.to_string(), addr);
+            save_addresses(&all);
         }
-        all.insert(id.to_string(), addr);
-        save_addresses(&all);
-        true
+    }
+
+    /// An unchecked address for paired device `id`. Wakes the sync tasks when it is new or the
+    /// device is shown as off, at most every 2 s per device.
+    fn hint(&self, id: &str, addr: std::net::SocketAddr) {
+        let new = self.hints.lock().unwrap().insert(id.to_string(), addr) != Some(addr);
+        if !new && self.is_online(id) {
+            return;
+        }
+        let mut hinted = self.hinted.lock().unwrap();
+        if hinted.get(id).is_some_and(|t| t.elapsed() < Duration::from_secs(2)) {
+            return;
+        }
+        hinted.insert(id.to_string(), Instant::now());
+        drop(hinted);
+        self.wake();
     }
 
     fn is_online(&self, id: &str) -> bool {
@@ -408,10 +443,8 @@ impl Svc {
             DiscoveryEvent::Found(f) => {
                 let (id, addr) = (f.id.clone(), f.addr);
                 self.found.lock().unwrap().insert(id.clone(), f);
-                // A wake restarts every waiting request, and announcements repeat: only for a
-                // new address, or a device shown as off.
-                if self.peer(&id).is_some() && (self.remember(&id, addr) | !self.is_online(&id)) {
-                    self.wake();
+                if self.peer(&id).is_some() {
+                    self.hint(&id, addr);
                 }
             }
             DiscoveryEvent::Lost(id) => {
@@ -518,8 +551,10 @@ impl Svc {
     /// idle device costs one request every 25 s. Older versions answer at once: asked every 10 s.
     async fn sync(self: Arc<Self>, id: String) {
         let mut wake = self.poll.subscribe();
+        // After a failure the other address is tried: a hint may be fake, a checked one old.
+        let mut hint = false;
         while let Some(p) = self.peer(&id) {
-            let Some(c) = self.client(&id) else {
+            let Some((c, addr)) = self.address(&id, hint).and_then(|a| Some((self.client_at(&id, a)?, a))) else {
                 self.set_online(&id, false, false);
                 pause(&mut wake).await;
                 continue;
@@ -537,6 +572,8 @@ impl Svc {
             };
             match answer {
                 Ok(lib) => {
+                    self.remember(&id, addr); // answered with its pinned identity
+                    hint = false;
                     let old_version = lib.is_none() && asked.elapsed() < Duration::from_secs(2);
                     let new = match lib {
                         Some(lib) => self.keep_library(&p, lib).await,
@@ -553,6 +590,7 @@ impl Svc {
                     if self.set_online(&id, false, false) {
                         eprintln!("kinora: {}: {e}", p.name);
                     }
+                    hint = !hint;
                     pause(&mut wake).await;
                 }
             }
@@ -726,9 +764,8 @@ impl Host for Svc {
         if self.is_online(&from.id) {
             return;
         }
-        let port = self.addresses.lock().unwrap().get(&from.id).map_or(share::PORT, |a| a.port());
-        self.remember(&from.id, std::net::SocketAddr::new(ip, port));
-        self.wake();
+        let port = self.address(&from.id, false).map_or(share::PORT, |a| a.port());
+        self.hint(&from.id, std::net::SocketAddr::new(ip, port));
     }
 
     fn watching(&self, from: &Peer, item: Option<&str>) {
@@ -883,7 +920,7 @@ fn pair(svc: &'static Arc<Svc>, found: Found) {
         svc.connecting.lock().unwrap().take();
         match r {
             Ok(peer) => {
-                svc.remember(&peer.id, found.addr);
+                svc.remember(&peer.id, found.addr); // pairing checked its identity there
                 svc.peers.lock().unwrap().add(peer);
                 svc.wake();
                 queue(move |s| s.close_dialog("connect"));
@@ -914,6 +951,7 @@ fn unpair(svc: &Arc<Svc>, id: &str) {
             save_addresses(&all);
         }
     }
+    svc.hints.lock().unwrap().remove(id);
     svc.watching.lock().unwrap().remove(id);
     let queued = svc.outbox.lock().unwrap().pending(id);
     svc.outbox.lock().unwrap().sent(id, &queued);
