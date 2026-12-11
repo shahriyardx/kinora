@@ -154,7 +154,8 @@ async fn run(title: &str, paths: &[String], into: Option<&Path>) -> Result<(), S
             })?;
             // Subtitles next to the video keep their names, so they are found with it.
             for (n, sub) in i.subs.iter().enumerate() {
-                let file = dir.join(download::safe_name(sub));
+                let Some(name) = download::subtitle_name(sub) else { continue };
+                let file = dir.join(name);
                 if !file.exists()
                     && let Err(e) = c.download(&i.id, Some(n), &file, |_, _| {}).await
                 {

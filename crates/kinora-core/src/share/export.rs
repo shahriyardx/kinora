@@ -210,7 +210,7 @@ pub fn subtitles_next_to(video: &Path) -> Vec<PathBuf> {
             let name = p.file_name().and_then(|n| n.to_str()).unwrap_or_default();
             let ext = p.extension().and_then(|e| e.to_str()).unwrap_or_default();
             name.starts_with(stem)
-                && ["srt", "ass", "ssa", "vtt", "sub"]
+                && crate::share::download::SUBTITLE_EXTENSIONS
                     .iter()
                     .any(|s| ext.eq_ignore_ascii_case(s))
         })
