@@ -30,18 +30,14 @@ Flickable {
         id: content
         width: page.width
 
-        // A style's own hero (Theme.st.hero) instead of the one below. It gets `page`.
-        Loader {
-            id: styledHero
-            width: parent.width; height: item ? item.height : 0   // 0 again when a style drops its hero
-            sourceComponent: Theme.st.hero
-            onLoaded: item.page = page
-        }
+        // A style's own hero (Theme.st.hero) instead of the one below. It gets `page` (this page).
+        Loader { active: !!Theme.st.hero; visible: active; sourceComponent: Theme.st.hero; onLoaded: item.page = page }
+
         // Hero
         Item {
             id: heroBox
-            visible: !styledHero.item
-            width: parent.width; height: Math.max(520, copy.height + 160) + (Theme.st.heroMask ? 80 : 0)
+            visible: !Theme.st.hero
+            width: parent.width; height: Math.max(520, copy.height + 160) + Theme.barShift + (Theme.st.heroMask ? 80 : 0)
             // A style's mask fades the hero into its backdrop (Theme.st.heroMask).
             layer.enabled: !!Theme.st.heroMask
             layer.effect: MultiEffect { maskEnabled: true; maskSource: heroMask.item; maskThresholdMin: 0.5; maskSpreadAtMin: 1 }
@@ -110,11 +106,11 @@ Flickable {
                 }
             }
 
-            DeviceChips { shell: page.shell; x: 40; y: 94; width: parent.width - 80 }
+            DeviceChips { shell: page.shell; x: 40; y: 94 + Theme.barShift; width: parent.width - 80 }
             Column {
                 id: copy
                 visible: !!page.hero
-                x: 40; y: 140
+                x: 40; y: 140 + Theme.barShift
                 width: Math.min(600, parent.width - 80)
                 spacing: 0
                 Notice { bottomPadding: 14 }
@@ -275,7 +271,7 @@ Flickable {
         Text {
             text: row.heading
             color: Theme.text
-            font.family: Theme.display; font.pixelSize: 19; font.weight: Font.Bold
+            font.family: Theme.display; font.pixelSize: Theme.st.shelfSize; font.weight: Theme.st.shelfWeight; font.italic: Theme.st.shelfItalic
             textFormat: Text.PlainText
         }
         // As many cards as fit the width, then the next row (no sideways scrolling).

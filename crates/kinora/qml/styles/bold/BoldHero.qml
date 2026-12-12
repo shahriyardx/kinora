@@ -6,6 +6,7 @@ import app.kinora
 Item {
     id: hero
     property var page: null
+    width: page ? page.width : 0
     readonly property var t: page ? page.hero : null
     readonly property var it: page ? page.item : null
     readonly property int pad: 40

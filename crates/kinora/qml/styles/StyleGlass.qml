@@ -20,6 +20,14 @@ KStyle {
 
     round: 1.7
 
+    // Top bar 40 px down, like the pages' 40 px side padding; the search box lines up with the
+    // sidebar's logo. The tools on the right sit on a dark glass capsule, clear over any picture.
+    barTop: 40
+    toolsFill: "#80101826"
+    barRight: 46   // the capsule's edge 40 px in, like the pages' content
+    // Home and title pages in Glass's white, not each poster's colours.
+    posterColors: false
+
     // Landscape cards: a backdrop (else the poster) on a glass plate with 10 px padding.
     // posterAspect is the whole card minus the caption, so the picture inside is about 3:2.
     posterAspect: 0.65

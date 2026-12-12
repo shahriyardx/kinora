@@ -68,10 +68,6 @@ QtObject {
     // Theme.lineWidth the outline: boxes on the pages get outlines instead of pale tints.
     // Hover and highlight fill (Theme.hover, button and chip hover); transparent = Ambient's tint.
     property color highlight: "transparent"
-    // The faded backdrop picture on a title's page; false = none (the page starts at the usual heading height).
-    property bool titleBackdrop: true
-    // Replaces Home's hero (the title on top). Gets `page` (HomePage: hero, item, started, shell, minutes()).
-    property Component hero: null
 
     // Swiss
     // Buttons and chips as 1 px boxes in the text colour (no fill); accent buttons and picked chips
@@ -101,4 +97,21 @@ QtObject {
     property bool grayImages: false
     // The soft drop shadow under the poster on a title's page.
     property bool softShadows: true
+
+    // Glass
+    // A capsule behind the tool buttons on the right of the top bar, so they stay clear over
+    // pictures (Home's hero); transparent = none. Its border is Theme.line.
+    property color toolsFill: "transparent"
+
+    // Magazine
+    // Replaces Home's hero (the big picture at the top). The item gets `property var page` (HomePage:
+    // `shell`, `hero` the title Ambient would show, `continuing`, `recent`) and sizes itself.
+    property Component hero: null
+    // Home's row headings ("Continue watching", "Recently added").
+    property int shelfSize: 19
+    property int shelfWeight: Font.Bold
+    property bool shelfItalic: false
+    // A title's details page: the backdrop photo behind the top; the font of its overview ("" = ui).
+    property bool titleBackdrop: true
+    property string proseFont: ""
 }

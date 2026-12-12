@@ -62,7 +62,7 @@ Flickable {
 
     Column {
         id: content
-        x: 40; y: Theme.st.titleBackdrop ? 150 : 96 + Theme.barShift   // without the backdrop: where other pages start
+        x: 40; y: (Theme.st.titleBackdrop ? 150 : 96) + Theme.barShift
         width: page.width - 80
         spacing: 26
 
@@ -100,6 +100,7 @@ Flickable {
                     visible: text !== ""
                     text: page.title.overview
                     color: Theme.soft
+                    font.family: Theme.st.proseFont || Theme.ui
                     font.pixelSize: 15
                     lineHeight: 1.25
                     wrapMode: Text.Wrap
