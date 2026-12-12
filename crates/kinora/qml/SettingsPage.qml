@@ -291,6 +291,58 @@ Flickable {
 
         // ---- General ----
         Section {
+            visible: page.tab === "General"; title: "Appearance"
+            Flow {
+                width: parent.width
+                topPadding: 12; bottomPadding: 12
+                spacing: 12
+                Repeater {
+                    model: ["system"].concat(Theme.order)
+                    delegate: AbstractButton {
+                        id: sw
+                        required property string modelData
+                        readonly property bool on: Theme.chosen === modelData
+                        readonly property var look: Theme.themes[modelData === "system" ? "ambient" : modelData]
+                        readonly property string label: modelData === "system" ? "Follow system" : look.name
+                        width: 108; height: 92
+                        hoverEnabled: true
+                        focusPolicy: Qt.TabFocus
+                        Accessible.name: label + " theme"
+                        Keys.onReturnPressed: clicked()
+                        onClicked: Config.set("theme", modelData)
+                        background: null
+                        contentItem: Column {
+                            spacing: 6
+                            // A small picture of the theme: background, sidebar, two text lines, accent dot.
+                            Rectangle {
+                                width: 108; height: 66; radius: 10
+                                color: sw.look.bg
+                                border.width: sw.on || sw.visualFocus ? 2 : 1
+                                border.color: sw.on || sw.visualFocus ? Theme.accent : sw.hovered ? Theme.alpha(Theme.accent, 0.5) : Theme.line
+                                Rectangle { x: 3; y: 3; width: 24; height: parent.height - 6; radius: 7; color: sw.look.side }
+                                Rectangle { x: 36; y: 16; width: 50; height: 6; radius: 3; color: sw.look.text }
+                                Rectangle { x: 36; y: 28; width: 34; height: 6; radius: 3; color: sw.look.muted }
+                                Rectangle { x: 36; y: 42; width: 14; height: 14; radius: 7; color: sw.look.accent }
+                                // Follow system: the right half shows Daylight.
+                                Rectangle {
+                                    visible: sw.modelData === "system"
+                                    x: parent.width / 2; y: 3; width: parent.width / 2 - 3; height: parent.height - 6; radius: 7
+                                    color: Theme.themes.daylight.bg
+                                    Rectangle { x: 14; y: 39; width: 14; height: 14; radius: 7; color: Theme.themes.daylight.accent }
+                                }
+                            }
+                            KText {
+                                width: 108; horizontalAlignment: Text.AlignHCenter
+                                text: sw.label
+                                font.pixelSize: 12; font.weight: sw.on ? Font.DemiBold : Font.Normal
+                                color: sw.on ? Theme.text : Theme.muted
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Section {
             visible: page.tab === "General"; title: "Updates"
             Line {
                 label: "Kinora " + Prefs.version
@@ -298,8 +350,8 @@ Flickable {
             }
             Toggle { label: "Check for new versions on launch"; key: "autoCheckUpdates" }
         }
-        // No "Interface" section: "Appearance" is left out because the desktop design is dark only, and "Quit Kinora
-        // when the last window closes" because without a dock or menu bar on Linux/Windows closing the window always quits.
+        // No "Quit Kinora when the last window closes": without a dock or menu bar on Linux/Windows
+        // closing the window always quits.
         Section {
             visible: page.tab === "General"; title: "Power"
             Toggle { label: "Keep the display awake while playing"; key: "keepAwake" }
