@@ -21,15 +21,13 @@ version=$(sed -n 's/^version *= *"\(.*\)"/\1/p' "$repo/Cargo.toml" | head -n 1)
 arch=$(uname -m)
 # `--container aarch64` on an x86_64 machine builds the ARM64 tarball under QEMU emulation
 # (needs qemu-user-static / binfmt for aarch64; slow, but no ARM machine needed).
-platform=
 if [ "${1:-}" = --container ] && [ -n "${2:-}" ] && [ "$2" != "$arch" ]; then
     arch=$2
-    platform="--platform linux/arm64"
 fi
 case $arch in
-x86_64) qt_host=linux qt_arch=linux_gcc_64 qt_dir=gcc_64 go_arch=amd64 ld_tag=x86-64 base=debian:12 ;;
+x86_64) qt_host=linux qt_arch=linux_gcc_64 qt_dir=gcc_64 go_arch=amd64 ld_tag=x86-64 base=debian:12 platform="--platform linux/amd64" ;;
 # Qt's ARM64 build is made on Ubuntu 24.04 and does not run on older glibc, so this one needs glibc 2.39+.
-aarch64 | arm64) arch=aarch64 qt_host=linux_arm64 qt_arch=linux_gcc_arm64 qt_dir=gcc_arm64 go_arch=arm64 ld_tag=AArch64 base=ubuntu:24.04 ;;
+aarch64 | arm64) arch=aarch64 qt_host=linux_arm64 qt_arch=linux_gcc_arm64 qt_dir=gcc_arm64 go_arch=arm64 ld_tag=AArch64 base=ubuntu:24.04 platform="--platform linux/arm64" ;;
 *) echo "Kinora for Linux builds on x86_64 or aarch64, not $arch." >&2; exit 1 ;;
 esac
 
@@ -61,7 +59,9 @@ RUN python3 -m venv /opt/aqt && /opt/aqt/bin/pip install --quiet aqtinstall==3.3
 RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal
 RUN curl -fsSL https://go.dev/dl/go$go_version.linux-$go_arch.tar.gz | tar -C /usr/local -xz
 EOF
-    # shellcheck disable=SC2086 # $platform is empty or one --platform option
+    # Always this CPU's base image: one name (debian:12) is shared by every CPU type, and a
+    # container test for another CPU can leave that one behind under it.
+    # shellcheck disable=SC2086 # $platform is one --platform option
     "$engine" build $platform -t kinora-build:debian12-$arch "$ctx"
     # Docker runs as real root, so hand the files back to the caller afterwards
     # (rootless podman's root already is the caller).

@@ -12,7 +12,11 @@ Item {
     // The library title a download belongs to (its poster, kind and year).
     function titleOf(d) { return page.shell.allTitles.find(t => t.id === d.title || t.items.some(i => d.paths.includes(i.path))) || null }
     function size(bytes) {
-        return bytes >= 1e9 ? (bytes / 1e9).toFixed(1) + " GB/s" : bytes >= 1e6 ? (bytes / 1e6).toFixed(1) + " MB/s" : Math.round(bytes / 1e3) + " KB/s"
+        return bytes >= 1e9 ? (bytes / 1e9).toFixed(1) + " GB" : bytes >= 1e6 ? Math.round(bytes / 1e6) + " MB" : Math.round(bytes / 1e3) + " KB"
+    }
+    // "320 MB of 700 MB" of the file being downloaded ("episode …" in a series), or "" before it starts.
+    function sizes(d) {
+        return d.size > 0 ? (d.count > 1 ? "episode " : "") + size(d.done) + " of " + size(d.size) : ""
     }
     function timeLeft(s) {  // not "left": that is an Item anchor line
         return s < 60 ? "under a minute left" : s < 3600 ? Math.round(s / 60) + " min left"
@@ -123,9 +127,9 @@ Item {
                         width: parent.width - (row.running ? x : 0)
                         elide: Text.ElideRight; font.pixelSize: 13
                         color: row.failed ? Theme.danger : Theme.dim
-                        text: row.running ? " · " + (row.d.speed > 0 ? page.size(row.d.speed) : "Starting…")
-                                            + (row.d.eta > 0 ? " · " + page.timeLeft(row.d.eta) : "")
-                            : row.d.state === "paused" ? "Paused at " + row.percent + "%"
+                        text: row.running ? " · " + [page.sizes(row.d), row.d.speed > 0 ? page.size(row.d.speed) + "/s" : "Starting…",
+                                                   row.d.eta > 0 ? page.timeLeft(row.d.eta) : ""].filter(s => s).join(" · ")
+                            : row.d.state === "paused" ? ["Paused at " + row.percent + "%", page.sizes(row.d)].filter(s => s).join(" · ")
                             : row.d.state === "queued" ? "Waiting · starts after the one before"
                             : "Stopped · " + row.d.error
                     }

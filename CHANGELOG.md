@@ -5,6 +5,10 @@
 - Delete: right-click a film, series or video (or one episode) and choose Delete… to move its files and their subtitles to the Trash. Only files on this computer
 - A downloaded title no longer shows a second card with Download when neither computer found it on TMDB
 - Sharing: a computer that restarts shows as on again within a second (it could take up to 25 seconds)
+- Downloads show the size, for example "180 MB of 3.0 GB", and the progress on a poster is a thin line
+- Settings: every tab tidied: one setting per row with a line between rows, buttons together on the left, a switch for what each watched folder holds, and Clear Watch History asks first
+- Home, Movies, Series and Videos say what is missing when empty, also for one device, and keep the device chips so you can switch back. Videos has device chips too
+- Sharing: Devices nearby no longer lists this computer
 
 ## 0.1.2 - 2026-12-12
 - Download films and series from another computer: right-click → Download (or Download to…), and watch them when that computer is off. Films go into Videos/Kinora/Movies, series into Videos/Kinora/Series, one folder per film and per season; change the folders in Settings → Library. Series download one episode at a time, and each one plays as soon as it is finished. Subtitles next to the file come along, and a stopped download continues where it stopped

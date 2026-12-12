@@ -52,6 +52,7 @@ Item {
             width: grid.width
             topPadding: 84; bottomPadding: 14
             spacing: 10
+            DeviceChips { shell: page.shell; width: parent.width - 24; visible: page.shell.sharePeers.length > 0 }
             // Folder pills; the sidebar already says which page this is, and the sort button is in the header.
             Item {
                 visible: chipFlow.visible
@@ -146,11 +147,42 @@ Item {
         }
     }
 
-    KText {
+    // Empty for one device: the device chips stay, so another device (or All) can be picked.
+    DeviceChips {
+        visible: page.shown.length === 0 && page.shell.device !== "" && !page.shell.search
+        x: 40; y: 84; width: parent.width - 80
+        shell: page.shell
+    }
+    // Empty: what is missing and how to add it.
+    Column {
         visible: page.shown.length === 0
+        readonly property var peer: page.shell.sharePeers.find(p => p.id === page.shell.device) || null
         anchors.centerIn: parent
-        text: page.shell.search ? "No results" : "No videos yet. Videos you add, or that sit in a folder set to Videos, appear here."
-        color: Theme.muted
-        font.pixelSize: 16
+        width: Math.min(parent.width - 80, 440)
+        spacing: 12
+        Icon { anchors.horizontalCenter: parent.horizontalCenter; name: page.shell.search ? "search" : "clapperboard"; size: 48; opacity: 0.45 }
+        KText {
+            width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
+            font.pixelSize: 20; font.weight: Font.DemiBold
+            text: page.shell.search ? "No results for “" + page.shell.search.trim() + "”"
+                : parent.peer ? "No videos from " + parent.peer.name
+                : page.shell.device === "local" ? "No videos on this device"
+                : "No videos yet"
+        }
+        KText {
+            visible: !page.shell.search
+            width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
+            color: Theme.muted
+            text: parent.peer ? parent.peer.name + " shares no videos. Pick another device above."
+                : "Clips, recordings and anything that is not a film or series go here. Add files, or set a watched folder to Videos in Settings → Library."
+        }
+        Row {
+            visible: !page.shell.search && !parent.peer
+            anchors.horizontalCenter: parent.horizontalCenter
+            topPadding: 6
+            spacing: 10
+            KButton { accent: true; implicitHeight: 42; text: "Add Files"; onClicked: page.shell.addFiles() }
+            KButton { implicitHeight: 42; iconName: "folder"; text: "Add Folder"; onClicked: page.shell.addFolder() }
+        }
     }
 }

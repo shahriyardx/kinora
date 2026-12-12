@@ -55,13 +55,27 @@ Item {
         }
     }
 
-    // Empty: no heading, just what is missing and how to add it.
+    // Empty for one device: the heading and device chips stay, so another device (or All) can be picked.
+    Column {
+        visible: page.list.length === 0 && page.shell.device !== "" && !page.shell.search
+        x: 40; y: 96; width: parent.width - 80
+        spacing: 10
+        Text {
+            text: page.heading
+            color: Theme.text
+            font.family: Theme.display; font.pixelSize: 32; font.weight: Font.ExtraBold; font.letterSpacing: -0.6
+            textFormat: Text.PlainText
+        }
+        DeviceChips { shell: page.shell; width: parent.width }
+    }
+    // Empty: what is missing and how to add it.
     Column {
         visible: page.list.length === 0
         anchors.centerIn: parent
         width: Math.min(parent.width - 80, 420)
         spacing: 12
         readonly property string what: page.shell.section === "series" ? "series" : "movies"
+        readonly property var peer: page.shell.sharePeers.find(p => p.id === page.shell.device) || null
         Icon {
             anchors.horizontalCenter: parent.horizontalCenter
             name: page.shell.search ? "search" : parent.what === "series" ? "tv" : "film"
@@ -69,17 +83,21 @@ Item {
         }
         KText {
             width: parent.width; horizontalAlignment: Text.AlignHCenter
-            text: page.shell.search ? "No results for “" + page.shell.search.trim() + "”" : "No " + parent.what + " yet"
+            text: page.shell.search ? "No results for “" + page.shell.search.trim() + "”"
+                : parent.peer ? "No " + parent.what + " from " + parent.peer.name
+                : page.shell.device === "local" ? "No " + parent.what + " on this device"
+                : "No " + parent.what + " yet"
             font.pixelSize: 20; font.weight: Font.DemiBold
         }
         KText {
             width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
             visible: !page.shell.search
-            text: "Add a folder with your " + parent.what + ". Kinora finds posters and details, and keeps the folder in sync."
+            text: parent.peer ? parent.peer.name + " shares no " + parent.what + ". Pick another device above."
+                : "Add a folder with your " + parent.what + ". Kinora finds posters and details, and keeps the folder in sync."
             color: Theme.muted
         }
         Row {
-            visible: !page.shell.search
+            visible: !page.shell.search && !parent.peer
             anchors.horizontalCenter: parent.horizontalCenter
             topPadding: 6
             spacing: 10
