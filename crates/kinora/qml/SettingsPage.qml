@@ -330,7 +330,7 @@ Flickable {
         id: column
         // Under a top navigation (no sidebar beside it) the column sits in the middle of the window.
         x: page.shell && page.shell.navTop ? Math.max(40, (page.width - width) / 2) : 40
-        y: 32 + Math.max(0, Theme.barShift)   // a style that raises its bar (Cinema) must not push Settings up under its nav
+        y: Theme.st.ownTools ? 40 : 32 + Math.max(0, Theme.barShift)   // under a style's own nav (Cinema) 40; a raised bar must not push Settings up
         width: Math.min(680, page.width - 80)
         spacing: 26
 
