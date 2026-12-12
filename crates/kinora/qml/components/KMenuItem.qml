@@ -33,6 +33,7 @@ MenuItem {
     }
     background: Rectangle {
         radius: Theme.r(8)
-        color: c.highlighted && c.enabled ? Theme.hover : "transparent"
+        // Light styles: a tint of the accent; a grey hover is too faint on a white menu.
+        color: c.highlighted && c.enabled ? (Theme.light ? Theme.alpha(Theme.accent, 0.16) : Theme.hover) : "transparent"
     }
 }
