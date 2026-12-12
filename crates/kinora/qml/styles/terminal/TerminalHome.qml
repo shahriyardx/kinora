@@ -54,7 +54,7 @@ Flickable {
     Column {
         id: content
         x: 40; width: page.width - 80
-        topPadding: 92
+        topPadding: 92 + Theme.barShift
         spacing: 18
 
         KText { text: "> whatnext"; color: Theme.muted; font.pixelSize: 14 }

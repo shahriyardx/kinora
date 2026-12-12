@@ -83,7 +83,7 @@ Item {
 
         header: Column {
             width: list.width
-            topPadding: 92; bottomPadding: 4
+            topPadding: 92 + Theme.barShift; bottomPadding: 4
             spacing: 10
             Row {
                 leftPadding: 8   // in line with the table text
