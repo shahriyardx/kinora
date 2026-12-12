@@ -29,21 +29,23 @@ QtObject {
     readonly property var order: ["ambient", "midnight", "ember", "forest", "plum", "rose", "slate", "daylight", "paper", "mint"]
 
     // Styles (Settings → General → Style): shapes, fonts, layout. One file each in qml/styles.
-    readonly property var styleOrder: ["ambient", "cinema", "glass", "compact", "soft", "bold", "terminal", "magazine", "swiss"]
-    readonly property var styles: ({ ambient: sAmbient, cinema: sCinema, glass: sGlass, compact: sCompact, soft: sSoft,
-                                     bold: sBold, terminal: sTerminal, magazine: sMagazine, swiss: sSwiss })
+    readonly property var styleOrder: ["ambient", "cinema", "glass", "compact", "bold", "terminal", "magazine", "swiss", "catppuccin"]
+    readonly property var styles: ({ ambient: sAmbient, cinema: sCinema, glass: sGlass, compact: sCompact,
+                                     bold: sBold, terminal: sTerminal, magazine: sMagazine, swiss: sSwiss, catppuccin: sCatppuccin })
     property KStyle sAmbient: StyleAmbient {}
     property KStyle sCinema: StyleCinema {}
     property KStyle sGlass: StyleGlass {}
     property KStyle sCompact: StyleCompact {}
-    property KStyle sSoft: StyleSoft {}
     property KStyle sBold: StyleBold {}
     property KStyle sTerminal: StyleTerminal {}
     property KStyle sMagazine: StyleMagazine {}
     property KStyle sSwiss: StyleSwiss {}
+    property KStyle sCatppuccin: StyleCatppuccin {}
     readonly property string styleId: styles[Config.s.style] ? Config.s.style : "ambient"
     // The style in use. The player keeps Ambient whatever the style.
     readonly property KStyle st: inPlayer ? sAmbient : styles[styleId]
+    // How far the style moves the top bar down (KStyle.barTop); pages add it to their top space.
+    readonly property int barShift: st.barTop - 22
     // A corner radius in the style's roundness.
     function r(n) { return n * st.round }
 
@@ -70,7 +72,8 @@ QtObject {
     readonly property color text: colors.text
     readonly property color muted: colors.muted
     readonly property color accent: colors.accent
-    readonly property color onAccent: colors.onAccent
+    // Not "onAccent"/"onImage": QML reads a name starting with "on" + capital as a signal handler.
+    readonly property color accentInk: colors.onAccent
     readonly property color panel: alpha(colors.panel, 0.97)
     // Base of the see-through tints: white on dark themes, black on light ones.
     readonly property color ink: light ? "#000000" : "#ffffff"
@@ -80,16 +83,18 @@ QtObject {
     readonly property color danger: light ? "#c93434" : "#ff6b6b"
     readonly property color good: light ? "#1a8f57" : "#5bd49a"
     // Text and icons drawn on poster images and the dark badges over them: light in every theme.
-    readonly property color onImage: "#f2f5f7"
+    readonly property color imageInk: "#f2f5f7"
 
     // A poster's colours (Library.palettes: dark `tint`, bright `accent`) made fit for the theme:
     // on light themes the tint turns pale and the accent dark, so the hero text stays readable.
     // hslHue is -1 for grey; Math.max keeps it valid.
     function posterTint(c) {
+        if (!st.posterColors) return bg
         const k = Qt.lighter(c, 1)
         return light ? Qt.hsla(Math.max(0, k.hslHue), Math.min(k.hslSaturation, 0.5), 0.92, 1) : k
     }
     function posterAccent(c) {
+        if (!st.posterColors) return accent
         const k = Qt.lighter(c, 1)
         return light ? Qt.hsla(Math.max(0, k.hslHue), k.hslSaturation, 0.34, 1) : k
     }

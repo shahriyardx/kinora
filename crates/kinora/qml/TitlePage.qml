@@ -36,6 +36,10 @@ Flickable {
     Item {
         visible: Theme.st.titleBackdrop
         width: page.width; height: 480
+        // A style's mask fades the picture into its backdrop (Theme.st.heroMask).
+        layer.enabled: !!Theme.st.heroMask
+        layer.effect: MultiEffect { maskEnabled: true; maskSource: backMask.item; maskThresholdMin: 0.5; maskSpreadAtMin: 1 }
+        Loader { id: backMask; anchors.fill: parent; sourceComponent: Theme.st.heroMask; onLoaded: item.fadeFrom = 0.45 }
         Rectangle { anchors.fill: parent; color: page.pal ? Theme.posterTint(page.pal.tint) : Theme.bg }
         Image {
             anchors.fill: parent
@@ -56,7 +60,7 @@ Flickable {
 
     Column {
         id: content
-        x: 40; y: Theme.st.titleBackdrop ? 150 : 96
+        x: 40; y: Theme.st.titleBackdrop ? 150 : 96 + Theme.barShift
         width: page.width - 80
         spacing: 26
 

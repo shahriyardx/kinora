@@ -47,7 +47,7 @@ Item {
         header: Column {
             onHeightChanged: if (!grid.scrolledByUser) Qt.callLater(() => grid.contentY = grid.originY)
             width: grid.avail
-            topPadding: 96; bottomPadding: 16
+            topPadding: 96 + Theme.barShift; bottomPadding: 16
             spacing: 0
             DeviceChips { shell: root.shell; width: parent.width; bottomPadding: 24 }
             Notice { bottomPadding: 24 }

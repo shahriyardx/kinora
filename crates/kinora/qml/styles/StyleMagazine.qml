@@ -22,7 +22,9 @@ KStyle {
     gap: 20
 
     // The search row 40 px under the masthead's rule, as far as the side margin.
-    toolsTop: 18
+    barTop: 40
+    // Pages keep paper and red, not each poster's colours.
+    posterColors: false
     shelfSize: 26
     shelfWeight: Font.Medium
     shelfItalic: true
