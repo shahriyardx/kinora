@@ -25,7 +25,8 @@ QtObject {
 }
 // themes:end
     )
-    readonly property var order: Object.keys(themes)
+    // The order Settings shows them in (QML sorts the keys of `themes`).
+    readonly property var order: ["ambient", "midnight", "ember", "forest", "plum", "rose", "slate", "daylight", "paper", "mint"]
 
     // The setting, and the theme in use: "system" follows the OS (Ambient when dark, Daylight when
     // light); an unknown id shows Ambient.

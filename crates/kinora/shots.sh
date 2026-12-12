@@ -21,7 +21,8 @@ ffmpeg -loglevel error -y -f lavfi -i testsrc2=size=1280x720:rate=24 -t 30 -pix_
 Xvfb :87 -screen 0 1280x760x24 -nolisten tcp &
 xvfb=$!
 sleep 1
-env -u WAYLAND_DISPLAY DISPLAY=:87 QT_QPA_PLATFORM=xcb \
+# QT_FORCE_STDERR_LOGGING: when stderr is a pipe Qt logs to the journal, and the "shot" lines are needed here.
+env -u WAYLAND_DISPLAY DISPLAY=:87 QT_QPA_PLATFORM=xcb QT_FORCE_STDERR_LOGGING=1 \
     XDG_DATA_HOME="$tmp/data" XDG_CONFIG_HOME="$tmp/config" XDG_CACHE_HOME="$tmp/cache" XDG_RUNTIME_DIR="$tmp/run" \
     DBUS_SESSION_BUS_ADDRESS="unix:path=$tmp/run/no-bus" \
     timeout 400 "$bin" --shots="$tmp/clip.mp4" 2>&1 |

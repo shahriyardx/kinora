@@ -44,6 +44,16 @@ fn the_ten_themes_are_there() {
     assert_eq!(light, ["daylight", "mint", "paper"]);
 }
 
+/// Settings shows the themes in the table's order. QML sorts an object's keys, so the order is a
+/// separate list in Theme.qml.
+#[test]
+fn settings_order_is_the_table_order() {
+    let line = THEME_QML.lines().find(|l| l.contains("property var order:")).expect("Theme.qml has no `order` list");
+    let list = &line[line.find('[').expect("order is not a list")..=line.rfind(']').expect("order is not a list")];
+    let order: Vec<String> = serde_json::from_str(list).expect("order is a JSON list of ids");
+    assert_eq!(order, ["ambient", "midnight", "ember", "forest", "plum", "rose", "slate", "daylight", "paper", "mint"]);
+}
+
 #[test]
 fn every_colour_pair_is_readable() {
     let mut bad = Vec::new();
