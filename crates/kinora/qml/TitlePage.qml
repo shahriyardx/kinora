@@ -59,7 +59,7 @@ Flickable {
 
     Column {
         id: content
-        x: 40; y: 150
+        x: 40; y: 150 + Theme.barShift
         width: page.width - 80
         spacing: 26
 

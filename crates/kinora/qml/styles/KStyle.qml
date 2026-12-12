@@ -70,4 +70,9 @@ QtObject {
     // background colour, so they fade into the style's backdrop. The item gets `fadeFrom` (0..1,
     // where the hero's text ends) and its alpha says what of the hero shows. null = no mask.
     property Component heroMask: null
+    // A capsule behind the tool buttons on the right of the top bar, so they stay clear over
+    // pictures (Home's hero); transparent = none. Its border is Theme.line.
+    property color toolsFill: "transparent"
+    // Space between the window's right edge and the top bar's buttons, px.
+    property int barRight: 24
 }
