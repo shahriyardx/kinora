@@ -40,4 +40,12 @@ QtObject {
     property Component library: null   // the poster grid of Movies, Series and search
     property Component card: null      // the inside of a poster card
     property Component backdrop: null  // behind the whole window
+
+    // Catppuccin
+    // Device chips (DeviceChips.qml): the picked one filled with the accent and onAccent text, and a
+    // dot before each device's name in these colours, in turn ([] = no dots).
+    property bool chipFilled: false
+    property var deviceDots: []
+    // Shown in Settings → General under Style (gets the full column width); null = nothing.
+    property Component generalSettings: null
 }
