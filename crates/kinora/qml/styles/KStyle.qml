@@ -55,6 +55,9 @@ QtObject {
     property color screenTint: "transparent"
     // Replaces Home (the hero and rows). The item gets `property var shell` and should be a Flickable.
     property Component home: null
+    // Drawn over every picture 100 px or wider (Poster), e.g. as ASCII art. The item gets
+    // `property var poster` (the Poster: source, name, ready); the image shows until it covers it.
+    property Component picture: null
 
     // Bold
     // Outlines of buttons and chips (KButton, DeviceChips), px, in the text colour; 0 = none.

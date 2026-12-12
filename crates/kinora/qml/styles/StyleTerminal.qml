@@ -29,4 +29,7 @@ KStyle {
     card: Component { TerminalCard {} }
     backdrop: Component { TerminalBackdrop {} }
     home: Component { TerminalHome {} }
+    picture: Component { TerminalPicture {} }
+    // ASCII art made by TerminalPicture, by picture and size.
+    readonly property var asciiCache: ({})
 }
