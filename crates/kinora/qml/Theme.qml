@@ -29,9 +29,9 @@ QtObject {
     readonly property var order: ["ambient", "midnight", "ember", "forest", "plum", "rose", "slate", "daylight", "paper", "mint"]
 
     // Styles (Settings → General → Style): shapes, fonts, layout. One file each in qml/styles.
-    readonly property var styleOrder: ["ambient", "cinema", "glass", "compact", "soft", "bold", "terminal", "magazine", "swiss"]
+    readonly property var styleOrder: ["ambient", "cinema", "glass", "compact", "soft", "bold", "terminal", "magazine", "swiss", "catppuccin"]
     readonly property var styles: ({ ambient: sAmbient, cinema: sCinema, glass: sGlass, compact: sCompact, soft: sSoft,
-                                     bold: sBold, terminal: sTerminal, magazine: sMagazine, swiss: sSwiss })
+                                     bold: sBold, terminal: sTerminal, magazine: sMagazine, swiss: sSwiss, catppuccin: sCatppuccin })
     property KStyle sAmbient: StyleAmbient {}
     property KStyle sCinema: StyleCinema {}
     property KStyle sGlass: StyleGlass {}
@@ -41,6 +41,7 @@ QtObject {
     property KStyle sTerminal: StyleTerminal {}
     property KStyle sMagazine: StyleMagazine {}
     property KStyle sSwiss: StyleSwiss {}
+    property KStyle sCatppuccin: StyleCatppuccin {}
     readonly property string styleId: styles[Config.s.style] ? Config.s.style : "ambient"
     // The style in use. The player keeps Ambient whatever the style.
     readonly property KStyle st: inPlayer ? sAmbient : styles[styleId]
