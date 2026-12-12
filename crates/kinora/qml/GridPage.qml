@@ -40,8 +40,12 @@ Item {
         ScrollBar.vertical: ScrollBar {}
 
         header: Column {
+
+            // A header that grows after loading (chips, a notice) must not leave the page half-scrolled.
+
+            onHeightChanged: if (grid.contentY <= 0) Qt.callLater(grid.positionViewAtBeginning)
             width: grid.width
-            topPadding: 96; bottomPadding: 20
+            topPadding: 96 + Theme.barShift; bottomPadding: 20
             spacing: 10
             Text {
                 text: page.heading
@@ -68,7 +72,7 @@ Item {
     // Empty for one device: the heading and device chips stay, so another device (or All) can be picked.
     Column {
         visible: page.list.length === 0 && page.shell.device !== "" && !page.shell.search
-        x: 40; y: 96; width: parent.width - 80
+        x: 40; y: 96 + Theme.barShift; width: parent.width - 80
         spacing: 10
         Text {
             text: page.heading

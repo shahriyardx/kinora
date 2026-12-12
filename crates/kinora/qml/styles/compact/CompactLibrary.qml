@@ -70,7 +70,7 @@ Item {
         id: headerC
         Column {
             width: lib.width
-            topPadding: 96
+            topPadding: 96 + Theme.barShift
             Item {
                 width: parent.width; height: 34
                 Row {

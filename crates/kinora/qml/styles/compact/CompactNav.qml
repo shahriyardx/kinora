@@ -53,7 +53,7 @@ Rectangle {
             Text {
                 anchors.centerIn: parent
                 text: "K"
-                color: Theme.onAccent
+                color: Theme.accentInk
                 font.family: Theme.display; font.pixelSize: 16; font.weight: Font.Bold
             }
         }

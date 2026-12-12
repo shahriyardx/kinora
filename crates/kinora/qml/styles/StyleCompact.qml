@@ -28,10 +28,12 @@ KStyle {
     gap: 10
     shelfPosterMin: 104
     shelfGap: 10
-    heroOwnColours: true
+    // Home and title pages in the style's colours, an accent Play button.
+    posterColors: false
+    heroPlayAccent: true
     // Pages keep 40 px from the sides; the top bar does the same.
     barTop: 40
-    barInset: 40
+    barRight: 40
 
     // Thin 1 px lines between the rail, bars and rows.
     readonly property color border: "#24262a"

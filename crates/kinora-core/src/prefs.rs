@@ -15,6 +15,8 @@ pub struct Settings {
     pub theme: String,
     /// Desktop style (shapes, fonts, layout): an id from Theme.styleOrder in qml/Theme.qml.
     pub style: String,
+    /// Catppuccin style's flavour: "latte", "frappe", "macchiato" or "mocha".
+    pub flavour: String,
     pub quit_on_close: bool,
     pub keep_awake: bool,
     pub auto_check_updates: bool,
@@ -90,6 +92,7 @@ impl Default for Settings {
             appearance: s("system"),
             theme: s("ambient"),
             style: s("ambient"),
+            flavour: s("mocha"),
             quit_on_close: false,
             keep_awake: true,
             auto_check_updates: true,
@@ -306,6 +309,14 @@ mod tests {
         let s: Settings = serde_json::from_str(r#"{"theme":"no-such-theme"}"#).unwrap();
         assert_eq!(s.theme, "no-such-theme");
         assert!(serde_json::to_string(&s).unwrap().contains(r#""theme":"no-such-theme""#));
+    }
+
+    #[test]
+    fn flavour_defaults_to_mocha_and_is_kept() {
+        assert_eq!(Settings::default().flavour, "mocha");
+        let s: Settings = serde_json::from_str(r#"{"flavour":"latte"}"#).unwrap();
+        assert_eq!(s.flavour, "latte");
+        assert!(serde_json::to_string(&s).unwrap().contains(r#""flavour":"latte""#));
     }
 
     #[test]

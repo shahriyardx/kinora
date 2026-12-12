@@ -48,7 +48,7 @@ Item {
         model: page.list
         ScrollBar.vertical: ScrollBar {}
         header: Column {
-            topPadding: 96; bottomPadding: 24
+            topPadding: 96 + Theme.barShift; bottomPadding: 24
             Text {
                 text: "Downloads"
                 color: Theme.text
@@ -84,6 +84,7 @@ Item {
             width: view.width; height: 112
             radius: Theme.r(12)
             color: Theme.card
+            border.width: Theme.st.outline; border.color: Theme.line   // a style's outline (KStyle.outline)
 
             Poster {
                 id: art
