@@ -200,7 +200,7 @@ Rectangle {
     Loader {
         id: sidebar
         sourceComponent: Theme.st.nav || sidebarC
-        onLoaded: if (item.shell !== undefined) item.shell = ui
+        onLoaded: if ("shell" in item) item.shell = ui   // also when declared without a value
     }
     Component {
         id: sidebarC

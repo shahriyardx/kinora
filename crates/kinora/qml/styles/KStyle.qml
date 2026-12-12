@@ -55,4 +55,9 @@ QtObject {
     property int hardShadow: 0
     // Fill of accent buttons (KButton) with text in Theme.text; transparent = Theme.accent with Theme.onAccent.
     property color buttonAccent: "transparent"
+
+    // Swiss
+    // Buttons and chips as 1 px boxes in the text colour (no fill); accent buttons and picked chips
+    // filled with the text colour. false = Ambient's soft filled pills.
+    property bool lineButtons: false
 }
