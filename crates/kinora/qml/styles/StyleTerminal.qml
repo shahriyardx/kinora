@@ -18,10 +18,13 @@ KStyle {
     headingWeight: Font.Bold
     headingTracking: 0
     round: 0
+    barTop: 24   // under the nav: the same 24 px step as between its lines and the page
     tintIcons: true
     posterColors: false
     screenTint: "#8dffa8"
     lineButtons: true
+    titleBackdrop: false   // the ASCII poster is the picture; no photo behind the title
+    softShadows: false
     captionHeight: 48
 
     nav: Component { TerminalNav {} }
