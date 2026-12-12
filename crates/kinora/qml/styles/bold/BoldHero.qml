@@ -19,11 +19,11 @@ Item {
         id: chips
         active: !!hero.page && hero.page.shell.sharePeers.length > 0
         visible: active
-        x: hero.pad; y: 102
+        x: hero.pad; y: 102 + Theme.barShift   // 120 from the top with barTop 40, as the sidebar
         width: hero.width - 2 * hero.pad
         sourceComponent: DeviceChips { shell: hero.page.shell; width: chips.width }
     }
-    readonly property int textTop: chips.visible ? chips.y + chips.height + 24 : 102
+    readonly property int textTop: chips.visible ? chips.y + chips.height + 24 : 102 + Theme.barShift
 
     // The picture: the backdrop, else the poster.
     readonly property bool wide: !!t && !!t.backdropFile

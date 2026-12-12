@@ -22,7 +22,7 @@ GridView {
 
     header: Column {
         width: grid.width - grid.leftMargin - 40
-        topPadding: 102; bottomPadding: 28   // 120 px from the window top, as the sidebar (the solid bar moves pages down 18)
+        topPadding: 102 + Theme.barShift; bottomPadding: 28   // 120 px from the window top with barTop 40, as the sidebar
         spacing: 14
         Row {
             spacing: 16

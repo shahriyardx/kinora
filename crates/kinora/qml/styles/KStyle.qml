@@ -55,6 +55,9 @@ QtObject {
     property color screenTint: "transparent"
     // Replaces Home (the hero and rows). The item gets `property var shell` and should be a Flickable.
     property Component home: null
+    // Drawn over every picture 100 px or wider (Poster), e.g. as ASCII art. The item gets
+    // `property var poster` (the Poster: source, name, ready); the image shows until it covers it.
+    property Component picture: null
 
     // Bold
     // Outlines of buttons and chips (KButton, DeviceChips), px, in the text colour; 0 = none.
@@ -68,6 +71,7 @@ QtObject {
     // Theme.lineWidth the outline: boxes on the pages get outlines instead of pale tints.
     // Hover and highlight fill (Theme.hover, button and chip hover); transparent = Ambient's tint.
     property color highlight: "transparent"
+    // titleBackdrop and hero: see Magazine below.
 
     // Swiss
     // Buttons and chips as 1 px boxes in the text colour (no fill); accent buttons and picked chips
@@ -87,6 +91,10 @@ QtObject {
     property var deviceDots: []
     // Shown in Settings → General under Style (gets the full column width); null = nothing.
     property Component generalSettings: null
+    // Home hero's play button filled with the accent (accentInk text) instead of the text colour.
+    property bool heroPlayAccent: false
+    // Below a solid top bar (solidBar), a fade from the page colour this many px tall; 0 = none.
+    property int barFade: 0
 
     // Swiss
     // Top bar: the right margin of its buttons, px (its height: barTop above). solidBar: always the

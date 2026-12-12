@@ -133,7 +133,7 @@ Item {
                     border.color: Theme.line; border.width: Theme.lineWidth
                     clip: true
                     Rectangle {
-                        width: parent.width; height: 124; color: Theme.alpha(Theme.accent, 0.06)
+                        width: parent.width; height: 124; color: Theme.light ? Theme.card : Theme.alpha(Theme.accent, 0.06)   // a red or pink tint looks wrong on paper
                         Logo { anchors.centerIn: parent; width: 110; height: 64; src: rc.modelData.channel.logo; iconSize: 32 }
                         Rectangle {
                             x: 8; y: 8; width: liveText.implicitWidth + 12; height: 18; radius: Theme.r(4); color: Qt.rgba(0.9, 0.2, 0.2, 0.9)
