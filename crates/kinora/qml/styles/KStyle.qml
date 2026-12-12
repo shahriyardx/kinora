@@ -78,4 +78,39 @@ QtObject {
     // background colour, so they fade into the style's backdrop. The item gets `fadeFrom` (0..1,
     // where the hero's text ends) and its alpha says what of the hero shows. null = no mask.
     property Component heroMask: null
+
+    // Catppuccin
+    // Device chips (DeviceChips.qml): the picked one filled with the accent and accentInk text, and a
+    // dot before each device's name in these colours, in turn ([] = no dots).
+    property bool chipFilled: false
+    property var deviceDots: []
+    // Shown in Settings → General under Style (gets the full column width); null = nothing.
+    property Component generalSettings: null
+
+    // Swiss
+    // Top bar: the right margin of its buttons, px (its height: barTop above). solidBar: always the
+    // page colour behind it, not only once scrolled; the whole page area then moves down instead.
+    property int barRight: 24
+    property bool solidBar: false
+    // Home hero and title backdrops in black and white, without the poster-coloured glow.
+    property bool grayImages: false
+    // The soft drop shadow under the poster on a title's page.
+    property bool softShadows: true
+
+    // Glass
+    // A capsule behind the tool buttons on the right of the top bar, so they stay clear over
+    // pictures (Home's hero); transparent = none. Its border is Theme.line.
+    property color toolsFill: "transparent"
+
+    // Magazine
+    // Replaces Home's hero (the big picture at the top). The item gets `property var page` (HomePage:
+    // `shell`, `hero` the title Ambient would show, `continuing`, `recent`) and sizes itself.
+    property Component hero: null
+    // Home's row headings ("Continue watching", "Recently added").
+    property int shelfSize: 19
+    property int shelfWeight: Font.Bold
+    property bool shelfItalic: false
+    // A title's details page: the backdrop photo behind the top; the font of its overview ("" = ui).
+    property bool titleBackdrop: true
+    property string proseFont: ""
 }

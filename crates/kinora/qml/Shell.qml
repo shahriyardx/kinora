@@ -272,7 +272,7 @@ Rectangle {
             Item {
                 id: frost
                 anchors.fill: parent
-                opacity: tools.scrolled ? 1 : 0
+                opacity: tools.scrolled || Theme.st.solidBar ? 1 : 0
                 visible: opacity > 0
                 Behavior on opacity { NumberAnimation { duration: 180 } }
                 ShaderEffectSource {
@@ -280,16 +280,17 @@ Rectangle {
                     sourceItem: pages
                     sourceRect: Qt.rect(0, 0, frost.width, frost.height)
                     width: frost.width; height: frost.height
-                    live: frost.visible
+                    live: frost.visible && !Theme.st.solidBar
                     visible: false
                 }
                 MultiEffect {
+                    visible: !Theme.st.solidBar   // its blur reaches 40 px below the bar
                     anchors.fill: parent
                     source: under
                     blurEnabled: true; blur: 1; blurMax: 40
                     saturation: 0.1
                 }
-                Rectangle { anchors.fill: parent; color: Theme.alpha(Theme.bg, 0.4) }
+                Rectangle { anchors.fill: parent; color: Theme.alpha(Theme.bg, Theme.st.solidBar ? 1 : 0.4) }
             }
             // Handlers are not Items: the attached Window must come from their parent.
             DragHandler { target: null; onActiveChanged: if (active) parent.Window.window.startSystemMove() }
@@ -329,7 +330,7 @@ Rectangle {
                 x: back.visible ? 80 : 40; y: Theme.st.barTop
                 // With window buttons (Windows, floating Linux desktops) the corner holds only those:
                 // add and open-link move into the search box, refresh beside it, settings into the sidebar.
-                width: Math.min(Prefs.tiling ? 360 : 460, parent.width - x - (Prefs.tiling ? 240 : 220) - (ui.sortable ? 150 : 0)); height: 40
+                width: Math.min(Prefs.tiling ? 360 : 460, parent.width - x - (Prefs.tiling ? 240 : 220) - (Theme.st.barRight - 24) - (ui.sortable ? 150 : 0)); height: 40
                 radius: Theme.r(10)
                 color: Theme.st.outline > 0 ? Theme.panel : Theme.alpha(Theme.bg, 0.55)
                 border.color: field.activeFocus ? Theme.alpha(Theme.accent, 0.6) : Theme.st.outline > 0 ? Theme.text : Theme.alpha(Theme.ink, 0.09)
@@ -378,7 +379,7 @@ Rectangle {
                 visible: !!ui.guideList
                 spacing: 6
                 y: Theme.st.barTop; height: 40
-                x: (Prefs.tiling ? tilingRow.x : winButtons.visible ? winButtons.x : tools.width) - (Prefs.tiling || winButtons.visible ? 12 : 24) - width
+                x: (Prefs.tiling ? tilingRow.x : winButtons.visible ? winButtons.x : tools.width) - (Prefs.tiling || winButtons.visible ? 12 + (Theme.st.toolsFill.a > 0 ? 6 : 0) : Theme.st.barRight) - width
                 AbstractButton {
                     id: lastBtn
                     visible: !!ui.lastChannel
@@ -427,7 +428,7 @@ Rectangle {
                 text: ui.sortLabel()
                 implicitHeight: 36
                 y: Theme.st.barTop + 2
-                x: (Prefs.tiling ? tilingRow.x : winButtons.visible ? winButtons.x : tools.width) - (Prefs.tiling || winButtons.visible ? 12 : 24) - width
+                x: (Prefs.tiling ? tilingRow.x : winButtons.visible ? winButtons.x : tools.width) - (Prefs.tiling || winButtons.visible ? 12 + (Theme.st.toolsFill.a > 0 ? 6 : 0) : Theme.st.barRight) - width
                 onClicked: {
                     // KMenu builds its entries when created, so make a fresh one each time (like titleMenu).
                     const m = menuC.createObject(ui, { items: ui.sortItems() })
@@ -435,10 +436,19 @@ Rectangle {
                     m.popup(sortBtn, 0, sortBtn.height + 6)
                 }
             }
+            // A style's capsule behind the tools on the right (Theme.st.toolsFill).
+            Rectangle {
+                readonly property Item row: Prefs.tiling ? tilingRow : winButtons
+                visible: Theme.st.toolsFill.a > 0 && row.visible && row.width > 0
+                x: row.x - 6; y: row.y - 6; width: row.width + 12; height: row.height + 12
+                radius: height / 2
+                color: Theme.st.toolsFill
+                border.color: Theme.line
+            }
             Row {
                 id: tilingRow
                 visible: Prefs.tiling
-                anchors { right: parent.right; rightMargin: 24; top: parent.top; topMargin: Theme.st.barTop }
+                anchors { right: parent.right; rightMargin: Theme.st.barRight; top: parent.top; topMargin: Theme.st.barTop }
                 spacing: 6
                 IconButton {
                     id: addBtn
@@ -462,7 +472,7 @@ Rectangle {
             id: winButtons
             // On the search row's centre line (y = 42), with the same side margin as the player's top row.
             visible: Qt.platform.os !== "osx" && !Prefs.tiling
-            anchors { right: parent.right; rightMargin: 24 }
+            anchors { right: parent.right; rightMargin: Theme.st.barRight }
             y: Theme.st.barTop + 20 - height / 2
         }
     }

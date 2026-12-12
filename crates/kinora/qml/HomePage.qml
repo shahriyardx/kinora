@@ -30,10 +30,14 @@ Flickable {
         id: content
         width: page.width
 
+        // A style's own hero (Theme.st.hero) instead of the one below. It gets `page` (this page).
+        Loader { active: !!Theme.st.hero; visible: active; sourceComponent: Theme.st.hero; onLoaded: item.page = page }
+
         // Hero
         Item {
             id: heroBox
-            width: parent.width; height: Math.max(520, copy.height + 160) + (Theme.st.heroMask ? 80 : 0)
+            visible: !Theme.st.hero
+            width: parent.width; height: Math.max(520, copy.height + 160) + Theme.barShift + (Theme.st.heroMask ? 80 : 0)
             // A style's mask fades the hero into its backdrop (Theme.st.heroMask).
             layer.enabled: !!Theme.st.heroMask
             layer.effect: MultiEffect { maskEnabled: true; maskSource: heroMask.item; maskThresholdMin: 0.5; maskSpreadAtMin: 1 }
@@ -54,9 +58,10 @@ Flickable {
                 asynchronous: true
                 sourceSize.width: 1280
                 opacity: 0.9
-                // A poster is only a blurred glow; a backdrop is shown as it is.
-                layer.enabled: !!page.hero && !page.hero.backdropFile
-                layer.effect: MultiEffect { blurEnabled: true; blur: 1; blurMax: 64 }
+                // A poster is only a blurred glow; a backdrop is shown as it is (grey in Theme.st.grayImages).
+                layer.enabled: !!page.hero && !page.hero.backdropFile || Theme.st.grayImages
+                layer.effect: MultiEffect { blurEnabled: !!page.hero && !page.hero.backdropFile; blur: 1; blurMax: 64
+                                            saturation: Theme.st.grayImages ? -1 : 0 }
             }
             Rectangle {   // soften the picture's left edge
                 anchors { left: art.left; top: art.top; bottom: art.bottom }
@@ -68,7 +73,7 @@ Flickable {
                 }
             }
             Shape {   // ambient glow in the poster's colour
-                visible: !!page.hero
+                visible: !!page.hero && !Theme.st.grayImages
                 anchors.fill: parent
                 opacity: art.status === Image.Ready ? 0.35 : 0.8
                 ShapePath {
@@ -101,11 +106,11 @@ Flickable {
                 }
             }
 
-            DeviceChips { shell: page.shell; x: 40; y: 94; width: parent.width - 80 }
+            DeviceChips { shell: page.shell; x: 40; y: 94 + Theme.barShift; width: parent.width - 80 }
             Column {
                 id: copy
                 visible: !!page.hero
-                x: 40; y: 140
+                x: 40; y: 140 + Theme.barShift
                 width: Math.min(600, parent.width - 80)
                 spacing: 0
                 Notice { bottomPadding: 14 }
@@ -191,8 +196,10 @@ Flickable {
                         visible: page.started
                         implicitHeight: 46; implicitWidth: overText.implicitWidth + 44
                         hoverEnabled: true
-                        background: Rectangle { radius: Theme.r(10); color: Theme.alpha(page.accent, over.hovered ? 0.2 : 0.12) }
-                        contentItem: KText { id: overText; text: "Start over"; color: page.accent; font.pixelSize: 15; font.weight: Font.DemiBold
+                        // Theme.st.lineButtons (Swiss): a 1 px box in the text colour.
+                        background: Rectangle { radius: Theme.r(10); border.width: Theme.st.lineButtons ? 1 : 0; border.color: Theme.text
+                                                color: Theme.st.lineButtons ? (over.hovered ? Theme.hover : "transparent") : Theme.alpha(page.accent, over.hovered ? 0.2 : 0.12) }
+                        contentItem: KText { id: overText; text: "Start over"; color: Theme.st.lineButtons ? Theme.text : page.accent; font.pixelSize: 15; font.weight: Font.DemiBold
                                              horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                         scale: pressed ? 0.96 : 1
                         onClicked: Library.play(page.hero.id, page.item.path, true)
@@ -264,7 +271,7 @@ Flickable {
         Text {
             text: row.heading
             color: Theme.text
-            font.family: Theme.display; font.pixelSize: 19; font.weight: Font.Bold
+            font.family: Theme.display; font.pixelSize: Theme.st.shelfSize; font.weight: Theme.st.shelfWeight; font.italic: Theme.st.shelfItalic
             textFormat: Text.PlainText
         }
         // As many cards as fit the width, then the next row (no sideways scrolling).
