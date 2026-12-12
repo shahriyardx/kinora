@@ -578,8 +578,8 @@ Flickable {
         Section {
             visible: page.tab === "Library"; title: "Maintenance"
             Actions {
-                Btn { text: "Refresh All Metadata and Artwork"; onClicked: { Library.refreshAll(); page.confirm = "Refreshing in the background…" } }
-                Btn { text: "Clear Downloaded Images"; onClicked: { Library.clearImages(); page.confirm = "Images cleared. They download again in the background." } }
+                Btn { text: "Refresh Metadata"; onClicked: { Library.refreshAll(); page.confirm = "Refreshing in the background…" } }
+                Btn { text: "Clear Images"; onClicked: { Library.clearImages(); page.confirm = "Images cleared. They download again in the background." } }
                 Btn {
                     text: "Clear Watch History…"
                     onClicked: ask.show("Clear your watch history?", "Kinora forgets what you watched and where you stopped, for every title.",
@@ -705,6 +705,7 @@ Flickable {
                     bottomPadding: 10
                     Line {
                         label: plug.modelData.title + (plug.modelData.version ? "  " + plug.modelData.version : "")
+                        sub: plug.modelData.author ? "by " + plug.modelData.author : ""
                         Btn {
                             visible: !!plug.update
                             accent: true
@@ -736,9 +737,8 @@ Flickable {
                             }
                         }
                     }
-                    KText { visible: text !== ""; width: parent.width; color: Theme.dim; font.pixelSize: 12
-                            text: plug.modelData.author ? "by " + plug.modelData.author : "" }
-                    Note { visible: text !== ""; text: plug.modelData.description }
+                    KText { visible: text !== ""; width: parent.width; color: Theme.muted; font.pixelSize: 13; wrapMode: Text.Wrap
+                            bottomPadding: 4; text: plug.modelData.description }
                     KText {
                         readonly property var result: page.storeResult[plug.modelData.name]
                         visible: !!result; width: parent.width; wrapMode: Text.Wrap; font.pixelSize: 13; bottomPadding: 6
@@ -823,6 +823,7 @@ Flickable {
                     bottomPadding: 10
                     Line {
                         label: item.modelData.title + "  " + item.modelData.version
+                        sub: "by " + item.modelData.author
                         Btn {
                             visible: item.modelData.homepage !== ""
                             text: "Source"
@@ -836,8 +837,8 @@ Flickable {
                             onClicked: page.storeGet(item.modelData.name)
                         }
                     }
-                    KText { width: parent.width; color: Theme.dim; font.pixelSize: 12; text: "by " + item.modelData.author }
-                    Note { text: item.modelData.description }
+                    KText { width: parent.width; color: Theme.muted; font.pixelSize: 13; wrapMode: Text.Wrap; bottomPadding: 4
+                            text: item.modelData.description }
                     KText {
                         readonly property var result: page.storeResult[item.modelData.name]
                         visible: !!result; width: parent.width; wrapMode: Text.Wrap; font.pixelSize: 13
