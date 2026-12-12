@@ -8,7 +8,7 @@ Item {
     id: run
     required property var target         // the Shell
     required property string clip         // a test video for the player shot
-    readonly property var pages: ["home", "movies", "series", "videos", "title", "streams", "downloads", "settings", "player"]
+    readonly property var pages: ["home", "movies", "series", "videos", "title", "streams", "downloads", "discover", "wishlist", "settings", "player"]
     // --shot-styles=cinema,glass: only those styles (all by default), each in its own colours or Ambient's.
     readonly property var looks: {
         const a = (Qt.application.arguments.find(a => a.startsWith("--shot-styles=")) || "").slice(14)
@@ -21,7 +21,7 @@ Item {
         target.settings = page === "settings"
         target.tab = "General"
         target.detail = page === "title" && target.titles.length ? target.titles[0].id : ""
-        if (["home", "movies", "series", "videos", "streams", "downloads"].includes(page)) target.section = page
+        if (["home", "movies", "series", "videos", "streams", "downloads", "discover", "wishlist"].includes(page)) target.section = page
         if (page === "player") Library.open(["file://" + clip])
     }
 
