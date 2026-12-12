@@ -60,4 +60,13 @@ QtObject {
     // Buttons and chips as 1 px boxes in the text colour (no fill); accent buttons and picked chips
     // filled with the text colour. false = Ambient's soft filled pills.
     property bool lineButtons: false
+    // Top bar (search and tools): y of its row and the right margin of its buttons, px. The pages
+    // move down by barTop - 22. solidBar: always the page colour behind it, not only once scrolled.
+    property int barTop: 22
+    property int barRight: 24
+    property bool solidBar: false
+    // Home hero and title backdrops in black and white, without the poster-coloured glow.
+    property bool grayImages: false
+    // The soft drop shadow under the poster on a title's page.
+    property bool softShadows: true
 }

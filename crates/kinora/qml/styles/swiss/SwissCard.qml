@@ -64,7 +64,7 @@ Item {
     }
     KText {
         id: name
-        y: art.height + 10
+        y: art.height + 12
         width: art.width
         text: c.card ? c.card.title.name : ""
         font.pixelSize: 14; font.weight: Font.Bold

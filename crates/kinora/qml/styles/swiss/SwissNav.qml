@@ -8,7 +8,7 @@ Rectangle {
     property var shell: null   // must not be undefined: Shell sets it only when the property exists
     readonly property string placement: "left"
     height: shell ? shell.height : 0
-    width: 184
+    width: 200
     color: Theme.bg
     Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.text }
 
@@ -57,9 +57,10 @@ Rectangle {
         movies: shell.titles.filter(t => t.kind === "movie").length, series: shell.titles.filter(t => t.kind === "series").length,
         videos: shell.videos.length, streams: shell.playlists.length, wishlist: shell.wishlist.length, downloads: shell.downloads.length })
 
+    // Spacing as on the pages: 40 px from the window's left edge and top, 24 px before the rule.
     Column {
-        x: 24; y: 28
-        width: parent.width - 48
+        x: 40; y: Theme.st.barTop
+        width: parent.width - 64
 
         WindowButtons {
             visible: Qt.platform.os === "osx" && !Prefs.tiling
@@ -67,20 +68,23 @@ Rectangle {
             bottomPadding: 12
         }
 
+        // As tall as the search box beside it, so the two share a centre line.
         Text {
+            height: 40
+            verticalAlignment: Text.AlignVCenter
             text: "Kinora"
             color: Theme.text
             font.family: Theme.display; font.pixelSize: 22; font.weight: Font.ExtraBold; font.letterSpacing: -0.8
             textFormat: Text.PlainText
-            bottomPadding: 40
         }
+        Item { width: 1; height: 40 }
 
         Entry {
             visible: !!nav.shell && nav.shell.settings
             back: true; label: "Back"
             onActivated: nav.shell.settings = false
         }
-        Item { visible: !!nav.shell && nav.shell.settings; width: 1; height: 20 }
+        Item { visible: !!nav.shell && nav.shell.settings; width: 1; height: 16 }
         Repeater {
             model: nav.shell && nav.shell.settings ? ["General", "Playback", "Video", "Audio", "Subtitles", "Library", "Sharing", "Shortcuts", "Plugins", "Advanced"] : []
             Entry {
@@ -99,7 +103,7 @@ Rectangle {
                 id: slot
                 required property var modelData
                 width: parent.width
-                height: modelData ? 28 : 20
+                height: modelData ? 28 : 16
                 Entry {
                     visible: !!slot.modelData
                     label: slot.modelData ? slot.modelData[0] : ""
@@ -113,8 +117,8 @@ Rectangle {
 
     Column {
         visible: !!nav.shell && !nav.shell.settings
-        x: 24; width: parent.width - 48
-        anchors { bottom: parent.bottom; bottomMargin: 24 }
+        x: 40; width: parent.width - 64
+        anchors { bottom: parent.bottom; bottomMargin: 40 }
         // Paired devices: a red square while they can be reached, else "off".
         Repeater {
             model: JSON.parse(Share.peers)
