@@ -86,6 +86,7 @@ Item {
             topPadding: 92; bottomPadding: 4
             spacing: 10
             Row {
+                leftPadding: 8   // in line with the table text
                 KText {
                     text: !lib.shell ? "" : lib.shell.search ? "> find \"" + lib.shell.search.trim() + "\""
                         : "> ls " + lib.shell.section

@@ -9,7 +9,7 @@ Item {
     property var shell: null
     readonly property string placement: "top"
     width: shell ? shell.width : 0
-    height: lines.height + 14
+    height: lines.y + lines.height
 
     // [key, text with the key in brackets, section]
     readonly property var sections: [
@@ -40,7 +40,7 @@ Item {
         property string key
         property bool on
         signal activated()
-        width: Math.ceil(lbl.implicitWidth) + 12; height: 24
+        width: Math.ceil(lbl.implicitWidth) + 12; height: 28
         color: on ? Theme.text : hov.hovered ? Theme.alpha(Theme.text, 0.14) : "transparent"
         KText {
             id: lbl
@@ -57,17 +57,17 @@ Item {
 
     Column {
         id: lines
-        x: 18; y: 10
-        width: nav.width - 36
-        spacing: 4
+        x: 40; y: 40
+        width: nav.width - 80
+        spacing: 12
         // Soft phosphor glow (the nav is small and still, so the blur is cheap).
         layer.enabled: true
         layer.effect: MultiEffect { shadowEnabled: true; shadowColor: "#3dff7a"; shadowBlur: 0.35; shadowOpacity: 0.55
                                     shadowHorizontalOffset: 0; shadowVerticalOffset: 0 }
 
         Row {
-            x: 6
-            width: parent.width - 12
+            x: 0
+            width: parent.width
             KText { id: head; text: "┌─ KINORA v" + Prefs.version + " "; color: Theme.muted; font.pixelSize: 14 }
             KText {   // the rule: as many ─ as fit, cut at the edge
                 width: parent.width - head.width - tail.width; clip: true
@@ -80,7 +80,8 @@ Item {
             width: parent.width; height: row.height
             Flow {
                 id: row
-                width: parent.width - side.width - 12
+                x: -6   // tab text lines up with the header (tabs have 6 px inside)
+                width: parent.width + 16 - (side.visible ? side.width + 8 : 0)
                 spacing: 6
                 Tab {
                     visible: !!nav.shell && nav.shell.settings
@@ -109,8 +110,8 @@ Item {
             }
             Row {
                 id: side
-                anchors.right: parent.right
-                spacing: 6
+                anchors.right: parent.right; anchors.rightMargin: -6
+                spacing: 8
                 visible: !!nav.shell && !nav.shell.settings
                 Tab { label: "[/]search"; key: "/"; on: !!nav.shell && nav.shell.search !== ""; onActivated: nav.shell.focusSearch() }
                 Tab { label: "[,]settings"; key: ","; onActivated: nav.shell.openSettings() }
