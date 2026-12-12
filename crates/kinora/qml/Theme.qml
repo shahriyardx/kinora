@@ -45,7 +45,10 @@ QtObject {
     // The style in use. The player keeps Ambient whatever the style.
     readonly property KStyle st: inPlayer ? sAmbient : styles[styleId]
     // How far the style moves the top bar down (KStyle.barTop); pages add it to their top space.
-    readonly property int barShift: st.solidBar ? 0 : st.barTop - 22   // a solid bar moves the whole page area instead (Shell)
+    readonly property int barShift: st.barTop - 22
+    // A switch's knob: white, but in accentInk when the switch is on and the accent is nearly white
+    // (Glass), so it does not vanish.
+    function knob(on) { return on && Qt.lighter(accent, 1).hslLightness > 0.85 ? accentInk : "white" }
     // A corner radius in the style's roundness.
     function r(n) { return n * st.round }
 
@@ -77,9 +80,11 @@ QtObject {
     readonly property color panel: alpha(colors.panel, 0.97)
     // Base of the see-through tints: white on dark themes, black on light ones.
     readonly property color ink: light ? "#000000" : "#ffffff"
-    readonly property color card: alpha(ink, light ? 0.04 : 0.045)
-    readonly property color line: alpha(ink, light ? 0.14 : 0.12)
-    readonly property color hover: alpha(ink, light ? 0.08 : 0.14)
+    // A style's outline (KStyle.outline) turns tinted boxes into outlined ones.
+    readonly property color card: st.outline > 0 ? colors.panel : alpha(ink, light ? 0.04 : 0.045)
+    readonly property color line: st.outline > 0 ? colors.text : alpha(ink, light ? 0.14 : 0.12)
+    readonly property int lineWidth: Math.max(1, st.outline)
+    readonly property color hover: st.highlight.a > 0 ? st.highlight : alpha(ink, light ? 0.08 : 0.14)
     readonly property color danger: light ? "#c93434" : "#ff6b6b"
     readonly property color good: light ? "#1a8f57" : "#5bd49a"
     // Text and icons drawn on poster images and the dark badges over them: light in every theme.

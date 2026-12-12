@@ -55,6 +55,9 @@ QtObject {
     property color screenTint: "transparent"
     // Replaces Home (the hero and rows). The item gets `property var shell` and should be a Flickable.
     property Component home: null
+    // Drawn over every picture 100 px or wider (Poster), e.g. as ASCII art. The item gets
+    // `property var poster` (the Poster: source, name, ready); the image shows until it covers it.
+    property Component picture: null
 
     // Bold
     // Outlines of buttons and chips (KButton, DeviceChips), px, in the text colour; 0 = none.
@@ -64,6 +67,11 @@ QtObject {
     property int hardShadow: 0
     // Fill of accent buttons (KButton) with text in Theme.text; transparent = Theme.accent with Theme.accentInk.
     property color buttonAccent: "transparent"
+    // With an outline (above) Theme.card is the panel colour, Theme.line the text colour and
+    // Theme.lineWidth the outline: boxes on the pages get outlines instead of pale tints.
+    // Hover and highlight fill (Theme.hover, button and chip hover); transparent = Ambient's tint.
+    property color highlight: "transparent"
+    // titleBackdrop and hero: see Magazine below.
 
     // Swiss
     // Buttons and chips as 1 px boxes in the text colour (no fill); accent buttons and picked chips
@@ -83,6 +91,10 @@ QtObject {
     property var deviceDots: []
     // Shown in Settings → General under Style (gets the full column width); null = nothing.
     property Component generalSettings: null
+    // Home hero's play button filled with the accent (accentInk text) instead of the text colour.
+    property bool heroPlayAccent: false
+    // Below a solid top bar (solidBar), a fade from the page colour this many px tall; 0 = none.
+    property int barFade: 0
 
     // Swiss
     // Top bar: the right margin of its buttons, px (its height: barTop above). solidBar: always the
@@ -93,6 +105,23 @@ QtObject {
     property bool grayImages: false
     // The soft drop shadow under the poster on a title's page.
     property bool softShadows: true
+
+    // Glass
+    // A capsule behind the tool buttons on the right of the top bar, so they stay clear over
+    // pictures (Home's hero); transparent = none. Its border is Theme.line.
+    property color toolsFill: "transparent"
+
+    // Magazine
+    // Replaces Home's hero (the big picture at the top). The item gets `property var page` (HomePage:
+    // `shell`, `hero` the title Ambient would show, `continuing`, `recent`) and sizes itself.
+    property Component hero: null
+    // Home's row headings ("Continue watching", "Recently added").
+    property int shelfSize: 19
+    property int shelfWeight: Font.Bold
+    property bool shelfItalic: false
+    // A title's details page: the backdrop photo behind the top; the font of its overview ("" = ui).
+    property bool titleBackdrop: true
+    property string proseFont: ""
 
     // Cinema
     // The style's nav has the search box and the tool buttons (add, open link, refresh, sort, back,

@@ -131,6 +131,7 @@ Flickable {
             width: parent.width; height: box.height
             radius: Theme.r(12)
             color: Theme.card
+            border.width: Theme.st.outline; border.color: Theme.line   // a style's outline (KStyle.outline)
             Column { id: box; x: 16; width: parent.width - 32 }
         }
         KText { visible: sec.footer !== ""; leftPadding: 4; rightPadding: 4; width: parent.width; text: sec.footer; color: Theme.dim; font.pixelSize: 13; wrapMode: Text.Wrap }
@@ -201,7 +202,7 @@ Flickable {
         background: Rectangle {
             radius: Theme.r(12)
             color: sw.checked ? Theme.accent : Theme.alpha(Theme.ink, 0.2)
-            Rectangle { y: 3; x: sw.checked ? 21 : 3; width: 18; height: 18; radius: Theme.r(9); color: "white"
+            Rectangle { y: 3; x: sw.checked ? 21 : 3; width: 18; height: 18; radius: Theme.r(9); color: Theme.knob(sw.checked)
                         Behavior on x { NumberAnimation { duration: 120 } } }
         }
     }
@@ -329,7 +330,7 @@ Flickable {
         id: column
         // Under a top navigation (no sidebar beside it) the column sits in the middle of the window.
         x: page.shell && page.shell.navTop ? Math.max(40, (page.width - width) / 2) : 40
-        y: 32
+        y: 32 + Theme.barShift
         width: Math.min(680, page.width - 80)
         spacing: 26
 
@@ -851,7 +852,7 @@ Flickable {
                             background: Rectangle {
                                 radius: Theme.r(12)
                                 color: psw.checked ? Theme.accent : Theme.alpha(Theme.ink, 0.2)
-                                Rectangle { y: 3; x: psw.checked ? 21 : 3; width: 18; height: 18; radius: Theme.r(9); color: "white" }
+                                Rectangle { y: 3; x: psw.checked ? 21 : 3; width: 18; height: 18; radius: Theme.r(9); color: Theme.knob(psw.checked) }
                             }
                         }
                     }
@@ -880,7 +881,7 @@ Flickable {
                                 background: Rectangle {
                                     radius: Theme.r(12)
                                     color: osw.checked ? Theme.accent : Theme.alpha(Theme.ink, 0.2)
-                                    Rectangle { y: 3; x: osw.checked ? 21 : 3; width: 18; height: 18; radius: Theme.r(9); color: "white" }
+                                    Rectangle { y: 3; x: osw.checked ? 21 : 3; width: 18; height: 18; radius: Theme.r(9); color: Theme.knob(osw.checked) }
                                 }
                             }
                             Field {

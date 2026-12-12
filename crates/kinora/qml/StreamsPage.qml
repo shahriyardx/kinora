@@ -130,10 +130,10 @@ Item {
                     required property var modelData
                     width: 220; height: 182; radius: Theme.r(12)
                     color: rcHover.hovered ? Theme.hover : Theme.card
-                    border.color: Theme.line
+                    border.color: Theme.line; border.width: Theme.lineWidth
                     clip: true
                     Rectangle {
-                        width: parent.width; height: 124; color: Theme.alpha(Theme.accent, 0.06)
+                        width: parent.width; height: 124; color: Theme.light ? Theme.card : Theme.alpha(Theme.accent, 0.06)   // a red or pink tint looks wrong on paper
                         Logo { anchors.centerIn: parent; width: 110; height: 64; src: rc.modelData.channel.logo; iconSize: 32 }
                         Rectangle {
                             x: 8; y: 8; width: liveText.implicitWidth + 12; height: 18; radius: Theme.r(4); color: Qt.rgba(0.9, 0.2, 0.2, 0.9)
@@ -160,7 +160,7 @@ Item {
                     readonly property var logos: modelData.channels.filter(c => c.logo).slice(0, 4)
                     width: body.width; height: 96; radius: Theme.r(14)
                     color: rowHover.hovered ? Theme.hover : Theme.card
-                    border.color: Theme.line
+                    border.color: Theme.line; border.width: Theme.lineWidth
                     // Overlapping round logos of the first channels.
                     Item {
                         id: strip
@@ -201,7 +201,7 @@ Item {
                                     required property var modelData
                                     height: 24; implicitWidth: chipText.implicitWidth + 18
                                     hoverEnabled: true
-                                    background: Rectangle { radius: Theme.r(12); color: chip.hovered ? Theme.hover : "transparent"; border.color: Theme.line }
+                                    background: Rectangle { radius: Theme.r(12); color: chip.hovered ? Theme.hover : "transparent"; border.color: Theme.line; border.width: Theme.lineWidth }
                                     contentItem: KText { id: chipText; text: chip.modelData.name + "  " + chip.modelData.count; font.pixelSize: 12; color: Theme.muted; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                                     onClicked: { page.shell.playlist = row.modelData.id; page.group = chip.modelData.name }
                                 }

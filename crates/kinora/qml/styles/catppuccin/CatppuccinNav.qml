@@ -50,7 +50,7 @@ Rectangle {
     }
 
     Column {
-        x: 12; y: 24
+        x: 12; y: 46
         width: parent.width - 24
         spacing: 3
 

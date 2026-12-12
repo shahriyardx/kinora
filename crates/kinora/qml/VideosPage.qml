@@ -75,6 +75,7 @@ Item {
                                 radius: Theme.r(16)
                                 color: chip.selected ? Theme.alpha(Theme.accent, 0.22) : chip.hovered ? Theme.hover : Theme.card
                                 border.color: chip.selected ? Theme.alpha(Theme.accent, 0.5) : Theme.line
+                                border.width: Theme.lineWidth
                             }
                             contentItem: Item {
                                 Row {
