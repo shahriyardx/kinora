@@ -53,7 +53,7 @@ QtObject {
     property int outline: 0
     // Hard shadow under buttons (KButton): offset down-right in px, no blur; 0 = none.
     property int hardShadow: 0
-    // Fill of accent buttons (KButton) with text in Theme.text; transparent = Theme.accent with Theme.onAccent.
+    // Fill of accent buttons (KButton) with text in Theme.text; transparent = Theme.accent with Theme.accentInk.
     property color buttonAccent: "transparent"
 
     // Swiss

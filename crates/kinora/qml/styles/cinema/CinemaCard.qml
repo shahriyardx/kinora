@@ -50,7 +50,7 @@ Item {
         Text {
             width: parent.width
             text: c.t ? c.t.name : ""
-            color: Theme.onImage
+            color: Theme.imageInk
             font.family: Theme.display; font.pixelSize: c.width < 140 ? 13 : 15; font.weight: Font.Medium
             wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight
             lineHeight: 0.95
@@ -84,8 +84,8 @@ Item {
             id: device
             x: 6; anchors.verticalCenter: parent.verticalCenter
             spacing: 4
-            Icon { name: "monitor"; size: 11; tint: Theme.onImage; anchors.verticalCenter: parent.verticalCenter }
-            KText { text: c.t ? c.t.deviceName : ""; color: Theme.onImage; font.pixelSize: 10; font.weight: Font.DemiBold
+            Icon { name: "monitor"; size: 11; tint: Theme.imageInk; anchors.verticalCenter: parent.verticalCenter }
+            KText { text: c.t ? c.t.deviceName : ""; color: Theme.imageInk; font.pixelSize: 10; font.weight: Font.DemiBold
                     anchors.verticalCenter: parent.verticalCenter; width: Math.min(implicitWidth, art.width - 40) }
         }
     }
@@ -108,7 +108,7 @@ Item {
             anchors.centerIn: parent
             width: parent.width - 12; horizontalAlignment: Text.AlignHCenter
             font.pixelSize: 10; font.weight: Font.DemiBold; font.letterSpacing: 0.4
-            color: Theme.onImage
+            color: Theme.imageInk
             text: !parent.job ? "" : parent.job.state === "queued" ? "Waiting to download"
                 : parent.job.state === "failed" ? "Download stopped"
                 : parent.job.state === "paused" ? "Paused at " + Math.floor(parent.job.progress * 100) + "%"
