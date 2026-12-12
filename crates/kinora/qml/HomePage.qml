@@ -102,11 +102,11 @@ Flickable {
                 }
             }
 
-            DeviceChips { shell: page.shell; x: 40; y: 94; width: parent.width - 80 }
+            DeviceChips { shell: page.shell; x: 40; y: 94 + Theme.barShift; width: parent.width - 80 }
             Column {
                 id: copy
                 visible: !!page.hero
-                x: 40; y: 140
+                x: 40; y: 140 + Theme.barShift
                 width: Math.min(600, parent.width - 80)
                 spacing: 0
                 Notice { bottomPadding: 14 }
