@@ -60,4 +60,12 @@ Item {
         visible: false
         Rectangle { anchors.fill: parent; radius: p.radius; antialiasing: true }
     }
+    // A style's own drawing of the picture (Theme.st.picture, e.g. Terminal's ASCII art) over it.
+    // It gets `poster` (this item); the image shows until it has drawn.
+    Loader {
+        anchors.fill: parent
+        active: !!Theme.st.picture && p.width >= 100 && p.source !== ""
+        sourceComponent: Theme.st.picture
+        onLoaded: item.poster = p
+    }
 }
