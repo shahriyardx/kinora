@@ -227,6 +227,10 @@ Rectangle {
         Item {
             id: pages
             anchors.fill: parent
+            // A lower top bar (Theme.st.barTop) moves the pages down with it.
+            // (Only with a solid bar; otherwise pages add Theme.barShift themselves, so heroes can
+            // still run under a see-through bar.)
+            anchors.topMargin: Theme.st.solidBar ? Theme.st.barTop - 22 : 0
             Loader {
                 id: pageLoader
                 anchors.fill: parent
@@ -254,7 +258,7 @@ Rectangle {
         Item {
             id: tools
             visible: !ui.settings
-            width: parent.width; height: 84 + Theme.barShift
+            width: parent.width; height: Theme.st.barTop + 62
 
             // Frosted backdrop once the page has scrolled: the content under the bar is blurred and
             // darkened instead of running into the search box. Invisible at the top of a page.
@@ -266,7 +270,7 @@ Rectangle {
             Item {
                 id: frost
                 anchors.fill: parent
-                opacity: tools.scrolled ? 1 : 0
+                opacity: tools.scrolled || Theme.st.solidBar ? 1 : 0
                 visible: opacity > 0
                 Behavior on opacity { NumberAnimation { duration: 180 } }
                 ShaderEffectSource {
@@ -274,16 +278,17 @@ Rectangle {
                     sourceItem: pages
                     sourceRect: Qt.rect(0, 0, frost.width, frost.height)
                     width: frost.width; height: frost.height
-                    live: frost.visible
+                    live: frost.visible && !Theme.st.solidBar
                     visible: false
                 }
                 MultiEffect {
+                    visible: !Theme.st.solidBar   // its blur reaches 40 px below the bar
                     anchors.fill: parent
                     source: under
                     blurEnabled: true; blur: 1; blurMax: 40
                     saturation: 0.1
                 }
-                Rectangle { anchors.fill: parent; color: Theme.alpha(Theme.bg, 0.4) }
+                Rectangle { anchors.fill: parent; color: Theme.alpha(Theme.bg, Theme.st.solidBar ? 1 : 0.4) }
             }
             // Handlers are not Items: the attached Window must come from their parent.
             DragHandler { target: null; onActiveChanged: if (active) parent.Window.window.startSystemMove() }
@@ -372,7 +377,7 @@ Rectangle {
                 visible: !!ui.guideList
                 spacing: 6
                 y: Theme.st.barTop; height: 40
-                x: (Prefs.tiling ? tilingRow.x : winButtons.visible ? winButtons.x : tools.width) - (Prefs.tiling || winButtons.visible ? 12 : 24) - width
+                x: (Prefs.tiling ? tilingRow.x : winButtons.visible ? winButtons.x : tools.width) - (Prefs.tiling || winButtons.visible ? 12 : Theme.st.barRight) - width
                 AbstractButton {
                     id: lastBtn
                     visible: !!ui.lastChannel
@@ -421,7 +426,7 @@ Rectangle {
                 text: ui.sortLabel()
                 implicitHeight: 36
                 y: Theme.st.barTop + 2
-                x: (Prefs.tiling ? tilingRow.x : winButtons.visible ? winButtons.x : tools.width) - (Prefs.tiling || winButtons.visible ? 12 : 24) - width
+                x: (Prefs.tiling ? tilingRow.x : winButtons.visible ? winButtons.x : tools.width) - (Prefs.tiling || winButtons.visible ? 12 : Theme.st.barRight) - width
                 onClicked: {
                     // KMenu builds its entries when created, so make a fresh one each time (like titleMenu).
                     const m = menuC.createObject(ui, { items: ui.sortItems() })
@@ -432,7 +437,7 @@ Rectangle {
             Row {
                 id: tilingRow
                 visible: Prefs.tiling
-                anchors { right: parent.right; rightMargin: 24; top: parent.top; topMargin: Theme.st.barTop }
+                anchors { right: parent.right; rightMargin: Theme.st.barRight; top: parent.top; topMargin: Theme.st.barTop }
                 spacing: 6
                 IconButton {
                     id: addBtn
@@ -456,7 +461,7 @@ Rectangle {
             id: winButtons
             // On the search row's centre line (y = 42), with the same side margin as the player's top row.
             visible: Qt.platform.os !== "osx" && !Prefs.tiling
-            anchors { right: parent.right; rightMargin: 24 }
+            anchors { right: parent.right; rightMargin: Theme.st.barRight }
             y: Theme.st.barTop + 20 - height / 2
         }
     }

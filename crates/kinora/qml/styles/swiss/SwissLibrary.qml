@@ -4,6 +4,8 @@ import app.kinora
 
 // Swiss poster grid of Movies, Series and search: a giant heading with the count as a red
 // superscript over a 1 px black rule, then a strict grid of numbered cells with 1 px black lines.
+// Spacing: the grid sits 16 px in from each side and a cell pads 24, so the heading, the posters
+// and the top bar all start 40 px from the sidebar's rule; the rules run edge to edge.
 Item {
     id: lib
     property var page
@@ -17,23 +19,28 @@ Item {
         anchors.fill: parent
         acceptedButtons: Qt.NoButton // wheel, touchpad and scrollbar scroll; a mouse drag does not
         clip: true
-        readonly property int columns: Math.max(1, Math.floor(width / 216))
-        readonly property int pad: 16
-        cellWidth: Math.floor(width / columns)
-        cellHeight: 14 + 20 + Math.round((cellWidth - 2 * pad) * Theme.st.posterAspect) + 46 + 12
+        leftMargin: 16; rightMargin: 16
+        readonly property int inner: width - 32
+        readonly property int columns: Math.max(1, Math.floor(inner / 216))
+        readonly property int pad: 24
+        readonly property int posterWidth: cellWidth - 2 * pad - 1
+        cellWidth: Math.floor(inner / columns)
+        cellHeight: 48 + Math.round(posterWidth * Theme.st.posterAspect) + 72
         model: lib.page ? lib.page.list : []
         ScrollBar.vertical: ScrollBar {}
 
         header: Column {
-            width: grid.width
-            topPadding: 92
+            width: grid.inner
+            topPadding: 96
+            spacing: 24
             Item {
                 x: grid.pad
-                width: grid.width - 2 * grid.pad
-                height: title.height + 18
+                width: parent.width - 2 * grid.pad
+                height: title.height
                 readonly property int size: Math.max(48, Math.min(120, Math.floor(120 * (width - 40) / Math.max(1, big.advanceWidth))))
                 Text {
                     id: title
+                    x: -Math.round(parent.size / 24)   // the heavy capital's side bearing: its stem lines up with the posters
                     text: lib.page ? lib.page.heading : ""
                     color: Theme.text
                     font.family: Theme.display; font.weight: Font.ExtraBold
@@ -43,7 +50,6 @@ Item {
                     textFormat: Text.PlainText
                 }
                 Text {
-                    id: sup
                     x: title.x + title.implicitWidth + 6; y: Math.round(parent.size * 0.16)
                     text: lib.page ? lib.page.list.length : ""
                     color: Theme.accent
@@ -52,9 +58,8 @@ Item {
                 }
             }
             Column {
-                x: grid.pad; width: grid.width - 2 * grid.pad
-                spacing: 10
-                bottomPadding: visible ? 18 : 0
+                x: grid.pad; width: parent.width - 2 * grid.pad
+                spacing: 16
                 visible: chips.active || notice.visible
                 // `page` is set just after loading: the chips wait for it.
                 Loader {
@@ -65,27 +70,34 @@ Item {
                 }
                 Notice { id: notice }
             }
-            Rectangle { width: grid.width; height: 1; color: Theme.text }
+            Rectangle { x: -16; width: grid.width; height: 1; color: Theme.text }
         }
 
         delegate: Item {
             id: cell
             required property var modelData
             required property int index
-            readonly property bool lastColumn: index % grid.columns === grid.columns - 1
+            readonly property int column: index % grid.columns
+            readonly property bool lastColumn: column === grid.columns - 1
             width: grid.cellWidth; height: grid.cellHeight
             Rectangle { visible: !cell.lastColumn; anchors.right: parent.right; width: 1; height: parent.height; color: Theme.text }
-            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.text }
+            // The bottom rule reaches the window's edges past the 16 px side margins.
+            Rectangle {
+                anchors.bottom: parent.bottom
+                x: cell.column === 0 ? -16 : 0
+                width: parent.width - x + (cell.lastColumn ? grid.width : 0)
+                height: 1; color: Theme.text
+            }
             Text {
-                x: grid.pad; y: 14
+                x: grid.pad; y: 24
                 text: (cell.index < 9 ? "0" : "") + (cell.index + 1)
                 color: Theme.accent
                 font.family: Theme.ui; font.pixelSize: 11; font.weight: Font.Bold; font.features: { "tnum": 1 }
             }
             PosterCard {
-                x: grid.pad; y: 34
+                x: grid.pad; y: 48
                 title: cell.modelData
-                posterWidth: grid.cellWidth - 2 * grid.pad - 1
+                posterWidth: grid.posterWidth
                 onClicked: lib.page.shell.activate(title)
                 onMenu: lib.page.shell.titleMenu(title)
             }

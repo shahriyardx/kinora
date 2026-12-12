@@ -45,7 +45,7 @@ QtObject {
     // The style in use. The player keeps Ambient whatever the style.
     readonly property KStyle st: inPlayer ? sAmbient : styles[styleId]
     // How far the style moves the top bar down (KStyle.barTop); pages add it to their top space.
-    readonly property int barShift: st.barTop - 22
+    readonly property int barShift: st.solidBar ? 0 : st.barTop - 22   // a solid bar moves the whole page area instead (Shell)
     // A corner radius in the style's roundness.
     function r(n) { return n * st.round }
 

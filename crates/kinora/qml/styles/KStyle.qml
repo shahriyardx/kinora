@@ -78,4 +78,14 @@ QtObject {
     property var deviceDots: []
     // Shown in Settings → General under Style (gets the full column width); null = nothing.
     property Component generalSettings: null
+
+    // Swiss
+    // Top bar: the right margin of its buttons, px (its height: barTop above). solidBar: always the
+    // page colour behind it, not only once scrolled; the whole page area then moves down instead.
+    property int barRight: 24
+    property bool solidBar: false
+    // Home hero and title backdrops in black and white, without the poster-coloured glow.
+    property bool grayImages: false
+    // The soft drop shadow under the poster on a title's page.
+    property bool softShadows: true
 }
