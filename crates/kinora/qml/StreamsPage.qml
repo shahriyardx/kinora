@@ -94,7 +94,7 @@ Item {
         Column {
             id: body
             width: parent.width
-            topPadding: 100
+            topPadding: 100 + Theme.barShift
             spacing: 12
 
             // Search across every playlist.
@@ -238,7 +238,8 @@ Item {
         function info(c) { return c ? c.groups.concat(c.tags).join(" · ") : "" }
 
         // The header (Shell) shows the playlist's name and tools above this line.
-        Rectangle { id: rule; x: -40; y: 84; width: parent.width + 80; height: 1; color: Theme.line }
+        // (A style with its own tools has them in its nav, which draws its own line: Theme.st.ownTools.)
+        Rectangle { id: rule; visible: !Theme.st.ownTools; x: -40; y: 84 + Theme.barShift; width: parent.width + 80; height: 1; color: Theme.line }
 
         // Categories, biggest first ("Animation;Kids" counts under both).
         ListView {
