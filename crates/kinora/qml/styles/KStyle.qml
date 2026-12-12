@@ -98,4 +98,16 @@ QtObject {
     // A capsule behind the tool buttons on the right of the top bar, so they stay clear over
     // pictures (Home's hero); transparent = none. Its border is Theme.line.
     property color toolsFill: "transparent"
+
+    // Magazine
+    // Replaces Home's hero (the big picture at the top). The item gets `property var page` (HomePage:
+    // `shell`, `hero` the title Ambient would show, `continuing`, `recent`) and sizes itself.
+    property Component hero: null
+    // Home's row headings ("Continue watching", "Recently added").
+    property int shelfSize: 19
+    property int shelfWeight: Font.Bold
+    property bool shelfItalic: false
+    // A title's details page: the backdrop photo behind the top; the font of its overview ("" = ui).
+    property bool titleBackdrop: true
+    property string proseFont: ""
 }

@@ -30,9 +30,13 @@ Flickable {
         id: content
         width: page.width
 
+        // A style's own hero (Theme.st.hero) instead of the one below. It gets `page` (this page).
+        Loader { active: !!Theme.st.hero; visible: active; sourceComponent: Theme.st.hero; onLoaded: item.page = page }
+
         // Hero
         Item {
             id: heroBox
+            visible: !Theme.st.hero
             width: parent.width; height: Math.max(520, copy.height + 160) + Theme.barShift + (Theme.st.heroMask ? 80 : 0)
             // A style's mask fades the hero into its backdrop (Theme.st.heroMask).
             layer.enabled: !!Theme.st.heroMask
@@ -267,7 +271,7 @@ Flickable {
         Text {
             text: row.heading
             color: Theme.text
-            font.family: Theme.display; font.pixelSize: 19; font.weight: Font.Bold
+            font.family: Theme.display; font.pixelSize: Theme.st.shelfSize; font.weight: Theme.st.shelfWeight; font.italic: Theme.st.shelfItalic
             textFormat: Text.PlainText
         }
         // As many cards as fit the width, then the next row (no sideways scrolling).

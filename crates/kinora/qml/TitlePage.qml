@@ -34,6 +34,7 @@ Flickable {
 
     // Backdrop
     Item {
+        visible: Theme.st.titleBackdrop
         width: page.width; height: 480
         // A style's mask fades the picture into its backdrop (Theme.st.heroMask).
         layer.enabled: !!Theme.st.heroMask
@@ -61,7 +62,7 @@ Flickable {
 
     Column {
         id: content
-        x: 40; y: 150 + Theme.barShift
+        x: 40; y: (Theme.st.titleBackdrop ? 150 : 96) + Theme.barShift
         width: page.width - 80
         spacing: 26
 
@@ -96,6 +97,7 @@ Flickable {
                     visible: text !== ""
                     text: page.title.overview
                     color: Theme.soft
+                    font.family: Theme.st.proseFont || Theme.ui
                     font.pixelSize: 15
                     lineHeight: 1.25
                     wrapMode: Text.Wrap
