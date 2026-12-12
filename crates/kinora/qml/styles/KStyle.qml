@@ -122,4 +122,13 @@ QtObject {
     // A title's details page: the backdrop photo behind the top; the font of its overview ("" = ui).
     property bool titleBackdrop: true
     property string proseFont: ""
+
+    // Cinema
+    // The style's nav has the search box and the tool buttons (add, open link, refresh, sort, back,
+    // an open playlist's tools, window buttons); Shell then hides its own bar. Pages still start at
+    // 96 + Theme.barShift (barTop).
+    property bool ownTools: false
+    // Replaces a title's details page (TitlePage). The item gets `property var shell` and
+    // `property var title` and should be a Flickable.
+    property Component titlePage: null
 }

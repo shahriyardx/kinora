@@ -2,8 +2,9 @@ import QtQuick
 import app.kinora
 
 // The "Cinema" style. Only what differs from KStyle's defaults (Ambient) is set here.
-// A streaming-service look: tabs along the top (cinema/CinemaNav.qml), a wide banner over a tight
-// poster grid (cinema/CinemaLibrary.qml), names written on the posters (cinema/CinemaCard.qml),
+// A streaming-service look: one top bar with tabs, search and tools (cinema/CinemaNav.qml), wide
+// banners (CinemaHero.qml) over tight poster grids (CinemaLibrary, CinemaHome), its own details page
+// (CinemaTitle), names written on the posters (CinemaCard),
 // warm near-black colours, serif titles (Fraunces) and square corners.
 KStyle {
     name: "Cinema"
@@ -18,6 +19,14 @@ KStyle {
     headingTracking: 0.5
 
     round: 0
+    // Home and details keep the warm page colours and the amber accent, not each poster's.
+    posterColors: false
+    // Buttons as thin boxes, the main one filled with the text colour (like the banner's).
+    lineButtons: true
+    // One bar: search and tools live in the top bar (CinemaNav), and pages start 40 px under it,
+    // as far as their side edges (96 + barShift = 40).
+    ownTools: true
+    barTop: -34
 
     captionHeight: 0
     posterMin: 150
@@ -25,6 +34,8 @@ KStyle {
     gap: 4
 
     nav: Component { CinemaNav {} }
+    home: Component { CinemaHome {} }
+    titlePage: Component { CinemaTitle {} }
     library: Component { CinemaLibrary {} }
     card: Component { CinemaCard {} }
 }

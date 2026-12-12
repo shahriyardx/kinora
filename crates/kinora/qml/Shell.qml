@@ -235,11 +235,15 @@ Rectangle {
                 id: pageLoader
                 anchors.fill: parent
                 // A style's own page (Theme.st.home) gets the shell here.
-                onLoaded: if (sourceComponent === Theme.st.home) item.shell = ui
+                onLoaded: {
+                    if (sourceComponent === Theme.st.home) item.shell = ui
+                    // A style's own details page (Theme.st.titlePage) gets the shell and the title.
+                    if (sourceComponent === Theme.st.titlePage) { item.shell = ui; item.title = Qt.binding(() => ui.detailTitle) }
+                }
                 // Stays loaded under an open details page, so going back does not reload Discover or the wishlist.
                 visible: !detailLoader.active
                 sourceComponent: ui.settings ? settingsC
-                               : ui.detailTitle ? detailC
+                               : ui.detailTitle ? Theme.st.titlePage || detailC
                                : ui.section === "streams" ? streamsC
                                : ui.section === "discover" ? discoverC
                                : ui.section === "wishlist" ? wishlistC
@@ -259,7 +263,7 @@ Rectangle {
         // Search and tools along the top (also the window's drag area).
         Item {
             id: tools
-            visible: !ui.settings
+            visible: !ui.settings && !Theme.st.ownTools   // a style's nav may have them (Theme.st.ownTools)
             width: parent.width; height: 84 + Theme.barShift
 
             // Frosted backdrop once the page has scrolled: the content under the bar is blurred and
@@ -485,7 +489,7 @@ Rectangle {
         WindowButtons {
             id: winButtons
             // On the search row's centre line (y = 42), with the same side margin as the player's top row.
-            visible: Qt.platform.os !== "osx" && !Prefs.tiling
+            visible: Qt.platform.os !== "osx" && !Prefs.tiling && !Theme.st.ownTools
             anchors { right: parent.right; rightMargin: Theme.st.barRight }
             y: Theme.st.barTop + 20 - height / 2
         }
