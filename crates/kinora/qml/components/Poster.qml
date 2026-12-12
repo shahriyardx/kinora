@@ -26,6 +26,7 @@ Item {
             GradientStop { position: 1; color: p.name ? Qt.hsla((p.hue + 0.08) % 1, 0.5, 0.13, 1) : Qt.rgba(1, 1, 1, 0.04) }
         }
         KText {
+            visible: p.width >= 100 // a small placeholder cannot fit a word: its colour is enough
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 12 }
             text: p.name.toUpperCase()
             horizontalAlignment: Text.AlignHCenter
