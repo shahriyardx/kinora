@@ -64,4 +64,10 @@ QtObject {
     // Buttons and chips as 1 px boxes in the text colour (no fill); accent buttons and picked chips
     // filled with the text colour. false = Ambient's soft filled pills.
     property bool lineButtons: false
+
+    // Glass
+    // Home's and a title's hero are masked with this item instead of ending in hard edges on the
+    // background colour, so they fade into the style's backdrop. The item gets `fadeFrom` (0..1,
+    // where the hero's text ends) and its alpha says what of the hero shows. null = no mask.
+    property Component heroMask: null
 }
