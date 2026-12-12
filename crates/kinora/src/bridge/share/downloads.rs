@@ -32,6 +32,9 @@ struct Status {
     /// Bytes per second and seconds left of the file being downloaded (0 when unknown).
     speed: f64,
     eta: f64,
+    /// Bytes of the file being downloaded so far, and its size (0 until its download starts).
+    done: u64,
+    size: u64,
     device: String,
     error: String,
 }
@@ -85,6 +88,8 @@ pub fn start(title: String, name: String, paths: Vec<String>, folder: Option<Pat
             code: String::new(),
             speed: 0.0,
             eta: 0.0,
+            done: 0,
+            size: 0,
             device,
             error: String::new(),
         };
@@ -200,6 +205,8 @@ async fn run(title: &str, paths: &[String], into: Option<&Path>) -> Result<(), S
         let code = i.season.zip(i.episode).map(|(s, e)| format!("S{s:02}E{e:02}")).unwrap_or_default();
         update(title, |j| {
             j.status.index = k + 1;
+            j.status.done = 0;
+            j.status.size = 0;
             j.status.code = code;
             j.status.device = device.clone();
         });
@@ -229,7 +236,9 @@ async fn run(title: &str, paths: &[String], into: Option<&Path>) -> Result<(), S
                     let speed = done.saturating_sub(from) as f64 / elapsed.as_secs_f64();
                     update(title, |j| {
                         j.status.speed = speed;
+                        j.status.done = done;
                         if let Some(total) = total.filter(|t| *t > 0) {
+                            j.status.size = total;
                             j.status.progress = (k as f64 + done as f64 / total as f64) / n;
                             j.status.eta = if speed > 0.0 { total.saturating_sub(done) as f64 / speed } else { 0.0 };
                         }

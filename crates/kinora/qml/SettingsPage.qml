@@ -457,7 +457,7 @@ Flickable {
                     id: folder
                     required property string modelData
                     readonly property string kind: (Config.s.folderKinds || {})[modelData] || "auto"
-                    width: parent.width; height: 92
+                    width: parent.width; height: 112 // room between one folder and the next
                     Column {
                         y: 6
                         width: parent.width - 110
@@ -467,8 +467,8 @@ Flickable {
                     KButton { anchors { right: parent.right; top: parent.top; topMargin: 4 } text: "Remove"; onClicked: Library.unwatch(folder.modelData) }
                     // What this folder holds: decides whether its videos get posters (Movies & series) or frames (Videos).
                     Row {
-                        anchors { left: parent.left; bottom: parent.bottom; bottomMargin: 8 }
-                        spacing: 0
+                        anchors { left: parent.left; bottom: parent.bottom; bottomMargin: 20 }
+                        spacing: 6
                         Repeater {
                             model: [["Auto", "auto"], ["Movies & series", "media"], ["Videos", "videos"]]
                             delegate: AbstractButton {
