@@ -518,7 +518,7 @@ impl Svc {
     fn discovery(self: &Arc<Self>) -> Option<&Discovery> {
         self.discovery
             .get_or_init(|| {
-                let d = Discovery::new().map_err(|e| eprintln!("kinora: {e}")).ok()?;
+                let d = Discovery::new(&self.id.device_id).map_err(|e| eprintln!("kinora: {e}")).ok()?;
                 let s = self.clone();
                 if let Err(e) = d.browse(move |ev| s.discovered(ev)) {
                     eprintln!("kinora: {e}");

@@ -24,7 +24,8 @@ pub enum DiscoveryEvent {
 
 pub struct Discovery {
     daemon: ServiceDaemon,
-    /// Our own id once announced, so browsing skips this device.
+    /// This device's id, so browsing skips it (also while sharing is off: another copy of this
+    /// library with the same identity may be announcing).
     own: Arc<Mutex<Option<String>>>,
 }
 
@@ -33,10 +34,10 @@ fn err(e: mdns_sd::Error) -> crate::Error {
 }
 
 impl Discovery {
-    pub fn new() -> Result<Discovery> {
+    pub fn new(own: &str) -> Result<Discovery> {
         Ok(Discovery {
             daemon: ServiceDaemon::new().map_err(err)?,
-            own: Arc::default(),
+            own: Arc::new(Mutex::new(Some(own.to_string()))),
         })
     }
 
@@ -179,7 +180,10 @@ mod tests {
     #[test]
     #[ignore]
     fn announce_and_browse_on_this_machine() {
-        let (a, b) = (Discovery::new().unwrap(), Discovery::new().unwrap());
+        let (a, b) = (
+            Discovery::new("feedfacecafebeef").unwrap(),
+            Discovery::new("0000000000000001").unwrap(),
+        );
         a.announce("feedfacecafebeef", "Test PC", 47999).unwrap();
         let (tx, rx) = std::sync::mpsc::channel();
         b.browse(move |e| {
