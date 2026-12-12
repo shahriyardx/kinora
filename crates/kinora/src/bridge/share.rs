@@ -609,6 +609,13 @@ impl Svc {
                         None => false,
                     };
                     self.set_online(&id, true, new);
+                    if new && std::env::var_os("KINORA_TEST_DOWNLOAD_ALL").is_some() {
+                        let titles = self.remote.lock().unwrap().get(&id).map(|l| l.titles.clone()).unwrap_or_default();
+                        for t in titles {
+                            let paths = t.items.iter().map(|i| merge::remote_path(&id, &i.id)).collect();
+                            downloads::start(t.id.to_string(), t.name.clone(), paths, None);
+                        }
+                    }
                     self.fetch_images(&id, &c);
                     self.flush(&id, &c).await;
                     if old_version {

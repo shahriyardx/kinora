@@ -78,15 +78,17 @@ Item {
             anchors { left: art.left; right: art.right; bottom: art.bottom; margins: 8 }
             height: 26; radius: 13
             color: Qt.rgba(0, 0, 0, 0.7)
-            // The fill is the whole pill, cut off at the progress: it follows the pill's round left
-            // end and ends straight, also when it is short (a short rounded fill looked like a blob).
-            Item {
+            // A thin line along the bottom, clear of the round ends: a fill of the pill itself showed
+            // only a sliver of its round end at a few percent, which looked like a blob.
+            Rectangle {
                 visible: parent.job !== null && parent.job.state === "downloading"
-                width: parent.job ? parent.width * Math.min(1, parent.job.progress) : 0; height: parent.height
-                clip: true
+                x: 13; anchors.bottom: parent.bottom; anchors.bottomMargin: 3
+                width: parent.width - 26; height: 2; radius: 1
+                color: Qt.rgba(1, 1, 1, 0.15)
                 Rectangle {
-                    width: parent.parent.width; height: parent.height; radius: 13
-                    color: Theme.alpha(Theme.accent, 0.45)
+                    width: parent.parent.job ? parent.width * Math.min(1, parent.parent.job.progress) : 0
+                    height: parent.height; radius: 1
+                    color: Theme.accent
                 }
             }
             KText {
