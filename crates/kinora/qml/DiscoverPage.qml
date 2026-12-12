@@ -65,7 +65,7 @@ Item {
         Column {
             id: column
             width: parent.width
-            topPadding: 96
+            topPadding: 96 + Theme.barShift
             Text {
                 x: 40; bottomPadding: 20
                 text: "Discover"
@@ -128,7 +128,7 @@ Item {
                         anchors { top: art.top; right: art.right; margins: 8 }
                         width: 26; height: 26; radius: Theme.r(13)
                         color: Qt.rgba(0, 0, 0, 0.55)
-                        Icon { anchors.centerIn: parent; name: card.isOwned ? "circle-check" : "bookmark"; size: 15; tint: Theme.onImage }
+                        Icon { anchors.centerIn: parent; name: card.isOwned ? "circle-check" : "bookmark"; size: 15; tint: Theme.imageInk }
                     }
                     KText { id: cardName; y: art.height + 9; width: parent.width; text: card.modelData.name; font.pixelSize: 14; font.weight: Font.DemiBold }
                     KText { y: cardName.y + cardName.height + 1; text: card.modelData.year || ""; color: Theme.muted; font.pixelSize: 13 }

@@ -52,7 +52,7 @@ Item {
         model: page.list
         ScrollBar.vertical: ScrollBar {}
         header: Column {
-            topPadding: 96; bottomPadding: 20
+            topPadding: 96 + Theme.barShift; bottomPadding: 20
             Text {
                 text: "Wishlist"
                 color: Theme.text
@@ -86,8 +86,8 @@ Item {
                         id: inLib
                         anchors.centerIn: parent
                         spacing: 5
-                        Icon { name: "circle-check"; size: 13; tint: Theme.onImage; anchors.verticalCenter: parent.verticalCenter }
-                        KText { text: "In Library"; color: Theme.onImage; font.pixelSize: 11; font.weight: Font.DemiBold }
+                        Icon { name: "circle-check"; size: 13; tint: Theme.imageInk; anchors.verticalCenter: parent.verticalCenter }
+                        KText { text: "In Library"; color: Theme.imageInk; font.pixelSize: 11; font.weight: Font.DemiBold }
                     }
                 }
                 KText { id: wName; y: art.height + 9; width: parent.width; text: card.modelData.name; font.pixelSize: 14; font.weight: Font.DemiBold }

@@ -451,6 +451,12 @@ Flickable {
                 }
             }
         }
+        // A style's own settings (Theme.st.generalSettings), e.g. Catppuccin's flavour.
+        Loader {
+            visible: page.tab === "General" && !!item
+            width: parent.width
+            sourceComponent: Theme.st.generalSettings
+        }
         Section {
             visible: page.tab === "General"; title: "Updates"
             Line {

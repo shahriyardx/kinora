@@ -6,8 +6,6 @@ import app.kinora
 Item {
     id: page
     property var shell
-    // Runs under the search row (Shell); its text sits at the bottom of the hero.
-    readonly property bool fullBleed: true
     property var item                  // {id, kind, name, year, poster} from a Discover card or the wishlist
     // Details already fetched, by "kind-id", so going back through "More like this" shows them at once.
     property var cache: ({})

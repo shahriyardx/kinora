@@ -9,9 +9,6 @@ Flickable {
     acceptedButtons: Qt.NoButton // desktop app: wheel, touchpad and scrollbar scroll; a mouse drag does not
     id: page
     property var shell
-    // Runs under the search row (Shell); the text moves down with it (Theme.st.toolsTop).
-    readonly property bool fullBleed: true
-    readonly property int shift: Theme.st.toolsTop - 22
     contentHeight: content.height + 40
     clip: true
     ScrollBar.vertical: ScrollBar {}
@@ -36,7 +33,16 @@ Flickable {
         // Hero
         Item {
             id: heroBox
-            width: parent.width; height: Math.max(520, copy.height + 160 + page.shift)
+            width: parent.width; height: Math.max(520, copy.height + 160) + (Theme.st.heroMask ? 80 : 0)
+            // A style's mask fades the hero into its backdrop (Theme.st.heroMask).
+            layer.enabled: !!Theme.st.heroMask
+            layer.effect: MultiEffect { maskEnabled: true; maskSource: heroMask.item; maskThresholdMin: 0.5; maskSpreadAtMin: 1 }
+            Loader {
+                id: heroMask
+                anchors.fill: parent
+                sourceComponent: Theme.st.heroMask
+                onLoaded: item.fadeFrom = Qt.binding(() => (copy.y + copy.height + 10) / heroBox.height)
+            }
             Rectangle { anchors.fill: parent; color: page.pal ? Theme.posterTint(page.pal.tint) : Theme.bg }
             Image {
                 id: art
@@ -48,9 +54,10 @@ Flickable {
                 asynchronous: true
                 sourceSize.width: 1280
                 opacity: 0.9
-                // A poster is only a blurred glow; a backdrop is shown as it is.
-                layer.enabled: !!page.hero && !page.hero.backdropFile
-                layer.effect: MultiEffect { blurEnabled: true; blur: 1; blurMax: 64 }
+                // A poster is only a blurred glow; a backdrop is shown as it is (grey in Theme.st.grayImages).
+                layer.enabled: !!page.hero && !page.hero.backdropFile || Theme.st.grayImages
+                layer.effect: MultiEffect { blurEnabled: !!page.hero && !page.hero.backdropFile; blur: 1; blurMax: 64
+                                            saturation: Theme.st.grayImages ? -1 : 0 }
             }
             Rectangle {   // soften the picture's left edge
                 anchors { left: art.left; top: art.top; bottom: art.bottom }
@@ -62,7 +69,7 @@ Flickable {
                 }
             }
             Shape {   // ambient glow in the poster's colour
-                visible: !!page.hero
+                visible: !!page.hero && !Theme.st.grayImages
                 anchors.fill: parent
                 opacity: art.status === Image.Ready ? 0.35 : 0.8
                 ShapePath {
@@ -95,11 +102,11 @@ Flickable {
                 }
             }
 
-            DeviceChips { shell: page.shell; x: 40; y: 94 + page.shift; width: parent.width - 80 }
+            DeviceChips { shell: page.shell; x: 40; y: 94; width: parent.width - 80 }
             Column {
                 id: copy
                 visible: !!page.hero
-                x: 40; y: 140 + page.shift
+                x: 40; y: 140
                 width: Math.min(600, parent.width - 80)
                 spacing: 0
                 Notice { bottomPadding: 14 }
@@ -109,7 +116,7 @@ Flickable {
                           : page.item && page.item.season != null ? "Continue · Season " + page.item.season + ", Episode " + page.item.episode
                           : "Continue watching"
                     color: page.accent
-                    font.pixelSize: Theme.st.kickerSize; font.weight: Font.DemiBold; font.letterSpacing: Theme.st.kickerTracking; font.capitalization: Font.AllUppercase
+                    font.pixelSize: 13; font.weight: Font.DemiBold; font.letterSpacing: 0.8; font.capitalization: Font.AllUppercase
                 }
                 Text {
                     width: parent.width
@@ -185,10 +192,9 @@ Flickable {
                         visible: page.started
                         implicitHeight: 46; implicitWidth: overText.implicitWidth + 44
                         hoverEnabled: true
-                        // With line buttons (Theme.st.lineButtons): a 1 px box in the text colour.
-                        background: Rectangle { radius: Theme.r(10); color: Theme.st.lineButtons ? (over.hovered ? Theme.alpha(Theme.text, 0.1) : "transparent")
-                                                                                                : Theme.alpha(page.accent, over.hovered ? 0.2 : 0.12)
-                                                border.width: Theme.st.lineButtons ? 1 : 0; border.color: Theme.alpha(Theme.text, over.hovered ? 0.7 : 0.4) }
+                        // Theme.st.lineButtons (Swiss): a 1 px box in the text colour.
+                        background: Rectangle { radius: Theme.r(10); border.width: Theme.st.lineButtons ? 1 : 0; border.color: Theme.text
+                                                color: Theme.st.lineButtons ? (over.hovered ? Theme.hover : "transparent") : Theme.alpha(page.accent, over.hovered ? 0.2 : 0.12) }
                         contentItem: KText { id: overText; text: "Start over"; color: Theme.st.lineButtons ? Theme.text : page.accent; font.pixelSize: 15; font.weight: Font.DemiBold
                                              horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                         scale: pressed ? 0.96 : 1

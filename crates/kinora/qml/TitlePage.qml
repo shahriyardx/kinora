@@ -8,8 +8,6 @@ Flickable {
     acceptedButtons: Qt.NoButton // desktop app: wheel, touchpad and scrollbar scroll; a mouse drag does not
     id: page
     property var shell
-    // Runs under the search row (Shell); the text moves down with it (Theme.st.toolsTop).
-    readonly property bool fullBleed: true
     property var title
     contentHeight: content.y + content.height + 40   // content starts 150 px down
     clip: true
@@ -37,6 +35,10 @@ Flickable {
     // Backdrop
     Item {
         width: page.width; height: 480
+        // A style's mask fades the picture into its backdrop (Theme.st.heroMask).
+        layer.enabled: !!Theme.st.heroMask
+        layer.effect: MultiEffect { maskEnabled: true; maskSource: backMask.item; maskThresholdMin: 0.5; maskSpreadAtMin: 1 }
+        Loader { id: backMask; anchors.fill: parent; sourceComponent: Theme.st.heroMask; onLoaded: item.fadeFrom = 0.45 }
         Rectangle { anchors.fill: parent; color: page.pal ? Theme.posterTint(page.pal.tint) : Theme.bg }
         Image {
             anchors.fill: parent
@@ -45,6 +47,8 @@ Flickable {
             asynchronous: true
             sourceSize.width: 1280
             opacity: 0.55
+            layer.enabled: Theme.st.grayImages
+            layer.effect: MultiEffect { saturation: -1 }
         }
         Rectangle {
             anchors.fill: parent
@@ -57,7 +61,7 @@ Flickable {
 
     Column {
         id: content
-        x: 40; y: 150 + Theme.st.toolsTop - 22
+        x: 40; y: 150
         width: page.width - 80
         spacing: 26
 
@@ -65,7 +69,7 @@ Flickable {
             spacing: 28
             Item {
                 width: 210; height: 315
-                Rectangle { anchors.fill: parent; anchors.topMargin: 8; radius: Theme.r(18); color: Qt.rgba(0, 0, 0, 0.35) }
+                Rectangle { visible: Theme.st.softShadows; anchors.fill: parent; anchors.topMargin: 8; radius: Theme.r(18); color: Qt.rgba(0, 0, 0, 0.35) }
                 Poster {
                     anchors.fill: parent
                     radius: Theme.r(18)
@@ -130,11 +134,14 @@ Flickable {
                     readonly property bool on: page.current === modelData
                     implicitHeight: 34; implicitWidth: label.implicitWidth + 30
                     hoverEnabled: true
+                    // Theme.st.lineButtons (Swiss): 1 px boxes in the text colour, the picked one filled with it.
                     background: Rectangle {
                         radius: Theme.r(17)
-                        color: pill.on ? Theme.alpha(page.accent, 0.18) : pill.hovered ? Theme.alpha(Theme.ink, 0.1) : Theme.card
+                        border.width: Theme.st.lineButtons ? 1 : 0; border.color: Theme.text
+                        color: Theme.st.lineButtons ? (pill.on ? Theme.text : pill.hovered ? Theme.hover : "transparent")
+                             : pill.on ? Theme.alpha(page.accent, 0.18) : pill.hovered ? Theme.alpha(Theme.ink, 0.1) : Theme.card
                     }
-                    contentItem: KText { id: label; text: "Season " + pill.modelData; color: pill.on ? page.accent : Theme.text
+                    contentItem: KText { id: label; text: "Season " + pill.modelData; color: pill.on ? (Theme.st.lineButtons ? Theme.bg : page.accent) : Theme.text
                                          font.weight: Font.DemiBold; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                     onClicked: page.season = modelData
                 }
