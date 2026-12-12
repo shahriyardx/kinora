@@ -40,4 +40,9 @@ QtObject {
     property Component library: null   // the poster grid of Movies, Series and search
     property Component card: null      // the inside of a poster card
     property Component backdrop: null  // behind the whole window
+
+    // Swiss
+    // Buttons and chips as 1 px boxes in the text colour (no fill); accent buttons and picked chips
+    // filled with the text colour. false = Ambient's soft filled pills.
+    property bool lineButtons: false
 }
