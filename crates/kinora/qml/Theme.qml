@@ -44,6 +44,8 @@ QtObject {
     readonly property string styleId: styles[Config.s.style] ? Config.s.style : "ambient"
     // The style in use. The player keeps Ambient whatever the style.
     readonly property KStyle st: inPlayer ? sAmbient : styles[styleId]
+    // How far the style moves the top bar down (KStyle.barTop); pages add it to their top space.
+    readonly property int barShift: st.barTop - 22
     // A corner radius in the style's roundness.
     function r(n) { return n * st.round }
 

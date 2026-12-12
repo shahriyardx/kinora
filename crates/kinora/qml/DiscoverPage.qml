@@ -65,7 +65,7 @@ Item {
         Column {
             id: column
             width: parent.width
-            topPadding: 96
+            topPadding: 96 + Theme.barShift
             Text {
                 x: 40; bottomPadding: 20
                 text: "Discover"

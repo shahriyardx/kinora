@@ -35,6 +35,10 @@ QtObject {
     property int posterMax: 200
     property int gap: 22
 
+    // Top bar (search and tool buttons): their distance from the top of the window. Pages move
+    // their content down by Theme.barShift (barTop - 22), so set only this one value.
+    property int barTop: 22
+
     // Parts a style can replace; null = Ambient's. What each one gets: qml/styles/README.md.
     property Component nav: null       // the sidebar
     property Component library: null   // the poster grid of Movies, Series and search

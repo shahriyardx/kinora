@@ -50,7 +50,7 @@ Item {
 
         header: Column {
             width: grid.width
-            topPadding: 84; bottomPadding: 14
+            topPadding: 84 + Theme.barShift; bottomPadding: 14
             spacing: 10
             DeviceChips { shell: page.shell; width: parent.width - 24; visible: page.shell.sharePeers.length > 0 }
             // Folder pills; the sidebar already says which page this is, and the sort button is in the header.
@@ -150,7 +150,7 @@ Item {
     // Empty for one device: the device chips stay, so another device (or All) can be picked.
     DeviceChips {
         visible: page.shown.length === 0 && page.shell.device !== "" && !page.shell.search
-        x: 40; y: 84; width: parent.width - 80
+        x: 40; y: 84 + Theme.barShift; width: parent.width - 80
         shell: page.shell
     }
     // Empty: what is missing and how to add it.
