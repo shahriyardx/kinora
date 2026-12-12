@@ -40,4 +40,13 @@ QtObject {
     property Component library: null   // the poster grid of Movies, Series and search
     property Component card: null      // the inside of a poster card
     property Component backdrop: null  // behind the whole window
+
+    // Bold
+    // Outlines of buttons and chips (KButton, DeviceChips), px, in the text colour; 0 = none.
+    // With an outline a picked chip is filled with the text colour.
+    property int outline: 0
+    // Hard shadow under buttons (KButton): offset down-right in px, no blur; 0 = none.
+    property int hardShadow: 0
+    // Fill of accent buttons (KButton) with text in Theme.text; transparent = Theme.accent with Theme.onAccent.
+    property color buttonAccent: "transparent"
 }

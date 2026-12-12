@@ -18,9 +18,14 @@ Flow {
             hoverEnabled: true
             background: Rectangle {
                 radius: Theme.r(16)
-                color: chip.on ? Theme.alpha(Theme.accent, 0.18) : chip.hovered ? Theme.alpha(Theme.ink, 0.1) : Theme.card
+                // A style's outline (Theme.st.outline): outlined boxes, the picked one filled with the text colour.
+                readonly property bool boxed: Theme.st.outline > 0
+                border.width: Theme.st.outline; border.color: Theme.text
+                color: boxed ? (chip.on ? Theme.text : chip.hovered ? Theme.onAccent : Theme.panel)
+                     : chip.on ? Theme.alpha(Theme.accent, 0.18) : chip.hovered ? Theme.alpha(Theme.ink, 0.1) : Theme.card
             }
-            contentItem: KText { id: label; text: chip.modelData.name; color: chip.on ? Theme.accent : Theme.text; font.pixelSize: 13
+            contentItem: KText { id: label; text: chip.modelData.name; font.pixelSize: 13
+                                 color: Theme.st.outline > 0 ? (chip.on ? Theme.panel : Theme.text) : chip.on ? Theme.accent : Theme.text
                                  font.weight: Font.DemiBold; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
             onClicked: chips.shell.device = modelData.id
         }

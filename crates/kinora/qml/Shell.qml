@@ -323,8 +323,9 @@ Rectangle {
                 // add and open-link move into the search box, refresh beside it, settings into the sidebar.
                 width: Math.min(Prefs.tiling ? 360 : 460, parent.width - x - (Prefs.tiling ? 240 : 220) - (ui.sortable ? 150 : 0)); height: 40
                 radius: Theme.r(10)
-                color: Theme.alpha(Theme.bg, 0.55)
-                border.color: field.activeFocus ? Theme.alpha(Theme.accent, 0.6) : Theme.alpha(Theme.ink, 0.09)
+                color: Theme.st.outline > 0 ? Theme.panel : Theme.alpha(Theme.bg, 0.55)
+                border.color: field.activeFocus ? Theme.alpha(Theme.accent, 0.6) : Theme.st.outline > 0 ? Theme.text : Theme.alpha(Theme.ink, 0.09)
+                border.width: Math.max(1, Theme.st.outline)   // a style's outline (Theme.st.outline)
                 Icon { name: "search"; size: 17; x: 14; anchors.verticalCenter: parent.verticalCenter; opacity: 0.6 }
                 TextField {
                     id: field
