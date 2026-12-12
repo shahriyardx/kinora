@@ -70,4 +70,12 @@ QtObject {
     // background colour, so they fade into the style's backdrop. The item gets `fadeFrom` (0..1,
     // where the hero's text ends) and its alpha says what of the hero shows. null = no mask.
     property Component heroMask: null
+
+    // Catppuccin
+    // Device chips (DeviceChips.qml): the picked one filled with the accent and accentInk text, and a
+    // dot before each device's name in these colours, in turn ([] = no dots).
+    property bool chipFilled: false
+    property var deviceDots: []
+    // Shown in Settings → General under Style (gets the full column width); null = nothing.
+    property Component generalSettings: null
 }
