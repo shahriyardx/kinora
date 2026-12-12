@@ -23,7 +23,9 @@ pub fn parse_remote(path: &str) -> Option<(&str, &str)> {
 }
 
 /// Local titles first, in order. A remote title joins one with the same kind (not Video) and the
-/// same TMDB ID; a joined movie keeps the copy it has, a joined series gains only missing episodes.
+/// same TMDB ID, or, when one of them has none, the same name and year (a downloaded copy may
+/// have been looked up here since); a joined movie keeps the copy it has, a joined series gains only missing
+/// episodes.
 pub fn merge(local: &[Title], peers: &[(String, WireLibrary)]) -> Vec<Merged> {
     let mut out: Vec<Merged> = local
         .iter()
@@ -36,9 +38,15 @@ pub fn merge(local: &[Title], peers: &[(String, WireLibrary)]) -> Vec<Merged> {
     for (peer, lib) in peers {
         for w in &lib.titles {
             let items: Vec<Item> = w.items.iter().map(|i| item(peer, i)).collect();
-            let same = |m: &Merged| m.title.kind == w.kind && m.title.tmdb_id == w.tmdb_id;
-            let joined = match (w.kind, w.tmdb_id) {
-                (Kind::Video, _) | (_, None) => None,
+            let same = |m: &Merged| {
+                m.title.kind == w.kind
+                    && match (m.title.tmdb_id, w.tmdb_id) {
+                        (Some(a), Some(b)) => a == b,
+                        _ => m.title.name.eq_ignore_ascii_case(&w.name) && m.title.year == w.year,
+                    }
+            };
+            let joined = match w.kind {
+                Kind::Video => None,
                 _ => out.iter().position(same),
             };
             let Some(k) = joined else {
@@ -257,7 +265,7 @@ mod tests {
     }
 
     #[test]
-    fn titles_without_tmdb_stay_separate() {
+    fn titles_without_tmdb_join_by_name_and_year() {
         let local = vec![title(
             Kind::Movie,
             "Film",
@@ -273,7 +281,16 @@ mod tests {
                 vec![item("/r/film.mkv", None)],
             )]),
         );
-        assert_eq!(m.len(), 2);
+        assert_eq!(m.len(), 1, "same name and year: a downloaded copy hides the other device's");
+        assert_eq!(m[0].title.items[0].path, "/l/film.mkv");
+        let mut other_year = title(Kind::Movie, "film", None, vec![item("/r/film.mkv", None)]);
+        other_year.year = Some(1999);
+        assert_eq!(merge(&local, &remote(vec![other_year])).len(), 2);
+        let with_id = title(Kind::Movie, "Film", Some(3), vec![item("/r/film.mkv", None)]);
+        assert_eq!(merge(&local, &remote(vec![with_id])).len(), 1, "only one has a TMDB ID");
+        let mut local_id = local.clone();
+        local_id[0].tmdb_id = Some(4);
+        assert_eq!(merge(&local_id, &remote(vec![title(Kind::Movie, "Film", Some(3), vec![item("/r/f.mkv", None)])])).len(), 2);
         let v = title(Kind::Video, "Clip", Some(9), vec![item("/l/c.mp4", None)]);
         let m = merge(std::slice::from_ref(&v), &remote(vec![v.clone()]));
         assert_eq!(m.len(), 2, "videos never join");

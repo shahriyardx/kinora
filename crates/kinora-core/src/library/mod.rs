@@ -167,17 +167,18 @@ impl Library {
     }
 
     /// A file downloaded from a paired device, as `item` of `title` (that device's details): it joins
-    /// the title with the same kind and TMDB ID (without one: the same name and year), else `title`
+    /// the title with the same kind and TMDB ID (when one has none: the same name and year), else `title`
     /// is added with only this item. Nothing when the file is in the library already.
     pub fn add_downloaded(&mut self, title: &Title, item: Item) {
         if self.title_containing(&item.path).is_some() {
             return;
         }
+        // The rule `share::merge` joins titles by.
         let same = |t: &&mut Title| {
             t.kind == title.kind
-                && match title.tmdb_id {
-                    Some(id) => t.tmdb_id == Some(id),
-                    None => t.name.eq_ignore_ascii_case(&title.name) && t.year == title.year,
+                && match (t.tmdb_id, title.tmdb_id) {
+                    (Some(a), Some(b)) => a == b,
+                    _ => t.name.eq_ignore_ascii_case(&title.name) && t.year == title.year,
                 }
         };
         match self.titles.iter_mut().find(same) {
