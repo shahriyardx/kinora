@@ -96,6 +96,8 @@ Window {
         onSettingsWanted: tab => { Player.set("pause", "yes"); shell.openSettings(tab) }
         onShortcutsWanted: shortcuts.open()
     }
+    // Over video the app keeps its dark colours, whatever the theme (Theme.inPlayer).
+    Binding { target: Theme; property: "inPlayer"; value: player.visible }
 
     DropArea {
         id: drop
