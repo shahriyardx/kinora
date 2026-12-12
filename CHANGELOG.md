@@ -9,6 +9,7 @@
 - Settings: every tab tidied: one setting per row with a line between rows, buttons together on the left, a switch for what each watched folder holds, and Clear Watch History asks first
 - Home, Movies, Series and Videos say what is missing when empty, also for one device, and keep the device chips so you can switch back. Videos has device chips too
 - Sharing: Devices nearby no longer lists this computer
+- Styles: Settings → General → Style changes the whole look, not only the colours. Ambient (as before), Cinema (tabs along the top, a big picture, classic titles), Glass (see-through panels over a soft blur), Compact (icon bar, small posters and a list view), Bold (thick outlines, loud colours), Terminal (a green computer screen with tables, keys and ASCII posters), Magazine (serif text like a newspaper), Swiss (black and white, one red accent, big headings) and Catppuccin (soft pastel colours in four flavours). The player keeps its look in every style
 
 ## 0.1.2 - 2026-12-12
 - Download films and series from another computer: right-click → Download (or Download to…), and watch them when that computer is off. Films go into Videos/Kinora/Movies, series into Videos/Kinora/Series, one folder per film and per season; change the folders in Settings → Library. Series download one episode at a time, and each one plays as soon as it is finished. Subtitles next to the file come along, and a stopped download continues where it stopped
