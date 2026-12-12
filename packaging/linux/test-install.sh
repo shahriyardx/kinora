@@ -21,6 +21,7 @@ fail() {
 # XDG_* unset so the defaults under the fake HOME are used.
 run() { env -u XDG_DATA_HOME -u XDG_CONFIG_HOME -u XDG_CACHE_HOME HOME="$home" "$@"; }
 
+check_here() {
 run sh "$here/install.sh" --from "$tarball"
 for f in $files; do
     [ -e "$f" ] || fail "missing $f"
@@ -42,6 +43,13 @@ if [ -f "$home/.config/mimeapps.list" ] && grep -q kinora "$home/.config/mimeapp
     fail "mimeapps.list still mentions kinora"
 fi
 echo "OK: $version installs, runs --version and uninstalls cleanly"
+}
+# A tarball for another CPU (ARM64 on an x86_64 PC) cannot run here: only the containers check it
+# (they run the tarball's CPU, and mount it under a name without one).
+case "${KINORA_IN_CONTAINER:+any}$(basename "$tarball")" in
+any* | *"$(uname -m)"*) check_here ;;
+*) echo "Skipped this computer: the tarball is not for $(uname -m)." ;;
+esac
 
 [ -z "${KINORA_IN_CONTAINER:-}" ] || exit 0
 engine=$(command -v podman || command -v docker) || {
@@ -68,5 +76,6 @@ ubuntu_libs="libgl1 libegl1 libx11-6 libx11-xcb1 libxext6 libwayland-client0 lib
 in_container docker.io/library/ubuntu:latest "apt-get update -qq && apt-get install -y -qq $ubuntu_libs"
 # The oldest bases the Debian 12 build targets (glibc 2.36 and 2.39).
 in_container docker.io/library/ubuntu:24.04 "apt-get update -qq && apt-get install -y -qq $ubuntu_libs"
-in_container docker.io/library/debian:12 "apt-get update -qq && apt-get install -y -qq \
+# ARM64 needs glibc 2.39+ (Qt's ARM64 build, see build-tarball.sh): Debian 12 is too old for it.
+[ "$platform" = linux/arm64 ] || in_container docker.io/library/debian:12 "apt-get update -qq && apt-get install -y -qq \
     $(echo "$ubuntu_libs" | sed 's/t64//g')"
