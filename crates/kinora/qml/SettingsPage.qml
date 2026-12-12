@@ -33,23 +33,26 @@ Flickable {
             if (ok && service === "tmdb") Library.enrich()
         }
     }
-    // Status text and the "Check and save" button, under a key's fields.
-    component CheckLine: Line {
+    // Under a key's fields: Check and Save with its result, and where to get a key on the right.
+    component CheckLine: Actions {
         id: cl
         property string service
+        property string linkText
+        property string linkUrl
         signal check()
         readonly property var st: page.keyStatus[service] || {}
+        side: Link { visible: cl.linkUrl !== ""; text: cl.linkText; url: cl.linkUrl }
+        Btn {
+            text: "Check and Save"
+            enabled: !cl.st.busy
+            onClicked: { page.setStatus(cl.service, { busy: true }); cl.check() }
+        }
         KText {
-            anchors.verticalCenter: parent.verticalCenter
+            height: 32; verticalAlignment: Text.AlignVCenter
             text: cl.st.busy ? "Checking…" : (cl.st.text || "")
             color: cl.st.busy ? Theme.muted : cl.st.ok ? "#5bd49a" : "#f08080"
             font.pixelSize: 13
-            width: Math.min(implicitWidth, 360); elide: Text.ElideRight
-        }
-        KButton {
-            text: "Check and save"
-            enabled: !cl.st.busy
-            onClicked: { page.setStatus(cl.service, { busy: true }); cl.check() }
+            width: Math.min(implicitWidth, cl.width - 200); elide: Text.ElideRight
         }
     }
     property var plugins: JSON.parse(Prefs.pluginList())
@@ -125,23 +128,69 @@ Flickable {
         KText { visible: sec.title !== ""; leftPadding: 4; text: sec.title; color: Theme.dim
                 font.pixelSize: 11; font.weight: Font.DemiBold; font.letterSpacing: 0.9; font.capitalization: Font.AllUppercase }
         Rectangle {
-            width: parent.width; height: box.height + 12
+            width: parent.width; height: box.height
             radius: 12
             color: Theme.card
-            Column { id: box; x: 16; y: 6; width: parent.width - 32 }
+            Column { id: box; x: 16; width: parent.width - 32 }
         }
-        KText { visible: sec.footer !== ""; leftPadding: 4; width: parent.width; text: sec.footer; color: Theme.dim; font.pixelSize: 12; wrapMode: Text.Wrap }
+        KText { visible: sec.footer !== ""; leftPadding: 4; rightPadding: 4; width: parent.width; text: sec.footer; color: Theme.dim; font.pixelSize: 13; wrapMode: Text.Wrap }
     }
+    // A thin line above every row of a box but the first.
+    component Divider: Rectangle {
+        visible: parent.y > 0
+        width: parent.width; height: 1
+        color: Qt.rgba(1, 1, 1, 0.07)
+    }
+    // One setting: its name (and a smaller line under it) on the left, its control on the right.
     component Line: Item {
         id: line
         property string label
+        property string sub
         default property alias control: slot.data
-        width: parent.width; height: 46
+        width: parent.width; height: sub !== "" ? 62 : 50
         opacity: enabled ? 1 : 0.4
-        KText { width: parent.width - slot.width - 24; anchors.verticalCenter: parent.verticalCenter; text: line.label }
+        Divider {}
+        Column {
+            width: parent.width - slot.width - 24
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 2
+            KText { width: parent.width; text: line.label; elide: Text.ElideRight }
+            KText { visible: line.sub !== ""; width: parent.width; text: line.sub; color: Theme.dim; font.pixelSize: 12; elide: Text.ElideMiddle }
+        }
         Row { id: slot; anchors { right: parent.right; verticalCenter: parent.verticalCenter } spacing: 8 }
     }
-    component Note: KText { width: parent.width; topPadding: 4; bottomPadding: 8; color: Theme.muted; font.pixelSize: 13; wrapMode: Text.Wrap }
+    // Buttons for a box, side by side from the left (they wrap when narrow); `side` sits on the right.
+    component Actions: Item {
+        id: acts
+        default property alias items: flow.data
+        property alias side: sideSlot.data
+        width: parent.width; height: flow.height + 24
+        Divider {}
+        Flow { id: flow; y: 12; width: parent.width - sideSlot.width - (sideSlot.width > 0 ? 16 : 0); spacing: 8 }
+        Item {
+            id: sideSlot
+            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+            width: childrenRect.width; height: childrenRect.height
+        }
+    }
+    // The settings page's buttons: a little smaller than elsewhere.
+    component Btn: KButton { implicitHeight: 32 }
+    // A web link in the accent colour.
+    component Link: Row {
+        id: lk
+        property string text
+        property string url
+        spacing: 5
+        KText { text: lk.text; color: Theme.accent; font.pixelSize: 13 }
+        Icon { name: "external-link"; size: 13; tint: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
+        HoverHandler { cursorShape: Qt.PointingHandCursor }
+        TapHandler { onTapped: Qt.openUrlExternally(lk.url) }
+    }
+    // Text in a box (an empty list, a result).
+    component Note: KText {
+        width: parent.width; topPadding: 14; bottomPadding: 14; color: Theme.muted; font.pixelSize: 13; wrapMode: Text.Wrap
+        Divider {}
+    }
     component Switch_: AbstractButton {
         id: sw
         property string key
@@ -294,7 +343,7 @@ Flickable {
             visible: page.tab === "General"; title: "Updates"
             Line {
                 label: "Kinora " + Prefs.version
-                KButton { text: "Check Now"; enabled: Prefs.updateProgress < 0; onClicked: Prefs.checkUpdates(false) }
+                Btn { text: "Check Now"; enabled: Prefs.updateProgress < 0; onClicked: Prefs.checkUpdates(false) }
             }
             Toggle { label: "Check for new versions on launch"; key: "autoCheckUpdates" }
         }
@@ -340,8 +389,8 @@ Flickable {
         }
         Section {
             visible: page.tab === "Video"; title: "Screenshots"
+            footer: "Saved to Pictures/Kinora."
             Choice { label: "Format"; key: "screenshotFormat"; options: [["PNG", "png"], ["JPEG", "jpg"]] }
-            Note { text: "Saved to Pictures/Kinora." }
         }
 
         // ---- Audio ----
@@ -353,26 +402,27 @@ Flickable {
         }
         Section {
             visible: page.tab === "Audio"; title: "Sound"
-            Toggle { label: "Even out loud and quiet scenes (loudness normalization)"; key: "normalizeAudio" }
-            Toggle { label: "Night mode: quieter loud scenes, clearer dialogue (replaces normalization)"; key: "nightAudio" }
+            Toggle { label: "Loudness normalization"; sub: "Evens out loud and quiet scenes"; key: "normalizeAudio" }
+            Toggle { label: "Night mode"; sub: "Quieter loud scenes, clearer dialogue. Replaces normalization"; key: "nightAudio" }
             Choice { label: "Speaker layout"; key: "audioChannels"
                      options: [["Automatic", "auto-safe"], ["Stereo", "stereo"], ["5.1 surround", "5.1"], ["7.1 surround", "7.1"]] }
         }
         Section {
             visible: page.tab === "Audio"; title: "Language"
+            footer: "Codes separated by commas, in order of preference. Leave empty to use the file's default track."
             TextLine { label: "Preferred audio languages"; key: "alang"; hint: "eng, hin, mal" }
-            Note { text: "Codes separated by commas, in order of preference. Leave empty to use the file's default track." }
         }
 
         // ---- Subtitles ----
         Section {
             visible: page.tab === "Subtitles"; title: "OpenSubtitles (online search)"
-            footer: "Create a free account and API consumer at opensubtitles.com. The password is kept in your system keyring."
+            footer: "You need a free account and an API consumer at opensubtitles.com. The password is kept in your system keyring."
             Line { label: "API key"; Field { id: osKeyField; text: Config.s.osKey } }
             Line { label: "Username"; Field { id: osUserField; text: Config.s.osUser } }
             Line { label: "Password"; Field { id: osPassField; echoMode: TextInput.Password; text: page.osPass || "" } }
             CheckLine {
                 service: "opensubtitles"
+                linkText: "Get a free account"; linkUrl: "https://www.opensubtitles.com/consumers"
                 onCheck: {
                     Config.set("osKey", osKeyField.text.trim())
                     Config.set("osUser", osUserField.text.trim())
@@ -384,9 +434,9 @@ Flickable {
         Section {
             visible: page.tab === "Subtitles"; title: "Preview"
             Item {
-                width: parent.width; height: 102
+                width: parent.width; height: 114
                 Rectangle {
-                    y: 6; width: parent.width; height: 90; radius: 12
+                    y: 12; width: parent.width; height: 90; radius: 10
                     gradient: Gradient {
                         orientation: Gradient.Horizontal
                         GradientStop { position: 0; color: "#4b3f9a" }
@@ -427,77 +477,82 @@ Flickable {
             Slide { label: "Outline thickness"; key: "subBorderSize"; to: 8; suffix: "-" }
             Toggle { label: "Bold"; key: "subBold" }
             Toggle { label: "Dark box behind text"; key: "subBackground" }
-            Toggle { label: "Use my style for styled (ASS/SSA) subtitles"; key: "subOverrideASS" }
+            Toggle { label: "Use my style for styled subtitles"; sub: "ASS and SSA files bring their own look; this replaces it"; key: "subOverrideASS" }
         }
 
         // ---- Library ----
         Section {
             visible: page.tab === "Library"; title: "TMDB"
+            footer: "Posters and details download once and are kept on this computer, so your library works offline."
             Line { label: "API key or read access token"; Field { id: tmdbField; echoMode: TextInput.Password; text: Config.s.tmdbKey } }
             CheckLine {
                 service: "tmdb"
+                linkText: "Get a free key"; linkUrl: "https://www.themoviedb.org/settings/api"
                 onCheck: { Config.set("tmdbKey", tmdbField.text.trim()); Prefs.checkTmdb(tmdbField.text.trim()) }
             }
-            Line { label: ""; KButton { text: "Get a free key at themoviedb.org"; onClicked: Qt.openUrlExternally("https://www.themoviedb.org/settings/api") } }
             Choice {
                 label: "Metadata language"; key: "tmdbLanguage"
                 options: [["English (US)", "en-US"], ["English (UK)", "en-GB"], ["Hindi", "hi-IN"], ["Malayalam", "ml-IN"], ["Tamil", "ta-IN"],
                           ["Telugu", "te-IN"], ["Arabic", "ar-SA"], ["Spanish", "es-ES"], ["French", "fr-FR"], ["German", "de-DE"],
                           ["Portuguese", "pt-BR"], ["Russian", "ru-RU"], ["Japanese", "ja-JP"], ["Korean", "ko-KR"], ["Chinese", "zh-CN"], ["Turkish", "tr-TR"]]
             }
-            Note { text: "Posters and details download once and are kept on this computer, so your library works offline." }
         }
         Section {
             visible: page.tab === "Library"; title: "Watched folders"
-            footer: "New videos in these folders are added automatically. Auto files films and episodes by their names and everything else under Videos; Movies & series looks up every file; Videos never looks anything up. A folder that is offline (like an unplugged drive) is never cleaned."
+            footer: "New videos in these folders are added by themselves. Auto files films and episodes by their names and everything else under Videos. Movies & series looks up every file. Videos never looks anything up. A folder that is offline (like an unplugged drive) is never cleaned."
             Note { visible: (Config.s.watchedFolders || []).length === 0; text: "No folders watched." }
             Repeater {
                 model: Config.s.watchedFolders || []
-                Item {
+                // A folder: its name and path, what it holds, and a button to stop watching it.
+                Line {
                     id: folder
                     required property string modelData
                     readonly property string kind: (Config.s.folderKinds || {})[modelData] || "auto"
-                    width: parent.width; height: 112 // room between one folder and the next
-                    Column {
-                        y: 6
-                        width: parent.width - 110
-                        KText { width: parent.width; text: folder.modelData.split(/[\\/]/).filter(s => s).pop() || folder.modelData }
-                        KText { width: parent.width; text: folder.modelData; color: Theme.dim; font.pixelSize: 12; elide: Text.ElideMiddle }
-                    }
-                    KButton { anchors { right: parent.right; top: parent.top; topMargin: 4 } text: "Remove"; onClicked: Library.unwatch(folder.modelData) }
+                    label: folder.modelData.split(/[\\/]/).filter(s => s).pop() || folder.modelData
+                    sub: folder.modelData
                     // What this folder holds: decides whether its videos get posters (Movies & series) or frames (Videos).
-                    Row {
-                        anchors { left: parent.left; bottom: parent.bottom; bottomMargin: 20 }
-                        spacing: 6
-                        Repeater {
-                            model: [["Auto", "auto"], ["Movies & series", "media"], ["Videos", "videos"]]
-                            delegate: AbstractButton {
-                                id: seg
-                                required property var modelData
-                                required property int index
-                                readonly property bool on: folder.kind === modelData[1]
-                                height: 30; implicitWidth: segText.implicitWidth + 28
-                                hoverEnabled: true
-                                background: Rectangle {
-                                    radius: 8
-                                    color: seg.on ? Theme.alpha(Theme.accent, 0.22) : seg.hovered ? Theme.hover : Theme.card
-                                    border.color: seg.on ? Theme.alpha(Theme.accent, 0.5) : Theme.line
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: segs.width + 6; height: 32; radius: 9
+                        color: Qt.rgba(1, 1, 1, 0.06)
+                        Row {
+                            id: segs
+                            x: 3; anchors.verticalCenter: parent.verticalCenter
+                            spacing: 2
+                            Repeater {
+                                model: [["Auto", "auto"], ["Movies & series", "media"], ["Videos", "videos"]]
+                                delegate: AbstractButton {
+                                    id: seg
+                                    required property var modelData
+                                    readonly property bool on: folder.kind === modelData[1]
+                                    height: 26; implicitWidth: segText.implicitWidth + 24
+                                    hoverEnabled: true
+                                    background: Rectangle {
+                                        radius: 7
+                                        color: seg.on ? Theme.alpha(Theme.accent, 0.2) : seg.hovered ? Qt.rgba(1, 1, 1, 0.08) : "transparent"
+                                    }
+                                    contentItem: KText { id: segText; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                                         text: seg.modelData[0]; font.pixelSize: 13; font.weight: seg.on ? Font.DemiBold : Font.Normal
+                                                         color: seg.on ? Theme.accent : Theme.muted }
+                                    onClicked: Library.setFolderKind(folder.modelData, modelData[1])
                                 }
-                                contentItem: KText { id: segText; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                                                     text: seg.modelData[0]; font.pixelSize: 13; font.weight: seg.on ? Font.DemiBold : Font.Normal
-                                                     color: seg.on ? Theme.accent : Theme.text }
-                                onClicked: Library.setFolderKind(folder.modelData, modelData[1])
                             }
                         }
                     }
+                    IconButton { size: 32; iconName: "trash-2"; tip: "Stop watching this folder"; anchors.verticalCenter: parent.verticalCenter
+                                 onClicked: Library.unwatch(folder.modelData) }
                 }
             }
-            Line {
-                label: Library.lastSync > 0 ? Library.syncSummary + " · " + new Date(Library.lastSync).toLocaleTimeString(Qt.locale(), Locale.ShortFormat) : ""
-                KButton { text: "Add Folder…"; onClicked: watchDialog.open() }
-                KButton { text: "Scan Now"; enabled: (Config.s.watchedFolders || []).length > 0; opacity: enabled ? 1 : 0.4; onClicked: Library.scanNow() }
-            }
             Toggle { label: "Remove titles whose files were deleted"; key: "syncRemoveMissing" }
+            Actions {
+                side: KText {
+                    visible: Library.lastSync > 0
+                    text: Library.syncSummary + " · " + new Date(Library.lastSync).toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
+                    color: Theme.dim; font.pixelSize: 12
+                }
+                Btn { text: "Add Folder…"; onClicked: watchDialog.open() }
+                Btn { text: "Scan Now"; enabled: (Config.s.watchedFolders || []).length > 0; onClicked: Library.scanNow() }
+            }
         }
         Section {
             visible: page.tab === "Library"; title: "Downloads"
@@ -511,10 +566,9 @@ Flickable {
                     readonly property string folder: (dl.modelData[1] ? Config.s.downloadSeries : Config.s.downloadMovies,
                                                       Share.downloadFolder(dl.modelData[1]))
                     label: dl.modelData[0]
-                    KText { text: dl.folder; color: Theme.dim; font.pixelSize: 12; elide: Text.ElideMiddle; width: 240
-                            anchors.verticalCenter: parent.verticalCenter }
-                    KButton { text: "Change…"; onClicked: { downloadFolderDialog.series = dl.modelData[1]; downloadFolderDialog.open() } }
-                    KButton {
+                    sub: dl.folder
+                    Btn { text: "Change…"; onClicked: { downloadFolderDialog.series = dl.modelData[1]; downloadFolderDialog.open() } }
+                    Btn {
                         visible: (dl.modelData[1] ? Config.s.downloadSeries : Config.s.downloadMovies) !== ""
                         text: "Default"; onClicked: Share.setDownloadFolder(dl.modelData[1], "")
                     }
@@ -523,13 +577,15 @@ Flickable {
         }
         Section {
             visible: page.tab === "Library"; title: "Maintenance"
-            // One row of buttons from the left; it wraps when the window is narrow.
-            Flow {
-                width: parent.width; topPadding: 6; bottomPadding: 6
-                spacing: 8
-                KButton { text: "Refresh All Metadata and Artwork"; onClicked: { Library.refreshAll(); page.confirm = "Refreshing in the background…" } }
-                KButton { text: "Clear Downloaded Images"; onClicked: { Library.clearImages(); page.confirm = "Images cleared. They download again in the background." } }
-                KButton { text: "Clear Watch History"; onClicked: { Library.resetProgress(); page.confirm = "Watch history cleared." } }
+            Actions {
+                Btn { text: "Refresh All Metadata and Artwork"; onClicked: { Library.refreshAll(); page.confirm = "Refreshing in the background…" } }
+                Btn { text: "Clear Downloaded Images"; onClicked: { Library.clearImages(); page.confirm = "Images cleared. They download again in the background." } }
+                Btn {
+                    text: "Clear Watch History…"
+                    onClicked: ask.show("Clear your watch history?", "Kinora forgets what you watched and where you stopped, for every title.",
+                                        [{ text: "Cancel" }, { text: "Clear Watch History", accent: true,
+                                           action: () => { Library.resetProgress(); page.confirm = "Watch history cleared." } }])
+                }
             }
             Note { visible: page.confirm !== ""; text: page.confirm }
         }
@@ -573,7 +629,7 @@ Flickable {
                         color: "#5bd49a"; font.pixelSize: 13
                         width: Math.min(implicitWidth, 260)
                     }
-                    KButton { text: "Remove"; onClicked: Share.removePeer(modelData.id) }
+                    Btn { text: "Remove"; onClicked: Share.removePeer(modelData.id) }
                 }
             }
         }
@@ -590,7 +646,7 @@ Flickable {
                     required property var modelData
                     label: modelData.name
                     KText { visible: modelData.paired; anchors.verticalCenter: parent.verticalCenter; text: "Connected"; color: Theme.muted }
-                    KButton { visible: !modelData.paired; text: "Connect"; onClicked: Share.connectTo(modelData.id) }
+                    Btn { visible: !modelData.paired; text: "Connect"; onClicked: Share.connectTo(modelData.id) }
                 }
             }
         }
@@ -604,7 +660,7 @@ Flickable {
                 Line {
                     required property var modelData
                     label: modelData.title
-                    KButton {
+                    Btn {
                         implicitWidth: 130
                         accent: page.recording === modelData.id
                         text: page.recording === modelData.id ? "Press a key…" : modelData.key
@@ -612,7 +668,7 @@ Flickable {
                     }
                 }
             }
-            Line { label: ""; KButton { text: "Reset to defaults"; onClicked: Prefs.resetKeys() } }
+            Actions { Btn { text: "Reset to Defaults"; onClicked: Prefs.resetKeys() } }
         }
         Section {
             visible: page.tab === "Shortcuts"; title: "Mouse and menus (fixed)"
@@ -634,29 +690,31 @@ Flickable {
             Note { visible: page.plugins.length === 0; text: "No plugins installed. Install a .lua or .js file, a plugin folder or a .zip." }
             Repeater {
                 model: page.plugins
-                Column {
+                // A plugin: its line (with a divider above), who made it, what it does, and its options.
+                Item {
                     id: plug
                     required property var modelData
                     required property int index
                     // The store's listing when it has a different version: an update.
                     readonly property var update: (page.store || []).find(s => s.name === modelData.name && s.version !== modelData.version) || null
+                    width: parent.width; height: plugCol.height
+                    Divider {}
+                    Column {
+                    id: plugCol
                     width: parent.width
                     bottomPadding: 10
-                    Rectangle { visible: plug.index > 0; width: parent.width; height: 1; color: Theme.line }
                     Line {
                         label: plug.modelData.title + (plug.modelData.version ? "  " + plug.modelData.version : "")
-                        KButton {
+                        Btn {
                             visible: !!plug.update
                             accent: true
                             enabled: !page.storeBusy[plug.modelData.name]
-                            implicitHeight: 30
                             anchors.verticalCenter: parent.verticalCenter
                             text: page.storeBusy[plug.modelData.name] ? "Updating…" : plug.update ? "Update to " + plug.update.version : ""
                             onClicked: page.storeGet(plug.modelData.name)
                         }
-                        KButton {
+                        Btn {
                             text: "Remove"
-                            implicitHeight: 30
                             anchors.verticalCenter: parent.verticalCenter
                             onClicked: ask.show("Remove " + plug.modelData.title + "?",
                                                 "Its files and anything it saved in its folder are deleted.",
@@ -716,16 +774,17 @@ Flickable {
                             }
                         }
                     }
+                    }
                 }
             }
         }
         Section {
             visible: page.tab === "Plugins"
-            Line {
-                label: "Install a plugin"
-                KButton {
+            footer: "Plugins are mpv scripts (.lua or .js, a folder, or a .zip of either). They run with full access to the player and your files, so only install ones you trust."
+            Actions {
+                Btn {
                     id: installButton
-                    text: "Install…"
+                    text: "Install Plugin…"
                     onClicked: {
                         const m = pluginMenuC.createObject(installButton, { items: [
                             { text: "From a File (.lua, .js, .zip)…", action: () => pluginFileDialog.open() },
@@ -735,13 +794,9 @@ Flickable {
                     }
                     Component { id: pluginMenuC; KMenu {} }
                 }
+                Btn { text: "Open Plugins Folder"; onClicked: Prefs.openPluginsFolder() }
+                Btn { text: "Rescan"; onClicked: page.reloadPlugins() }
             }
-            Line {
-                label: "Plugins folder"
-                KButton { text: "Open"; onClicked: Prefs.openPluginsFolder() }
-                KButton { text: "Rescan"; onClicked: page.reloadPlugins() }
-            }
-            Note { text: "Plugins are mpv scripts (.lua or .js, a folder, or a .zip of either). They run with full access to the player and your files, so only install ones you trust." }
         }
         Section {
             visible: page.tab === "Plugins"; title: "Plugin Store"
@@ -751,26 +806,29 @@ Flickable {
             Line {
                 visible: !page.storeLoading && page.store === null
                 label: "The store did not load."
-                KButton { text: "Try Again"; onClicked: { page.storeLoading = true; page.storeNote = ""; Prefs.storeLoad() } }
+                Btn { text: "Try Again"; onClicked: { page.storeLoading = true; page.storeNote = ""; Prefs.storeLoad() } }
             }
             Repeater {
                 model: page.store || []
-                Column {
+                Item {
                     id: item
                     required property var modelData
                     required property int index
                     readonly property var mine: page.plugins.find(p => p.name === modelData.name)
+                    width: parent.width; height: itemCol.height
+                    Divider {}
+                    Column {
+                    id: itemCol
                     width: parent.width
                     bottomPadding: 10
-                    Rectangle { visible: item.index > 0; width: parent.width; height: 1; color: Theme.line }
                     Line {
                         label: item.modelData.title + "  " + item.modelData.version
-                        KButton {
+                        Btn {
                             visible: item.modelData.homepage !== ""
                             text: "Source"
                             onClicked: Qt.openUrlExternally(item.modelData.homepage)
                         }
-                        KButton {
+                        Btn {
                             readonly property bool busy: !!page.storeBusy[item.modelData.name]
                             accent: !item.mine || item.mine.version !== item.modelData.version
                             enabled: !busy && accent
@@ -785,6 +843,7 @@ Flickable {
                         visible: !!result; width: parent.width; wrapMode: Text.Wrap; font.pixelSize: 13
                         text: result ? result.text : ""; color: result && result.error ? Theme.danger : Theme.soft
                     }
+                    }
                 }
             }
         }
@@ -793,7 +852,7 @@ Flickable {
         Section {
             visible: page.tab === "Advanced"; title: "Torrents"
             Toggle { label: "Keep downloaded torrent files"; key: "keepTorrents" }
-            Line { label: ""; KButton { text: "Clear torrent cache"; onClicked: Prefs.clearTorrentCache() } }
+            Actions { Btn { text: "Clear Torrent Cache"; onClicked: Prefs.clearTorrentCache() } }
         }
         Section {
             visible: page.tab === "Advanced"; title: "Buffering"
@@ -805,10 +864,11 @@ Flickable {
         }
         Section {
             visible: page.tab === "Advanced"; title: "Extra mpv options"
+            footer: "One option per line as key=value, for example deband=yes. These are passed straight to mpv and can break playback."
             Item {
-                width: parent.width; height: 126
+                width: parent.width; height: 134
                 ScrollView {
-                    y: 8; width: parent.width; height: 110
+                    y: 12; width: parent.width; height: 110
                     background: Rectangle { radius: 8; color: Qt.rgba(1, 1, 1, 0.07) }
                     TextArea {
                         text: Config.s.extraMPV
@@ -819,14 +879,12 @@ Flickable {
                     }
                 }
             }
-            Note { text: "One option per line as key=value, for example deband=yes. These are passed straight to mpv and can break playback." }
         }
         Section {
             visible: page.tab === "Advanced"
-            Line { label: ""; KButton { text: "Show Data Folder"; onClicked: Prefs.showDataFolder() } }
-            Line {
-                label: ""
-                KButton {
+            Actions {
+                Btn { text: "Show Data Folder"; onClicked: Prefs.showDataFolder() }
+                Btn {
                     text: "Reset All Settings…"
                     onClicked: ask.show("Reset every setting to its default?", "",
                                         [{ text: "Cancel" }, { text: "Reset All Settings", accent: true, action: () => Prefs.reset() }])

@@ -59,6 +59,7 @@ Flickable {
                 }
             }
             Shape {   // ambient glow in the poster's colour
+                visible: !!page.hero
                 anchors.fill: parent
                 opacity: art.status === Image.Ready ? 0.35 : 0.8
                 ShapePath {
@@ -200,6 +201,45 @@ Flickable {
 
         Shelf { shell: page.shell; heading: "Continue watching"; list: page.continuing.slice(1) }
         Shelf { shell: page.shell; heading: "Recently added"; list: page.recent }
+    }
+
+    // Empty: nothing to watch here (for the chosen device), and what to do about it.
+    Column {
+        readonly property var peer: page.shell.sharePeers.find(p => p.id === page.shell.device) || null
+        readonly property bool hasVideos: page.shell.shown.length > 0
+        visible: !page.hero
+        y: Math.max(170, (page.height - height) / 2)
+        x: (page.width - width) / 2
+        width: Math.min(page.width - 80, 440)
+        spacing: 12
+        Icon { anchors.horizontalCenter: parent.horizontalCenter; name: parent.peer ? "monitor" : "film"; size: 48; opacity: 0.45 }
+        KText {
+            width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
+            font.pixelSize: 20; font.weight: Font.DemiBold
+            text: parent.peer ? "No films or series from " + parent.peer.name
+                : page.shell.device === "local" ? "No films or series on this device"
+                : "Nothing to watch yet"
+        }
+        KText {
+            width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
+            color: Theme.muted
+            text: parent.hasVideos ? "Its videos are under Videos."
+                : parent.peer ? parent.peer.name + " shares none yet. On that computer, add a folder or turn on Movies and Series in Settings → Sharing."
+                : "Add a folder with your films and series. Kinora finds posters and details, and keeps the folder in sync."
+        }
+        Row {
+            visible: !parent.peer && !parent.hasVideos
+            anchors.horizontalCenter: parent.horizontalCenter
+            topPadding: 6
+            spacing: 10
+            KButton { accent: true; implicitHeight: 42; iconName: "folder"; text: "Add Folder"; onClicked: page.shell.addFolder() }
+            KButton { implicitHeight: 42; text: "Add Files"; onClicked: page.shell.addFiles() }
+        }
+        KButton {
+            visible: parent.hasVideos
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: "Open Videos"; onClicked: page.shell.section = "videos"
+        }
     }
 
     component Shelf: Column {
