@@ -17,7 +17,7 @@ AbstractButton {
         border.width: b.visualFocus ? 2 : 0
         border.color: b.accent ? Theme.text : Theme.accent
         color: b.accent ? (b.hovered ? Qt.lighter(Theme.accent, 1.1) : Theme.accent)
-                        : (b.hovered ? Qt.rgba(1, 1, 1, 0.2) : Qt.rgba(1, 1, 1, 0.12))
+                        : (b.hovered ? Theme.alpha(Theme.ink, 0.2) : Theme.alpha(Theme.ink, 0.12))
     }
     contentItem: Item {
         Row {
@@ -25,11 +25,11 @@ AbstractButton {
             anchors.centerIn: parent
             spacing: 8
             Icon { name: b.iconName; visible: b.iconName !== ""; size: 16; anchors.verticalCenter: parent.verticalCenter
-                   tint: b.accent ? Theme.bg : "transparent" }
+                   tint: b.accent ? Theme.onAccent : "transparent" }
             KText {
                 text: b.text
                 font.weight: Font.DemiBold
-                color: b.accent ? Theme.bg : Theme.text
+                color: b.accent ? Theme.onAccent : Theme.text
                 anchors.verticalCenter: parent.verticalCenter
             }
         }

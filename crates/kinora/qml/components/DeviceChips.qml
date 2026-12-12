@@ -18,7 +18,7 @@ Flow {
             hoverEnabled: true
             background: Rectangle {
                 radius: 16
-                color: chip.on ? Theme.alpha(Theme.accent, 0.18) : chip.hovered ? Qt.rgba(1, 1, 1, 0.1) : Theme.card
+                color: chip.on ? Theme.alpha(Theme.accent, 0.18) : chip.hovered ? Theme.alpha(Theme.ink, 0.1) : Theme.card
             }
             contentItem: KText { id: label; text: chip.modelData.name; color: chip.on ? Theme.accent : Theme.text; font.pixelSize: 13
                                  font.weight: Font.DemiBold; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }

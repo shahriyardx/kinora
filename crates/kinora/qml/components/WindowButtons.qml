@@ -34,7 +34,7 @@ Row {
             visible: !r.trafficLights
             radius: width / 2
             color: c.danger && (c.hovered || c.pressed) ? (c.pressed ? "#a32518" : "#c42b1c")
-                 : c.pressed ? Qt.rgba(1, 1, 1, 0.14) : c.hovered ? Qt.rgba(1, 1, 1, 0.08) : "transparent"
+                 : c.pressed ? Theme.alpha(Theme.ink, 0.14) : c.hovered ? Theme.alpha(Theme.ink, 0.08) : "transparent"
             border.width: c.visualFocus ? 2 : 0
             border.color: Theme.accent
             Behavior on color { ColorAnimation { duration: 90 } }

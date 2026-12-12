@@ -22,8 +22,8 @@ Item {
         radius: p.radius
         visible: !p.ready
         gradient: Gradient {
-            GradientStop { position: 0; color: p.name ? Qt.hsla(p.hue, 0.45, 0.36, 1) : Qt.rgba(1, 1, 1, 0.08) }
-            GradientStop { position: 1; color: p.name ? Qt.hsla((p.hue + 0.08) % 1, 0.5, 0.13, 1) : Qt.rgba(1, 1, 1, 0.04) }
+            GradientStop { position: 0; color: p.name ? Qt.hsla(p.hue, 0.45, 0.36, 1) : Theme.alpha(Theme.ink, 0.08) }
+            GradientStop { position: 1; color: p.name ? Qt.hsla((p.hue + 0.08) % 1, 0.5, 0.13, 1) : Theme.alpha(Theme.ink, 0.04) }
         }
         KText {
             visible: p.width >= 100 // a small placeholder cannot fit a word: its colour is enough
