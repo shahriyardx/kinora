@@ -7,13 +7,15 @@ Item {
     id: nav
     property var shell: null   // set by Shell (it only sets a property that is not undefined)
     readonly property string placement: "left"
-    width: 236
+    // The panel sits 16 px from the window's edges and ends where the page starts, so the page's
+    // own 40 px padding is the gap between them.
+    width: 228
     height: shell ? shell.height : 0
 
     Rectangle {
         id: panel
         x: 16; y: 16
-        width: parent.width - 24; height: parent.height - 32
+        width: parent.width - 16; height: parent.height - 32
         radius: 24
         color: Theme.alpha("#ffffff", 0.07)
         border.color: Theme.alpha("#ffffff", 0.13)

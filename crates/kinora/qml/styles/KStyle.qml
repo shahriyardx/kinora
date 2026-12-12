@@ -93,4 +93,9 @@ QtObject {
     property bool grayImages: false
     // The soft drop shadow under the poster on a title's page.
     property bool softShadows: true
+
+    // Glass
+    // A capsule behind the tool buttons on the right of the top bar, so they stay clear over
+    // pictures (Home's hero); transparent = none. Its border is Theme.line.
+    property color toolsFill: "transparent"
 }
