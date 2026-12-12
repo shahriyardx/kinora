@@ -14,7 +14,7 @@ Item {
     function size(bytes) {
         return bytes >= 1e9 ? (bytes / 1e9).toFixed(1) + " GB/s" : bytes >= 1e6 ? (bytes / 1e6).toFixed(1) + " MB/s" : Math.round(bytes / 1e3) + " KB/s"
     }
-    function left(s) {
+    function timeLeft(s) {  // not "left": that is an Item anchor line
         return s < 60 ? "under a minute left" : s < 3600 ? Math.round(s / 60) + " min left"
              : Math.floor(s / 3600) + " h " + Math.round(s % 3600 / 60) + " min left"
     }
@@ -156,7 +156,7 @@ Item {
                     visible: row.running && row.d.eta > 0
                     anchors.right: parent.right
                     color: Theme.dim; font.pixelSize: 12
-                    text: page.left(row.d.eta) + (row.d.count > 1 ? " (this episode)" : "")
+                    text: page.timeLeft(row.d.eta) + (row.d.count > 1 ? " (this episode)" : "")
                 }
             }
             Rectangle {

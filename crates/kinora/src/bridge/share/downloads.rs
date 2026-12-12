@@ -66,6 +66,8 @@ fn update(title: &str, f: impl FnOnce(&mut Job)) {
 /// Downloads `paths` ("kinora://<device>/<item>") of title `title` into `folder`, or into the
 /// download folder for its kind when there is none. A title already in the list is left as it is.
 pub fn start(title: String, name: String, paths: Vec<String>, folder: Option<PathBuf>) {
+    // Known before it starts, so a waiting row shows where it comes from too.
+    let device = paths.first().and_then(|p| merge::parse_remote(p)).and_then(|(peer, _)| svc()?.peer(peer)).map(|p| p.name).unwrap_or_default();
     {
         let mut jobs = JOBS.lock().unwrap();
         if jobs.iter().any(|j| j.status.title == title) {
@@ -83,7 +85,7 @@ pub fn start(title: String, name: String, paths: Vec<String>, folder: Option<Pat
             code: String::new(),
             speed: 0.0,
             eta: 0.0,
-            device: String::new(),
+            device,
             error: String::new(),
         };
         jobs.push(Job { status, folder, task: None, part: None, waits_for: None });
