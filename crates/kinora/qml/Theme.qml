@@ -29,14 +29,13 @@ QtObject {
     readonly property var order: ["ambient", "midnight", "ember", "forest", "plum", "rose", "slate", "daylight", "paper", "mint"]
 
     // Styles (Settings → General → Style): shapes, fonts, layout. One file each in qml/styles.
-    readonly property var styleOrder: ["ambient", "cinema", "glass", "compact", "soft", "bold", "terminal", "magazine", "swiss", "catppuccin"]
-    readonly property var styles: ({ ambient: sAmbient, cinema: sCinema, glass: sGlass, compact: sCompact, soft: sSoft,
+    readonly property var styleOrder: ["ambient", "cinema", "glass", "compact", "bold", "terminal", "magazine", "swiss", "catppuccin"]
+    readonly property var styles: ({ ambient: sAmbient, cinema: sCinema, glass: sGlass, compact: sCompact,
                                      bold: sBold, terminal: sTerminal, magazine: sMagazine, swiss: sSwiss, catppuccin: sCatppuccin })
     property KStyle sAmbient: StyleAmbient {}
     property KStyle sCinema: StyleCinema {}
     property KStyle sGlass: StyleGlass {}
     property KStyle sCompact: StyleCompact {}
-    property KStyle sSoft: StyleSoft {}
     property KStyle sBold: StyleBold {}
     property KStyle sTerminal: StyleTerminal {}
     property KStyle sMagazine: StyleMagazine {}

@@ -8,7 +8,7 @@
 # SHOTS_DISPLAY picks the hidden screen number (default 87), so several runs can go at once.
 set -eu
 out=$(realpath -m "${1:-target/style-shots}")
-looks=${2:-ambient,cinema,glass,compact,soft,bold,terminal,magazine,swiss,catppuccin}
+looks=${2:-ambient,cinema,glass,compact,bold,terminal,magazine,swiss,catppuccin}
 bin=$(realpath "${KINORA_BIN:-target/release/kinora}")
 disp=${SHOTS_DISPLAY:-87}
 tmp=$(mktemp -d)
