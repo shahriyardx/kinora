@@ -86,10 +86,12 @@ QtObject {
     // on light themes the tint turns pale and the accent dark, so the hero text stays readable.
     // hslHue is -1 for grey; Math.max keeps it valid.
     function posterTint(c) {
+        if (!st.posterColors) return bg
         const k = Qt.lighter(c, 1)
         return light ? Qt.hsla(Math.max(0, k.hslHue), Math.min(k.hslSaturation, 0.5), 0.92, 1) : k
     }
     function posterAccent(c) {
+        if (!st.posterColors) return accent
         const k = Qt.lighter(c, 1)
         return light ? Qt.hsla(Math.max(0, k.hslHue), k.hslSaturation, 0.34, 1) : k
     }

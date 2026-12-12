@@ -40,4 +40,10 @@ QtObject {
     property Component library: null   // the poster grid of Movies, Series and search
     property Component card: null      // the inside of a poster card
     property Component backdrop: null  // behind the whole window
+
+    // Terminal
+    // Icons without a tint of their own drawn in the text colour (as on light themes) instead of white.
+    property bool tintIcons: false
+    // Home and title pages tinted with each poster's own colours; false keeps the style's bg and accent.
+    property bool posterColors: true
 }

@@ -87,6 +87,8 @@ Rectangle {
         return q ? list.filter(t => t.name.toLowerCase().includes(q)) : list
     }
     function openSettings(tabName) { settings = true; tab = tabName || tab }
+    // Puts the keyboard in the search box (a style's nav may offer it).
+    function focusSearch() { settings = false; field.forceActiveFocus() }
     function addFiles() { fileDialog.open() }
     function addFolder() { folderDialog.open() }
     function addPlaylist() { addPlaylistSheet.show() }
