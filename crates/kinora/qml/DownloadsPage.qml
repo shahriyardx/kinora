@@ -68,39 +68,39 @@ Item {
                 TapHandler { onTapped: { page.shell.tab = "Library"; page.shell.settings = true } }
             }
         }
+        // One column (name, where from, bar, one status line); only the buttons on the right.
         delegate: Rectangle {
             id: row
             required property var modelData
             readonly property var d: modelData
             readonly property var t: page.titleOf(d)
             readonly property bool running: d.state === "downloading"
-            width: view.width; height: 124
+            readonly property bool failed: d.state === "failed"
+            readonly property int percent: Math.floor(d.progress * 100)
+            width: view.width; height: 112
             radius: 12
             color: Theme.card
 
             Poster {
                 id: art
                 x: 14; anchors.verticalCenter: parent.verticalCenter
-                width: 64; height: 96
+                width: 56; height: 84
                 radius: 8
                 source: row.t && row.t.posterFile ? Library.images + row.t.posterFile : ""
                 name: row.d.name
-                decodeWidth: 128
+                decodeWidth: 112
             }
             Column {
                 x: art.x + art.width + 18
                 anchors.verticalCenter: parent.verticalCenter
-                width: stats.x - x - 20
+                width: buttons.x - x - 24
                 spacing: 3
                 KText { width: parent.width; text: row.d.name; font.pixelSize: 16; font.weight: Font.DemiBold; elide: Text.ElideRight }
                 KText {
-                    text: !row.t ? "" : row.t.kind === "movie" ? "Film" + (row.t.year ? " · " + row.t.year : "") : "Series"
-                    color: Theme.dim; font.pixelSize: 12
-                }
-                KText {
-                    width: parent.width; topPadding: 5; bottomPadding: 7
+                    width: parent.width; bottomPadding: 7
                     elide: Text.ElideRight; color: Theme.muted; font.pixelSize: 13
-                    text: [row.d.device ? "From " + row.d.device : "",
+                    text: [!row.t ? "" : row.t.kind === "movie" ? "Film" + (row.t.year ? " · " + row.t.year : "") : "Series",
+                           row.d.device ? "From " + row.d.device : "",
                            row.d.count > 1 ? "Episode " + row.d.index + " of " + row.d.count : "",
                            row.d.code].filter(s => s).join(" · ")
                 }
@@ -109,75 +109,42 @@ Item {
                     color: Qt.rgba(1, 1, 1, 0.08)
                     Rectangle {
                         width: parent.width * Math.min(1, row.d.progress); height: parent.height; radius: 3
-                        color: row.running ? Theme.accent : Theme.dim
+                        color: row.running ? Theme.accent : row.failed ? Qt.rgba(1, 0.42, 0.42, 0.5) : Theme.dim
                     }
                 }
-                KText {
-                    visible: row.d.state === "failed"
+                Row {
                     width: parent.width; topPadding: 5
-                    text: row.d.error; color: "#ff8a8a"; font.pixelSize: 12; elide: Text.ElideRight
-                }
-            }
-            // How far it is: the percent while it downloads, else its state.
-            Column {
-                id: stats
-                x: buttons.x - width - 16
-                anchors.verticalCenter: parent.verticalCenter
-                width: 150
-                spacing: 3
-                Text {
-                    visible: row.running
-                    anchors.right: parent.right
-                    text: Math.floor(row.d.progress * 100) + "%"
-                    color: Theme.accent
-                    font.family: Theme.display; font.pixelSize: 26; font.weight: Font.ExtraBold; font.letterSpacing: -0.5
-                }
-                Rectangle {
-                    visible: !row.running
-                    anchors.right: parent.right
-                    width: pill.implicitWidth + 18; height: 22; radius: 11
-                    color: row.d.state === "failed" ? Qt.rgba(1, 0.42, 0.42, 0.08) : Qt.rgba(1, 1, 1, 0.06)
-                    border.color: row.d.state === "failed" ? Qt.rgba(1, 0.42, 0.42, 0.35) : Theme.line
+                    spacing: 0
                     KText {
-                        id: pill
-                        anchors.centerIn: parent
-                        font.pixelSize: 12
-                        color: row.d.state === "failed" ? "#ff8a8a" : Theme.muted
-                        text: row.d.state === "queued" ? "Waiting" : row.d.state === "paused" ? "Paused" : "Stopped"
+                        visible: row.running
+                        text: row.percent + "%"; color: Theme.accent; font.pixelSize: 13; font.weight: Font.DemiBold
+                    }
+                    KText {
+                        width: parent.width - (row.running ? x : 0)
+                        elide: Text.ElideRight; font.pixelSize: 13
+                        color: row.failed ? "#ff8a8a" : Theme.dim
+                        text: row.running ? " · " + (row.d.speed > 0 ? page.size(row.d.speed) : "Starting…")
+                                            + (row.d.eta > 0 ? " · " + page.timeLeft(row.d.eta) : "")
+                            : row.d.state === "paused" ? "Paused at " + row.percent + "%"
+                            : row.d.state === "queued" ? "Waiting · starts after the one before"
+                            : "Stopped · " + row.d.error
                     }
                 }
-                KText {
-                    anchors.right: parent.right
-                    color: Theme.dim; font.pixelSize: 12
-                    text: row.running ? (row.d.speed > 0 ? page.size(row.d.speed) : "Starting…")
-                        : row.d.state === "queued" ? "starts after the one before" : "at " + Math.floor(row.d.progress * 100) + "%"
-                }
-                KText {
-                    visible: row.running && row.d.eta > 0
-                    anchors.right: parent.right
-                    color: Theme.dim; font.pixelSize: 12
-                    text: page.timeLeft(row.d.eta) + (row.d.count > 1 ? " (this episode)" : "")
-                }
-            }
-            Rectangle {
-                x: buttons.x - 1; y: 14; width: 1; height: parent.height - 28
-                color: Qt.rgba(1, 1, 1, 0.07)
             }
             // Only what fits the state: pause or resume or retry, and cancel.
             Row {
                 id: buttons
                 anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
-                width: 96
                 layoutDirection: Qt.RightToLeft
                 spacing: 8
                 IconButton { size: 36; iconName: "x"; tip: "Cancel"; onClicked: Share.cancelDownload(row.d.title) }
                 IconButton {
                     size: 36
-                    accent: row.d.state === "paused" || row.d.state === "failed"
-                    iconName: row.d.state === "paused" ? "play" : row.d.state === "failed" ? "rotate-cw" : "pause"
-                    tip: row.d.state === "paused" ? "Resume" : row.d.state === "failed" ? "Retry" : "Pause"
-                    onClicked: row.d.state === "paused" || row.d.state === "failed" ? Share.resumeDownload(row.d.title)
-                                                                                    : Share.pauseDownload(row.d.title)
+                    accent: row.d.state === "paused" || row.failed
+                    iconName: row.d.state === "paused" ? "play" : row.failed ? "rotate-cw" : "pause"
+                    tip: row.d.state === "paused" ? "Resume" : row.failed ? "Retry" : "Pause"
+                    onClicked: row.d.state === "paused" || row.failed ? Share.resumeDownload(row.d.title)
+                                                                      : Share.pauseDownload(row.d.title)
                 }
             }
         }
