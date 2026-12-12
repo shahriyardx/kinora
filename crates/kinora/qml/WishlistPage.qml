@@ -86,8 +86,8 @@ Item {
                         id: inLib
                         anchors.centerIn: parent
                         spacing: 5
-                        Icon { name: "circle-check"; size: 13; anchors.verticalCenter: parent.verticalCenter }
-                        KText { text: "In Library"; font.pixelSize: 11; font.weight: Font.DemiBold }
+                        Icon { name: "circle-check"; size: 13; tint: Theme.onImage; anchors.verticalCenter: parent.verticalCenter }
+                        KText { text: "In Library"; color: Theme.onImage; font.pixelSize: 11; font.weight: Font.DemiBold }
                     }
                 }
                 KText { id: wName; y: art.height + 9; width: parent.width; text: card.modelData.name; font.pixelSize: 14; font.weight: Font.DemiBold }

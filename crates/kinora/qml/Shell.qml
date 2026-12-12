@@ -304,8 +304,8 @@ Rectangle {
                 // add and open-link move into the search box, refresh beside it, settings into the sidebar.
                 width: Math.min(Prefs.tiling ? 360 : 460, parent.width - x - (Prefs.tiling ? 240 : 220) - (ui.sortable ? 150 : 0)); height: 40
                 radius: 10
-                color: Qt.rgba(0.04, 0.08, 0.1, 0.55)
-                border.color: field.activeFocus ? Theme.alpha(Theme.accent, 0.6) : Qt.rgba(1, 1, 1, 0.09)
+                color: Theme.alpha(Theme.bg, 0.55)
+                border.color: field.activeFocus ? Theme.alpha(Theme.accent, 0.6) : Theme.alpha(Theme.ink, 0.09)
                 Icon { name: "search"; size: 17; x: 14; anchors.verticalCenter: parent.verticalCenter; opacity: 0.6 }
                 TextField {
                     id: field
@@ -314,7 +314,7 @@ Rectangle {
                     color: Theme.text
                     placeholderText: ui.section === "streams" ? "Search channels" : ui.section === "discover" ? "Search TMDB"
                                    : ui.section === "videos" ? "Search videos" : "Search movies and series"
-                    placeholderTextColor: "#8ea0ab"
+                    placeholderTextColor: Theme.dim
                     font.family: Theme.ui; font.pixelSize: 14
                     text: ui.search
                     onTextEdited: ui.search = text
@@ -525,8 +525,8 @@ Rectangle {
         anchors { bottom: parent.bottom; horizontalCenter: main.horizontalCenter; bottomMargin: 36 }
         width: Math.min(main.width - 64, err.implicitWidth + 100); height: 48
         radius: 24
-        color: Qt.rgba(1, 0.42, 0.42, 0.16)
-        border.color: Qt.rgba(1, 0.42, 0.42, 0.4)
+        color: Theme.alpha(Theme.danger, 0.16)
+        border.color: Theme.alpha(Theme.danger, 0.4)
         Icon { name: "triangle-alert"; size: 18; x: 16; anchors.verticalCenter: parent.verticalCenter }
         KText {
             id: err
@@ -541,7 +541,7 @@ Rectangle {
         anchors.fill: parent
         anchors.margins: 12
         visible: ui.dropping
-        color: Qt.rgba(0.5, 0.83, 0.92, 0.08)
+        color: Theme.alpha(Theme.accent, 0.08)
         border.color: Theme.accent; border.width: 2
         radius: 20
     }

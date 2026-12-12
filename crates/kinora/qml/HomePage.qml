@@ -20,7 +20,7 @@ Flickable {
     readonly property var item: hero && hero.resume >= 0 ? hero.items[hero.resume] : null
     readonly property bool started: !!item && item.inProgress
     readonly property var pal: JSON.parse(Library.palettes)[hero ? hero.id : ""] || null
-    readonly property color accent: pal ? pal.accent : Theme.accent
+    readonly property color accent: pal ? Theme.posterAccent(pal.accent) : Theme.accent
     onHeroChanged: if (hero) Library.wantPalette(hero.id)
     Component.onCompleted: if (hero) Library.wantPalette(hero.id)
 
@@ -34,7 +34,7 @@ Flickable {
         Item {
             id: heroBox
             width: parent.width; height: Math.max(520, copy.height + 160)
-            Rectangle { anchors.fill: parent; color: page.pal ? page.pal.tint : Theme.bg }
+            Rectangle { anchors.fill: parent; color: page.pal ? Theme.posterTint(page.pal.tint) : Theme.bg }
             Image {
                 id: art
                 anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
@@ -54,7 +54,7 @@ Flickable {
                 width: art.width * 0.5
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
-                    GradientStop { position: 0; color: page.pal ? page.pal.tint : Theme.bg }
+                    GradientStop { position: 0; color: page.pal ? Theme.posterTint(page.pal.tint) : Theme.bg }
                     GradientStop { position: 1; color: "transparent" }
                 }
             }
@@ -157,7 +157,7 @@ Flickable {
                         id: play
                         implicitHeight: 46; implicitWidth: playRow.implicitWidth + 44
                         hoverEnabled: true
-                        background: Rectangle { radius: 10; color: play.hovered ? "#e6edf1" : "white" }
+                        background: Rectangle { radius: 10; color: play.hovered ? Theme.alpha(Theme.text, 0.88) : Theme.text }
                         contentItem: Item {
                             Row {
                                 id: playRow

@@ -79,7 +79,7 @@ Sheet {
                 Rectangle {
                     implicitWidth: Math.max(28, key.implicitWidth + 16); implicitHeight: 24
                     radius: 6
-                    color: Qt.rgba(1, 1, 1, 0.08); border.color: Theme.line
+                    color: Theme.alpha(Theme.ink, 0.08); border.color: Theme.line
                     KText {
                         id: key
                         anchors.centerIn: parent

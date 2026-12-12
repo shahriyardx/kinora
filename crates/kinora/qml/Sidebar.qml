@@ -15,7 +15,7 @@ Rectangle {
 
     width: 244
     color: Theme.side
-    Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Qt.rgba(1, 1, 1, 0.06) }
+    Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.alpha(Theme.ink, 0.06) }
 
     // Handlers are not Items: the attached Window must come from their parent.
     DragHandler { target: null; onActiveChanged: if (active) parent.Window.window.startSystemMove() }
@@ -29,7 +29,7 @@ Rectangle {
         signal activated()
         width: parent.width; height: 42
         radius: 10
-        color: on ? Theme.alpha(Theme.accent, 0.13) : hov.hovered ? Qt.rgba(1, 1, 1, 0.05) : "transparent"
+        color: on ? Theme.alpha(Theme.accent, 0.13) : hov.hovered ? Theme.alpha(Theme.ink, 0.05) : "transparent"
         Icon { visible: nav.icon !== ""; name: nav.icon; size: 18; x: 12; anchors.verticalCenter: parent.verticalCenter
                tint: nav.on ? Theme.accent : Theme.dim }
         KText {
@@ -78,7 +78,7 @@ Rectangle {
             icon: "arrow-left"; label: "Back"
             onActivated: side.back()
         }
-        Rectangle { visible: side.settings; width: parent.width - 16; x: 8; height: 1; color: Qt.rgba(1, 1, 1, 0.07) }
+        Rectangle { visible: side.settings; width: parent.width - 16; x: 8; height: 1; color: Theme.alpha(Theme.ink, 0.07) }
         Item { visible: side.settings; width: 1; height: 10 }
         Repeater {
             model: side.settings ? ["General", "Playback", "Video", "Audio", "Subtitles", "Library", "Sharing", "Shortcuts", "Plugins", "Advanced"] : []
@@ -100,7 +100,7 @@ Rectangle {
                 required property var modelData
                 width: parent.width
                 height: modelData ? 42 : 25
-                Rectangle { visible: !entry.modelData; x: 8; y: 12; width: parent.width - 16; height: 1; color: Qt.rgba(1, 1, 1, 0.07) }
+                Rectangle { visible: !entry.modelData; x: 8; y: 12; width: parent.width - 16; height: 1; color: Theme.alpha(Theme.ink, 0.07) }
                 Nav {
                     visible: !!entry.modelData
                     icon: entry.modelData ? entry.modelData[0] : ""
@@ -129,7 +129,7 @@ Rectangle {
                     Icon { name: "monitor"; size: 16; x: 14; anchors.verticalCenter: parent.verticalCenter; tint: Theme.dim }
                     KText { x: 42; width: parent.width - 90; anchors.verticalCenter: parent.verticalCenter
                             text: modelData.name; color: Theme.soft; font.pixelSize: 13 }
-                    Rectangle { visible: modelData.online; width: 8; height: 8; radius: 4; color: "#5bd49a"
+                    Rectangle { visible: modelData.online; width: 8; height: 8; radius: 4; color: Theme.good
                                 anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter } }
                     KText { visible: !modelData.online; text: "off"; color: Theme.dim; font.pixelSize: 12
                             anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter } }

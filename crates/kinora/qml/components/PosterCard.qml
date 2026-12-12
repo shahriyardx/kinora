@@ -65,8 +65,8 @@ Item {
                 id: device
                 x: 8; anchors.verticalCenter: parent.verticalCenter
                 spacing: 5
-                Icon { name: "monitor"; size: 12; anchors.verticalCenter: parent.verticalCenter }
-                KText { text: card.title.deviceName; font.pixelSize: 11; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter
+                Icon { name: "monitor"; size: 12; tint: Theme.onImage; anchors.verticalCenter: parent.verticalCenter }
+                KText { text: card.title.deviceName; color: Theme.onImage; font.pixelSize: 11; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter
                         width: Math.min(implicitWidth, art.width - 50) }
             }
         }
@@ -87,6 +87,7 @@ Item {
                 anchors.centerIn: parent
                 width: parent.width - 16; elide: Text.ElideRight; horizontalAlignment: Text.AlignHCenter
                 font.pixelSize: 11; font.weight: Font.DemiBold
+                color: Theme.onImage
                 text: !parent.job ? "" : parent.job.state === "queued" ? "Waiting to download"
                     : parent.job.state === "failed" ? "Download stopped"
                     : parent.job.state === "paused" ? "Paused at " + Math.floor(parent.job.progress * 100) + "%"
@@ -101,7 +102,7 @@ Item {
             anchors { top: art.top; right: art.right; margins: 8 }
             width: 24; height: 24; radius: 12
             color: Qt.rgba(0, 0, 0, 0.55)
-            Icon { anchors.centerIn: parent; name: "check"; size: 14 }
+            Icon { anchors.centerIn: parent; name: "check"; size: 14; tint: Theme.onImage }
         }
         KText {
             id: name

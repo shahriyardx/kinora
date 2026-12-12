@@ -106,10 +106,10 @@ Item {
                 }
                 Rectangle {
                     width: parent.width; height: 6; radius: 3
-                    color: Qt.rgba(1, 1, 1, 0.08)
+                    color: Theme.alpha(Theme.ink, 0.08)
                     Rectangle {
                         width: parent.width * Math.min(1, row.d.progress); height: parent.height; radius: 3
-                        color: row.running ? Theme.accent : row.failed ? Qt.rgba(1, 0.42, 0.42, 0.5) : Theme.dim
+                        color: row.running ? Theme.accent : row.failed ? Theme.alpha(Theme.danger, 0.5) : Theme.dim
                     }
                 }
                 Row {
@@ -122,7 +122,7 @@ Item {
                     KText {
                         width: parent.width - (row.running ? x : 0)
                         elide: Text.ElideRight; font.pixelSize: 13
-                        color: row.failed ? "#ff8a8a" : Theme.dim
+                        color: row.failed ? Theme.danger : Theme.dim
                         text: row.running ? " · " + (row.d.speed > 0 ? page.size(row.d.speed) : "Starting…")
                                             + (row.d.eta > 0 ? " · " + page.timeLeft(row.d.eta) : "")
                             : row.d.state === "paused" ? "Paused at " + row.percent + "%"

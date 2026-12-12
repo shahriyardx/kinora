@@ -42,7 +42,7 @@ Flickable {
         KText {
             anchors.verticalCenter: parent.verticalCenter
             text: cl.st.busy ? "Checking…" : (cl.st.text || "")
-            color: cl.st.busy ? Theme.muted : cl.st.ok ? "#5bd49a" : "#f08080"
+            color: cl.st.busy ? Theme.muted : cl.st.ok ? Theme.good : Theme.danger
             font.pixelSize: 13
             width: Math.min(implicitWidth, 360); elide: Text.ElideRight
         }
@@ -151,7 +151,7 @@ Flickable {
         onClicked: share ? Share.setOption(key, JSON.stringify(!checked)) : Config.set(key, !Config.s[key])
         background: Rectangle {
             radius: 12
-            color: sw.checked ? Theme.accent : Qt.rgba(1, 1, 1, 0.2)
+            color: sw.checked ? Theme.accent : Theme.alpha(Theme.ink, 0.2)
             Rectangle { y: 3; x: sw.checked ? 21 : 3; width: 18; height: 18; radius: 9; color: "white"
                         Behavior on x { NumberAnimation { duration: 120 } } }
         }
@@ -167,7 +167,7 @@ Flickable {
             id: pick
             implicitHeight: 32; implicitWidth: Math.max(140, txt.implicitWidth + 44)
             hoverEnabled: true
-            background: Rectangle { radius: 8; color: pick.hovered ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(1, 1, 1, 0.07) }
+            background: Rectangle { radius: 8; color: pick.hovered ? Theme.alpha(Theme.ink, 0.12) : Theme.alpha(Theme.ink, 0.07) }
             contentItem: Item {
                 KText { id: txt; x: 12; anchors.verticalCenter: parent.verticalCenter; text: ch.current ? ch.current[0] : String(Config.s[ch.key]) }
                 Icon { name: "chevron-down"; size: 14; opacity: 0.6; anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter } }
@@ -197,7 +197,7 @@ Flickable {
             hoverEnabled: true
             background: Rectangle {
                 x: slider.leftPadding; y: slider.topPadding + slider.availableHeight / 2 - 2
-                width: slider.availableWidth; height: 4; radius: 2; color: Qt.rgba(1, 1, 1, 0.12)
+                width: slider.availableWidth; height: 4; radius: 2; color: Theme.alpha(Theme.ink, 0.12)
                 Rectangle { width: slider.visualPosition * parent.width; height: 4; radius: 2; color: Theme.accent }
             }
             // White knob with a soft shadow; grows a little under the pointer and while dragged.
@@ -225,7 +225,7 @@ Flickable {
         font.family: Theme.ui; font.pixelSize: 14
         placeholderTextColor: Theme.dim
         leftPadding: 10
-        background: Rectangle { radius: 8; color: Qt.rgba(1, 1, 1, 0.07); border.color: f.activeFocus ? Theme.alpha(Theme.accent, 0.6) : "transparent" }
+        background: Rectangle { radius: 8; color: Theme.alpha(Theme.ink, 0.07); border.color: f.activeFocus ? Theme.alpha(Theme.accent, 0.6) : "transparent" }
     }
     component TextLine: Line {
         id: tl
@@ -243,7 +243,7 @@ Flickable {
         Rectangle {
             width: 44; height: 26; radius: 6
             color: Config.s[co.key]
-            border.color: Qt.rgba(1, 1, 1, 0.3)
+            border.color: Theme.alpha(Theme.ink, 0.3)
             TapHandler { onTapped: { dialog.selectedColor = Config.s[co.key]; dialog.open() } }
             HoverHandler { cursorShape: Qt.PointingHandCursor }
             ColorDialog { id: dialog; onAccepted: Config.set(co.key, selectedColor.toString().toUpperCase()) }
@@ -565,7 +565,7 @@ Flickable {
                         visible: modelData.watching !== ""
                         anchors.verticalCenter: parent.verticalCenter
                         text: "● Watching " + modelData.watching
-                        color: "#5bd49a"; font.pixelSize: 13
+                        color: Theme.good; font.pixelSize: 13
                         width: Math.min(implicitWidth, 260)
                     }
                     KButton { text: "Remove"; onClicked: Share.removePeer(modelData.id) }
@@ -668,7 +668,7 @@ Flickable {
                             }
                             background: Rectangle {
                                 radius: 12
-                                color: psw.checked ? Theme.accent : Qt.rgba(1, 1, 1, 0.2)
+                                color: psw.checked ? Theme.accent : Theme.alpha(Theme.ink, 0.2)
                                 Rectangle { y: 3; x: psw.checked ? 21 : 3; width: 18; height: 18; radius: 9; color: "white" }
                             }
                         }
@@ -698,7 +698,7 @@ Flickable {
                                 }
                                 background: Rectangle {
                                     radius: 12
-                                    color: osw.checked ? Theme.accent : Qt.rgba(1, 1, 1, 0.2)
+                                    color: osw.checked ? Theme.accent : Theme.alpha(Theme.ink, 0.2)
                                     Rectangle { y: 3; x: osw.checked ? 21 : 3; width: 18; height: 18; radius: 9; color: "white" }
                                 }
                             }
@@ -804,7 +804,7 @@ Flickable {
                 width: parent.width; height: 126
                 ScrollView {
                     y: 8; width: parent.width; height: 110
-                    background: Rectangle { radius: 8; color: Qt.rgba(1, 1, 1, 0.07) }
+                    background: Rectangle { radius: 8; color: Theme.alpha(Theme.ink, 0.07) }
                     TextArea {
                         text: Config.s.extraMPV
                         color: Theme.text

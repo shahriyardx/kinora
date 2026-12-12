@@ -48,7 +48,7 @@ Rectangle {
             onClicked: Player.jump(index)
             background: Rectangle {
                 radius: 10
-                color: row.current ? Qt.rgba(0.5, 0.83, 0.92, 0.18) : row.hovered ? Theme.hover : "transparent"
+                color: row.current ? Theme.alpha(Theme.accent, 0.18) : row.hovered ? Theme.hover : "transparent"
             }
             contentItem: Row {
                 leftPadding: 10

@@ -174,7 +174,7 @@ Item {
                                 required property int index
                                 x: index * 30; z: -index
                                 width: 40; height: 40; radius: 20
-                                color: "#16242d"; border.color: Theme.bg; border.width: 2
+                                color: Theme.side; border.color: Theme.bg; border.width: 2
                                 clip: true
                                 Image { anchors.fill: parent; anchors.margins: 6; source: parent.modelData.logo; sourceSize.height: 64; fillMode: Image.PreserveAspectFit; asynchronous: true }
                             }
@@ -383,8 +383,8 @@ Item {
                 radius: 10
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
-                    GradientStop { position: 0; color: "#1d3440" }
-                    GradientStop { position: 1; color: "#0c1a22" }
+                    GradientStop { position: 0; color: Theme.alpha(Theme.ink, 0.10) }
+                    GradientStop { position: 1; color: Theme.alpha(Theme.ink, 0.03) }
                 }
                 Image {
                     id: big

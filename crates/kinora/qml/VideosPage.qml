@@ -119,7 +119,7 @@ Item {
                     anchors { right: art.right; bottom: art.bottom; margins: 8 }
                     width: lenText.implicitWidth + 12; height: 20; radius: 5
                     color: Qt.rgba(0, 0, 0, 0.72)
-                    KText { id: lenText; anchors.centerIn: parent; text: page.length(cell.item.duration); font.pixelSize: 12; font.features: ({ "tnum": 1 }) }
+                    KText { id: lenText; anchors.centerIn: parent; color: Theme.onImage; text: page.length(cell.item.duration); font.pixelSize: 12; font.features: ({ "tnum": 1 }) }
                 }
                 Bar {
                     anchors { left: art.left; right: art.right; bottom: art.bottom; margins: 0 }
@@ -131,7 +131,7 @@ Item {
                     anchors { top: art.top; right: art.right; margins: 8 }
                     width: 24; height: 24; radius: 12
                     color: Qt.rgba(0, 0, 0, 0.55)
-                    Icon { anchors.centerIn: parent; name: "check"; size: 14 }
+                    Icon { anchors.centerIn: parent; name: "check"; size: 14; tint: Theme.onImage }
                 }
                 KText { id: nameText; y: art.height + 9; width: parent.width; text: cell.modelData.name; font.pixelSize: 14; font.weight: Font.DemiBold }
                 KText {
