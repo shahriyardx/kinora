@@ -172,16 +172,19 @@ Flickable {
                         id: play
                         implicitHeight: 46; implicitWidth: playRow.implicitWidth + 44
                         hoverEnabled: true
-                        background: Rectangle { radius: Theme.r(10); color: play.hovered ? Theme.alpha(Theme.text, 0.88) : Theme.text }
+                        // Theme.st.heroPlayAccent: the accent colour instead of the text colour.
+                        readonly property color fill: Theme.st.heroPlayAccent ? Theme.accent : Theme.text
+                        readonly property color ink: Theme.st.heroPlayAccent ? Theme.accentInk : Theme.bg
+                        background: Rectangle { radius: Theme.r(10); color: play.hovered ? Theme.alpha(play.fill, 0.88) : play.fill }
                         contentItem: Item {
                             Row {
                                 id: playRow
                                 anchors.centerIn: parent
                                 spacing: 10
-                                Icon { name: "play"; size: 15; tint: Theme.bg; anchors.verticalCenter: parent.verticalCenter }
+                                Icon { name: "play"; size: 15; tint: play.ink; anchors.verticalCenter: parent.verticalCenter }
                                 KText {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    color: Theme.bg
+                                    color: play.ink
                                     font.pixelSize: 15; font.weight: Font.DemiBold
                                     text: page.started ? "Resume · " + page.minutes(page.item.duration - page.item.position) + " left"
                                                        : "Play" + (page.item && page.item.code ? " " + page.item.code : "")

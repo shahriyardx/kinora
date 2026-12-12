@@ -49,6 +49,15 @@ KStyle {
                 muted: cp.subtext0, dim: cp.overlay1, accent: cp.mauve, onAccent: cp.crust })
     round: 1.2
     gap: 20
+    // 40 px around the pages: the top bar as far from the top as the pages from the side, on the
+    // page colour so its buttons stay clear over Home's picture.
+    barTop: 40
+    barRight: 40
+    solidBar: true
+    barFade: 16
+    // Home and title pages in the flavour's colours, not the poster's; a mauve play button.
+    posterColors: false
+    heroPlayAccent: true
 
     // Selected device chip: mauve with crust text; device dots in pastel colours.
     chipFilled: true

@@ -292,6 +292,15 @@ Rectangle {
                 }
                 Rectangle { anchors.fill: parent; color: Theme.alpha(Theme.bg, Theme.st.solidBar ? 1 : 0.4) }
             }
+            // Under a solid bar, a short fade from its colour (Theme.st.barFade px): no hard edge on pictures.
+            Rectangle {
+                visible: Theme.st.solidBar && Theme.st.barFade > 0
+                y: parent.height; width: parent.width; height: Theme.st.barFade
+                gradient: Gradient {
+                    GradientStop { position: 0; color: Theme.bg }
+                    GradientStop { position: 1; color: Theme.alpha(Theme.bg, 0) }
+                }
+            }
             // Handlers are not Items: the attached Window must come from their parent.
             DragHandler { target: null; onActiveChanged: if (active) parent.Window.window.startSystemMove() }
             TapHandler { onDoubleTapped: { const w = parent.Window.window; w.visibility === Window.Maximized ? w.showNormal() : w.showMaximized() } }

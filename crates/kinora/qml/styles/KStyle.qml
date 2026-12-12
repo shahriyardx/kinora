@@ -83,6 +83,10 @@ QtObject {
     property var deviceDots: []
     // Shown in Settings → General under Style (gets the full column width); null = nothing.
     property Component generalSettings: null
+    // Home hero's play button filled with the accent (accentInk text) instead of the text colour.
+    property bool heroPlayAccent: false
+    // Below a solid top bar (solidBar), a fade from the page colour this many px tall; 0 = none.
+    property int barFade: 0
 
     // Swiss
     // Top bar: the right margin of its buttons, px (its height: barTop above). solidBar: always the
