@@ -16,8 +16,12 @@ Rectangle {
     // Paired devices that are on, and the device chip picked on Home, Movies and Series ("" all, "local" this device, else a device id).
     readonly property var sharePeers: JSON.parse(Share.peers).filter(p => p.online)
     property string device: ""
-    readonly property var shown: device === "" || !(device === "local" || sharePeers.some(p => p.id === device)) ? titles
-                                 : titles.filter(t => t.devices.includes(device === "local" ? "" : device))
+    readonly property var shown: onDevice(titles)
+    // Only the titles on the device picked with the chips (all when none is picked, or it went away).
+    function onDevice(list) {
+        return device === "" || !(device === "local" || sharePeers.some(p => p.id === device)) ? list
+             : list.filter(t => t.devices.includes(device === "local" ? "" : device))
+    }
     readonly property var prefs: Config.s
     readonly property bool hasKey: (prefs.tmdbKey || "").trim() !== ""
     property string section: "home"
@@ -455,7 +459,7 @@ Rectangle {
                               : ui.section === "movies" ? ui.movies : ui.series)
         }
     }
-    Component { id: videosC; VideosPage { shell: ui; list: ui.matches(ui.videos) } }
+    Component { id: videosC; VideosPage { shell: ui; list: ui.matches(ui.onDevice(ui.videos)) } }
     Component { id: detailC; TitlePage { shell: ui; title: ui.detailTitle } }
     Component { id: discoverDetailC; DiscoverDetail { shell: ui; item: ui.discoverItem } }
     Component { id: settingsC; SettingsPage { shell: ui; tab: ui.tab } }
