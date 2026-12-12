@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.3 - 2026-12-12
 - Downloads in the sidebar: every download from another computer with its progress, speed and time left. Pause, resume, retry and cancel there or by right-clicking the title. A download stopped because the other computer turned off continues when it is back
 - Delete: right-click a film, series or video (or one episode) and choose Delete… to move its files and their subtitles to the Trash. Only files on this computer
 - A downloaded title no longer shows a second card with Download when neither computer found it on TMDB
