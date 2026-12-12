@@ -227,8 +227,6 @@ Rectangle {
         Item {
             id: pages
             anchors.fill: parent
-            // A lower top bar (Theme.st.barTop) moves the pages down with it.
-            anchors.topMargin: Theme.st.barTop - 22
             Loader {
                 id: pageLoader
                 anchors.fill: parent
@@ -256,7 +254,7 @@ Rectangle {
         Item {
             id: tools
             visible: !ui.settings
-            width: parent.width; height: Theme.st.barTop + 62
+            width: parent.width; height: 84 + Theme.barShift
 
             // Frosted backdrop once the page has scrolled: the content under the bar is blurred and
             // darkened instead of running into the search box. Invisible at the top of a page.

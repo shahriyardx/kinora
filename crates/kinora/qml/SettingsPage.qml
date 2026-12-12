@@ -329,7 +329,7 @@ Flickable {
         id: column
         // Under a top navigation (no sidebar beside it) the column sits in the middle of the window.
         x: page.shell && page.shell.navTop ? Math.max(40, (page.width - width) / 2) : 40
-        y: 32
+        y: 32 + Theme.barShift
         width: Math.min(680, page.width - 80)
         spacing: 26
 

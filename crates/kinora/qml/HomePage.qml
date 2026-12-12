@@ -33,7 +33,16 @@ Flickable {
         // Hero
         Item {
             id: heroBox
-            width: parent.width; height: Math.max(520, copy.height + 160)
+            width: parent.width; height: Math.max(520, copy.height + 160) + (Theme.st.heroMask ? 80 : 0)
+            // A style's mask fades the hero into its backdrop (Theme.st.heroMask).
+            layer.enabled: !!Theme.st.heroMask
+            layer.effect: MultiEffect { maskEnabled: true; maskSource: heroMask.item; maskThresholdMin: 0.5; maskSpreadAtMin: 1 }
+            Loader {
+                id: heroMask
+                anchors.fill: parent
+                sourceComponent: Theme.st.heroMask
+                onLoaded: item.fadeFrom = Qt.binding(() => (copy.y + copy.height + 10) / heroBox.height)
+            }
             Rectangle { anchors.fill: parent; color: page.pal ? Theme.posterTint(page.pal.tint) : Theme.bg }
             Image {
                 id: art
@@ -93,11 +102,11 @@ Flickable {
                 }
             }
 
-            DeviceChips { shell: page.shell; x: 40; y: 94; width: parent.width - 80 }
+            DeviceChips { shell: page.shell; x: 40; y: 94 + Theme.barShift; width: parent.width - 80 }
             Column {
                 id: copy
                 visible: !!page.hero
-                x: 40; y: 140
+                x: 40; y: 140 + Theme.barShift
                 width: Math.min(600, parent.width - 80)
                 spacing: 0
                 Notice { bottomPadding: 14 }

@@ -35,6 +35,10 @@ QtObject {
     property int posterMax: 200
     property int gap: 22
 
+    // Top bar (search and tool buttons): their distance from the top of the window. Pages move
+    // their content down by Theme.barShift (barTop - 22), so set only this one value.
+    property int barTop: 22
+
     // Parts a style can replace; null = Ambient's. What each one gets: qml/styles/README.md.
     property Component nav: null       // the sidebar
     property Component library: null   // the poster grid of Movies, Series and search
@@ -53,20 +57,25 @@ QtObject {
     property int outline: 0
     // Hard shadow under buttons (KButton): offset down-right in px, no blur; 0 = none.
     property int hardShadow: 0
-    // Fill of accent buttons (KButton) with text in Theme.text; transparent = Theme.accent with Theme.onAccent.
+    // Fill of accent buttons (KButton) with text in Theme.text; transparent = Theme.accent with Theme.accentInk.
     property color buttonAccent: "transparent"
 
     // Swiss
     // Buttons and chips as 1 px boxes in the text colour (no fill); accent buttons and picked chips
     // filled with the text colour. false = Ambient's soft filled pills.
     property bool lineButtons: false
-    // Top bar (search and tools): y of its row and the right margin of its buttons, px. The pages
-    // move down by barTop - 22. solidBar: always the page colour behind it, not only once scrolled.
-    property int barTop: 22
+    // Right margin of the top bar's buttons, px (its top: barTop). solidBar: always the page
+    // colour behind the bar, not only once scrolled.
     property int barRight: 24
     property bool solidBar: false
     // Home hero and title backdrops in black and white, without the poster-coloured glow.
     property bool grayImages: false
     // The soft drop shadow under the poster on a title's page.
     property bool softShadows: true
+
+    // Glass
+    // Home's and a title's hero are masked with this item instead of ending in hard edges on the
+    // background colour, so they fade into the style's backdrop. The item gets `fadeFrom` (0..1,
+    // where the hero's text ends) and its alpha says what of the hero shows. null = no mask.
+    property Component heroMask: null
 }
