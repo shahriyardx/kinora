@@ -7,7 +7,7 @@ Item {
     id: p
     property string source
     property string name
-    property real radius: 10
+    property real radius: Theme.r(10)
     property int decodeWidth: 400
     readonly property bool ready: img.status === Image.Ready
 

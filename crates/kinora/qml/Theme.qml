@@ -28,6 +28,25 @@ QtObject {
     // The order Settings shows them in (QML sorts the keys of `themes`).
     readonly property var order: ["ambient", "midnight", "ember", "forest", "plum", "rose", "slate", "daylight", "paper", "mint"]
 
+    // Styles (Settings → General → Style): shapes, fonts, layout. One file each in qml/styles.
+    readonly property var styleOrder: ["ambient", "cinema", "glass", "compact", "soft", "bold", "terminal", "magazine", "swiss"]
+    readonly property var styles: ({ ambient: sAmbient, cinema: sCinema, glass: sGlass, compact: sCompact, soft: sSoft,
+                                     bold: sBold, terminal: sTerminal, magazine: sMagazine, swiss: sSwiss })
+    property KStyle sAmbient: StyleAmbient {}
+    property KStyle sCinema: StyleCinema {}
+    property KStyle sGlass: StyleGlass {}
+    property KStyle sCompact: StyleCompact {}
+    property KStyle sSoft: StyleSoft {}
+    property KStyle sBold: StyleBold {}
+    property KStyle sTerminal: StyleTerminal {}
+    property KStyle sMagazine: StyleMagazine {}
+    property KStyle sSwiss: StyleSwiss {}
+    readonly property string styleId: styles[Config.s.style] ? Config.s.style : "ambient"
+    // The style in use. The player keeps Ambient whatever the style.
+    readonly property KStyle st: inPlayer ? sAmbient : styles[styleId]
+    // A corner radius in the style's roundness.
+    function r(n) { return n * st.round }
+
     // The setting, and the theme in use: "system" follows the OS (Ambient when dark, Daylight when
     // light); an unknown id shows Ambient.
     readonly property string chosen: Config.s.theme || "ambient"
@@ -38,9 +57,10 @@ QtObject {
     // Set by Main.qml while the player fills the window: everything over video keeps Ambient's
     // dark colours, with the chosen theme's accent.
     property bool inPlayer: false
-    readonly property var colors: inPlayer && themes[current].light
-        ? Object.assign({}, themes.ambient, { accent: themes[current].accent })
-        : themes[current]
+    // A style with its own palette replaces the colour theme (not in the player).
+    readonly property var colors: inPlayer
+        ? (themes[current].light ? Object.assign({}, themes.ambient, { accent: themes[current].accent }) : themes[current])
+        : st.palette || themes[current]
 
     readonly property bool light: colors.light
     readonly property color bg: colors.bg
@@ -76,8 +96,9 @@ QtObject {
 
     readonly property FontLoader displayLoader: FontLoader { source: "../fonts/BricolageGrotesque.ttf" }
     readonly property FontLoader uiLoader: FontLoader { source: "../fonts/Inter.ttf" }
-    readonly property string display: displayLoader.name
-    readonly property string ui: uiLoader.name
+    readonly property string display: st.displayFont || displayLoader.name
+    readonly property string ui: st.uiFont || uiLoader.name
+    readonly property string mono: st.monoFont || "monospace"
 
     readonly property int small: 12
     readonly property int body: 14

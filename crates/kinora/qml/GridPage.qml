@@ -9,23 +9,33 @@ Item {
     property string heading
     property var list: []
     // What scrolls under the top bar (Shell frosts the bar once it has moved).
-    readonly property Flickable scroller: grid
+    readonly property Flickable scroller: styled.item ? styled.item.scroller : grid
+
+    // A style's own library view (Theme.st.library) instead of the poster grid. It gets `page`
+    // (heading, list, shell) and must have `scroller`, the Flickable that scrolls.
+    Loader {
+        id: styled
+        anchors.fill: parent
+        visible: page.list.length > 0
+        sourceComponent: Theme.st.library
+        onLoaded: item.page = page
+    }
 
     GridView {
         acceptedButtons: Qt.NoButton // desktop app: wheel, touchpad and scrollbar scroll; a mouse drag does not
         id: grid
-        visible: page.list.length > 0
+        visible: page.list.length > 0 && !styled.item
         // The view starts 16 px left of the content (leftMargin) so the hover zoom of the
         // first column is not cut off by clip.
         anchors { fill: parent; leftMargin: 24; rightMargin: 16 }
         leftMargin: 16
         clip: true
-        readonly property int gap: 22
+        readonly property int gap: Theme.st.gap
         readonly property int avail: width - leftMargin - 24
-        readonly property int columns: Math.max(1, Math.floor((avail + gap) / (160 + gap)))
-        readonly property int cardWidth: Math.min(200, Math.floor((avail + gap) / columns - gap))
+        readonly property int columns: Math.max(1, Math.floor((avail + gap) / (Theme.st.posterMin + gap)))
+        readonly property int cardWidth: Math.min(Theme.st.posterMax, Math.floor((avail + gap) / columns - gap))
         cellWidth: cardWidth + gap
-        cellHeight: Math.round(cardWidth * 1.5) + 52 + 26
+        cellHeight: Math.round(cardWidth * Theme.st.posterAspect) + Theme.st.captionHeight + 26
         model: page.list
         ScrollBar.vertical: ScrollBar {}
 
@@ -36,7 +46,7 @@ Item {
             Text {
                 text: page.heading
                 color: Theme.text
-                font.family: Theme.display; font.pixelSize: 32; font.weight: Font.ExtraBold; font.letterSpacing: -0.6
+                font.family: Theme.display; font.pixelSize: 32; font.weight: Theme.st.headingWeight; font.capitalization: Theme.st.headingCaps; font.letterSpacing: -0.6 * Theme.st.headingTracking
                 textFormat: Text.PlainText
             }
             DeviceChips { shell: page.shell; width: parent.width; visible: page.shell.section !== "home" && page.shell.sharePeers.length > 0 }
@@ -63,7 +73,7 @@ Item {
         Text {
             text: page.heading
             color: Theme.text
-            font.family: Theme.display; font.pixelSize: 32; font.weight: Font.ExtraBold; font.letterSpacing: -0.6
+            font.family: Theme.display; font.pixelSize: 32; font.weight: Theme.st.headingWeight; font.capitalization: Theme.st.headingCaps; font.letterSpacing: -0.6 * Theme.st.headingTracking
             textFormat: Text.PlainText
         }
         DeviceChips { shell: page.shell; width: parent.width }

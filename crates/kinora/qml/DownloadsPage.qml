@@ -52,7 +52,7 @@ Item {
             Text {
                 text: "Downloads"
                 color: Theme.text
-                font.family: Theme.display; font.pixelSize: 32; font.weight: Font.ExtraBold; font.letterSpacing: -0.6
+                font.family: Theme.display; font.pixelSize: 32; font.weight: Theme.st.headingWeight; font.capitalization: Theme.st.headingCaps; font.letterSpacing: -0.6 * Theme.st.headingTracking
                 textFormat: Text.PlainText
             }
         }
@@ -82,14 +82,14 @@ Item {
             readonly property bool failed: d.state === "failed"
             readonly property int percent: Math.floor(d.progress * 100)
             width: view.width; height: 112
-            radius: 12
+            radius: Theme.r(12)
             color: Theme.card
 
             Poster {
                 id: art
                 x: 14; anchors.verticalCenter: parent.verticalCenter
                 width: 56; height: 84
-                radius: 8
+                radius: Theme.r(8)
                 source: row.t && row.t.posterFile ? Library.images + row.t.posterFile : ""
                 name: row.d.name
                 decodeWidth: 112
@@ -109,10 +109,10 @@ Item {
                            row.d.code].filter(s => s).join(" · ")
                 }
                 Rectangle {
-                    width: parent.width; height: 6; radius: 3
+                    width: parent.width; height: 6; radius: Theme.r(3)
                     color: Theme.alpha(Theme.ink, 0.08)
                     Rectangle {
-                        width: parent.width * Math.min(1, row.d.progress); height: parent.height; radius: 3
+                        width: parent.width * Math.min(1, row.d.progress); height: parent.height; radius: Theme.r(3)
                         color: row.running ? Theme.accent : row.failed ? Theme.alpha(Theme.danger, 0.5) : Theme.dim
                     }
                 }

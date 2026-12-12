@@ -17,7 +17,7 @@ Flow {
             implicitHeight: 32; implicitWidth: label.implicitWidth + 28
             hoverEnabled: true
             background: Rectangle {
-                radius: 16
+                radius: Theme.r(16)
                 color: chip.on ? Theme.alpha(Theme.accent, 0.18) : chip.hovered ? Theme.alpha(Theme.ink, 0.1) : Theme.card
             }
             contentItem: KText { id: label; text: chip.modelData.name; color: chip.on ? Theme.accent : Theme.text; font.pixelSize: 13

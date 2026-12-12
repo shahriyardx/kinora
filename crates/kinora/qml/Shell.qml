@@ -189,9 +189,22 @@ Rectangle {
     onSectionChanged: { detail = ""; playlist = ""; discoverStack = []; search = "" }
     onSearchChanged: if (search) { detail = ""; discoverStack = [] }
 
-    Sidebar {
+    // Behind everything: a style's backdrop (Theme.st.backdrop), if it has one.
+    Loader { anchors.fill: parent; sourceComponent: Theme.st.backdrop }
+
+    // The sidebar, or the style's replacement (Theme.st.nav; gets `shell`; `placement` "left" or
+    // "top"; sizes itself: a left one as tall as the shell, a top one as wide).
+    readonly property bool navTop: sidebar.item !== null && sidebar.item.placement === "top"
+    Loader {
         id: sidebar
-        height: parent.height
+        sourceComponent: Theme.st.nav || sidebarC
+        onLoaded: if (item.shell !== undefined) item.shell = ui
+    }
+    Component {
+        id: sidebarC
+        Sidebar {
+        readonly property string placement: "left"
+        height: ui.height
         section: ui.section
         settings: ui.settings
         tab: ui.tab
@@ -200,11 +213,13 @@ Rectangle {
         onTabPicked: t => ui.tab = t
         onBack: ui.settings = false
         onOpenSettings: ui.openSettings()
+        }
     }
 
     Item {
         id: main
-        anchors { left: sidebar.right; right: parent.right; top: parent.top; bottom: parent.bottom }
+        anchors { left: ui.navTop ? parent.left : sidebar.right; right: parent.right
+                  top: ui.navTop ? sidebar.bottom : parent.top; bottom: parent.bottom }
         clip: true
 
         Item {
@@ -291,7 +306,7 @@ Rectangle {
                 KText {
                     anchors.verticalCenter: parent.verticalCenter
                     text: ui.guideList ? ui.guideList.name : ""
-                    font.family: Theme.display; font.pixelSize: 24; font.weight: Font.ExtraBold
+                    font.family: Theme.display; font.pixelSize: 24; font.weight: Theme.st.headingWeight; font.capitalization: Theme.st.headingCaps
                     width: Math.min(implicitWidth, 320)
                 }
                 KText {
@@ -307,7 +322,7 @@ Rectangle {
                 // With window buttons (Windows, floating Linux desktops) the corner holds only those:
                 // add and open-link move into the search box, refresh beside it, settings into the sidebar.
                 width: Math.min(Prefs.tiling ? 360 : 460, parent.width - x - (Prefs.tiling ? 240 : 220) - (ui.sortable ? 150 : 0)); height: 40
-                radius: 10
+                radius: Theme.r(10)
                 color: Theme.alpha(Theme.bg, 0.55)
                 border.color: field.activeFocus ? Theme.alpha(Theme.accent, 0.6) : Theme.alpha(Theme.ink, 0.09)
                 Icon { name: "search"; size: 17; x: 14; anchors.verticalCenter: parent.verticalCenter; opacity: 0.6 }
@@ -361,7 +376,7 @@ Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     height: 40; implicitWidth: lastRow.implicitWidth + 24
                     hoverEnabled: true
-                    background: Rectangle { radius: 10; color: lastBtn.hovered ? Theme.hover : Theme.card; border.color: Theme.line }
+                    background: Rectangle { radius: Theme.r(10); color: lastBtn.hovered ? Theme.hover : Theme.card; border.color: Theme.line }
                     contentItem: Item {
                         Row {
                             id: lastRow
@@ -528,7 +543,7 @@ Rectangle {
         visible: Player.failure !== ""
         anchors { bottom: parent.bottom; horizontalCenter: main.horizontalCenter; bottomMargin: 36 }
         width: Math.min(main.width - 64, err.implicitWidth + 100); height: 48
-        radius: 24
+        radius: Theme.r(24)
         color: Theme.alpha(Theme.danger, 0.16)
         border.color: Theme.alpha(Theme.danger, 0.4)
         Icon { name: "triangle-alert"; size: 18; x: 16; anchors.verticalCenter: parent.verticalCenter }
@@ -547,6 +562,6 @@ Rectangle {
         visible: ui.dropping
         color: Theme.alpha(Theme.accent, 0.08)
         border.color: Theme.accent; border.width: 2
-        radius: 20
+        radius: Theme.r(20)
     }
 }

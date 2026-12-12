@@ -129,7 +129,7 @@ Flickable {
                 font.pixelSize: 11; font.weight: Font.DemiBold; font.letterSpacing: 0.9; font.capitalization: Font.AllUppercase }
         Rectangle {
             width: parent.width; height: box.height
-            radius: 12
+            radius: Theme.r(12)
             color: Theme.card
             Column { id: box; x: 16; width: parent.width - 32 }
         }
@@ -199,9 +199,9 @@ Flickable {
         implicitWidth: 42; implicitHeight: 24
         onClicked: share ? Share.setOption(key, JSON.stringify(!checked)) : Config.set(key, !Config.s[key])
         background: Rectangle {
-            radius: 12
+            radius: Theme.r(12)
             color: sw.checked ? Theme.accent : Theme.alpha(Theme.ink, 0.2)
-            Rectangle { y: 3; x: sw.checked ? 21 : 3; width: 18; height: 18; radius: 9; color: "white"
+            Rectangle { y: 3; x: sw.checked ? 21 : 3; width: 18; height: 18; radius: Theme.r(9); color: "white"
                         Behavior on x { NumberAnimation { duration: 120 } } }
         }
     }
@@ -216,7 +216,7 @@ Flickable {
             id: pick
             implicitHeight: 32; implicitWidth: Math.max(140, txt.implicitWidth + 44)
             hoverEnabled: true
-            background: Rectangle { radius: 8; color: pick.hovered ? Theme.alpha(Theme.ink, 0.12) : Theme.alpha(Theme.ink, 0.07) }
+            background: Rectangle { radius: Theme.r(8); color: pick.hovered ? Theme.alpha(Theme.ink, 0.12) : Theme.alpha(Theme.ink, 0.07) }
             contentItem: Item {
                 KText { id: txt; x: 12; anchors.verticalCenter: parent.verticalCenter; text: ch.current ? ch.current[0] : String(Config.s[ch.key]) }
                 Icon { name: "chevron-down"; size: 14; opacity: 0.6; anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter } }
@@ -246,8 +246,8 @@ Flickable {
             hoverEnabled: true
             background: Rectangle {
                 x: slider.leftPadding; y: slider.topPadding + slider.availableHeight / 2 - 2
-                width: slider.availableWidth; height: 4; radius: 2; color: Theme.alpha(Theme.ink, 0.12)
-                Rectangle { width: slider.visualPosition * parent.width; height: 4; radius: 2; color: Theme.accent }
+                width: slider.availableWidth; height: 4; radius: Theme.r(2); color: Theme.alpha(Theme.ink, 0.12)
+                Rectangle { width: slider.visualPosition * parent.width; height: 4; radius: Theme.r(2); color: Theme.accent }
             }
             // White knob with a soft shadow; grows a little under the pointer and while dragged.
             handle: Item {
@@ -256,9 +256,9 @@ Flickable {
                 y: slider.topPadding + slider.availableHeight / 2 - d / 2
                 width: d; height: d
                 Behavior on d { NumberAnimation { duration: 110 } }
-                Rectangle { anchors.centerIn: parent; width: parent.width + 6; height: width; radius: width / 2; color: Qt.rgba(0, 0, 0, 0.25) }
+                Rectangle { anchors.centerIn: parent; width: parent.width + 6; height: width; radius: Theme.r(width / 2); color: Qt.rgba(0, 0, 0, 0.25) }
                 Rectangle {
-                    anchors.fill: parent; radius: width / 2; color: "white"
+                    anchors.fill: parent; radius: Theme.r(width / 2); color: "white"
                     border.width: slider.visualFocus ? 2 : 0; border.color: Theme.accent
                 }
             }
@@ -274,7 +274,7 @@ Flickable {
         font.family: Theme.ui; font.pixelSize: 14
         placeholderTextColor: Theme.dim
         leftPadding: 10
-        background: Rectangle { radius: 8; color: Theme.alpha(Theme.ink, 0.07); border.color: f.activeFocus ? Theme.alpha(Theme.accent, 0.6) : "transparent" }
+        background: Rectangle { radius: Theme.r(8); color: Theme.alpha(Theme.ink, 0.07); border.color: f.activeFocus ? Theme.alpha(Theme.accent, 0.6) : "transparent" }
     }
     component TextLine: Line {
         id: tl
@@ -290,7 +290,7 @@ Flickable {
         id: co
         property string key
         Rectangle {
-            width: 44; height: 26; radius: 6
+            width: 44; height: 26; radius: Theme.r(6)
             color: Config.s[co.key]
             border.color: Theme.alpha(Theme.ink, 0.3)
             TapHandler { onTapped: { dialog.selectedColor = Config.s[co.key]; dialog.open() } }
@@ -334,13 +334,71 @@ Flickable {
         Text {
             text: page.tab
             color: Theme.text
-            font.family: Theme.display; font.pixelSize: 32; font.weight: Font.ExtraBold; font.letterSpacing: -0.6
+            font.family: Theme.display; font.pixelSize: 32; font.weight: Theme.st.headingWeight; font.capitalization: Theme.st.headingCaps; font.letterSpacing: -0.6 * Theme.st.headingTracking
             textFormat: Text.PlainText
         }
 
         // ---- General ----
         Section {
-            visible: page.tab === "General"; title: "Appearance"
+            visible: page.tab === "General"; title: "Style"
+            footer: Theme.st.blurb
+            Flow {
+                width: parent.width
+                topPadding: 12; bottomPadding: 12
+                spacing: 12
+                Repeater {
+                    model: Theme.styleOrder
+                    delegate: AbstractButton {
+                        id: sty
+                        required property string modelData
+                        readonly property bool on: Theme.styleId === modelData
+                        readonly property var look: Theme.styles[modelData]
+                        readonly property var pal: look.palette || Theme.themes[Theme.current]
+                        width: 108; height: 92
+                        hoverEnabled: true
+                        focusPolicy: Qt.TabFocus
+                        Accessible.name: look.name + " style"
+                        Keys.onReturnPressed: clicked()
+                        onClicked: Config.set("style", modelData)
+                        background: null
+                        contentItem: Column {
+                            spacing: 6
+                            // A small picture of the style: its colours, corners and heading font.
+                            Rectangle {
+                                width: 108; height: 66; radius: 10 * Math.min(1, sty.look.round)
+                                color: sty.pal.bg
+                                border.width: sty.on || sty.visualFocus ? 2 : 1
+                                border.color: sty.on || sty.visualFocus ? Theme.accent : sty.hovered ? Theme.alpha(Theme.accent, 0.5) : Theme.line
+                                Text {
+                                    x: 10; y: 8
+                                    text: "Aa"; color: sty.pal.text
+                                    font.family: sty.look.displayFont || Theme.displayLoader.name
+                                    font.pixelSize: 20; font.weight: sty.look.headingWeight
+                                }
+                                Repeater {
+                                    model: 3
+                                    Rectangle {
+                                        required property int index
+                                        x: 10 + index * 31; y: 38; width: 27; height: 20
+                                        radius: 4 * sty.look.round
+                                        color: index === 0 ? sty.pal.accent : Theme.alpha(sty.pal.text, 0.18)
+                                    }
+                                }
+                            }
+                            KText {
+                                width: 108; horizontalAlignment: Text.AlignHCenter
+                                text: sty.look.name
+                                font.pixelSize: 12; font.weight: sty.on ? Font.DemiBold : Font.Normal
+                                color: sty.on ? Theme.text : Theme.muted
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Section {
+            // A style with its own colours (Theme.st.palette) does not use the colour themes.
+            visible: page.tab === "General" && !Theme.st.palette; title: "Colours"
             Flow {
                 width: parent.width
                 topPadding: 12; bottomPadding: 12
@@ -364,20 +422,20 @@ Flickable {
                             spacing: 6
                             // A small picture of the theme: background, sidebar, two text lines, accent dot.
                             Rectangle {
-                                width: 108; height: 66; radius: 10
+                                width: 108; height: 66; radius: Theme.r(10)
                                 color: sw.look.bg
                                 border.width: sw.on || sw.visualFocus ? 2 : 1
                                 border.color: sw.on || sw.visualFocus ? Theme.accent : sw.hovered ? Theme.alpha(Theme.accent, 0.5) : Theme.line
-                                Rectangle { x: 3; y: 3; width: 24; height: parent.height - 6; radius: 7; color: sw.look.side }
-                                Rectangle { x: 36; y: 16; width: 50; height: 6; radius: 3; color: sw.look.text }
-                                Rectangle { x: 36; y: 28; width: 34; height: 6; radius: 3; color: sw.look.muted }
-                                Rectangle { x: 36; y: 42; width: 14; height: 14; radius: 7; color: sw.look.accent }
+                                Rectangle { x: 3; y: 3; width: 24; height: parent.height - 6; radius: Theme.r(7); color: sw.look.side }
+                                Rectangle { x: 36; y: 16; width: 50; height: 6; radius: Theme.r(3); color: sw.look.text }
+                                Rectangle { x: 36; y: 28; width: 34; height: 6; radius: Theme.r(3); color: sw.look.muted }
+                                Rectangle { x: 36; y: 42; width: 14; height: 14; radius: Theme.r(7); color: sw.look.accent }
                                 // Follow system: the right half shows Daylight.
                                 Rectangle {
                                     visible: sw.modelData === "system"
-                                    x: parent.width / 2; y: 3; width: parent.width / 2 - 3; height: parent.height - 6; radius: 7
+                                    x: parent.width / 2; y: 3; width: parent.width / 2 - 3; height: parent.height - 6; radius: Theme.r(7)
                                     color: Theme.themes.daylight.bg
-                                    Rectangle { x: 14; y: 39; width: 14; height: 14; radius: 7; color: Theme.themes.daylight.accent }
+                                    Rectangle { x: 14; y: 39; width: 14; height: 14; radius: Theme.r(7); color: Theme.themes.daylight.accent }
                                 }
                             }
                             KText {
@@ -488,7 +546,7 @@ Flickable {
             Item {
                 width: parent.width; height: 114
                 Rectangle {
-                    y: 12; width: parent.width; height: 90; radius: 10
+                    y: 12; width: parent.width; height: 90; radius: Theme.r(10)
                     gradient: Gradient {
                         orientation: Gradient.Horizontal
                         GradientStop { position: 0; color: "#4b3f9a" }
@@ -565,7 +623,7 @@ Flickable {
                     // What this folder holds: decides whether its videos get posters (Movies & series) or frames (Videos).
                     Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
-                        width: segs.width + 6; height: 32; radius: 9
+                        width: segs.width + 6; height: 32; radius: Theme.r(9)
                         color: Theme.alpha(Theme.ink, 0.06)
                         Row {
                             id: segs
@@ -580,7 +638,7 @@ Flickable {
                                     height: 26; implicitWidth: segText.implicitWidth + 24
                                     hoverEnabled: true
                                     background: Rectangle {
-                                        radius: 7
+                                        radius: Theme.r(7)
                                         color: seg.on ? Theme.alpha(Theme.accent, 0.2) : seg.hovered ? Theme.alpha(Theme.ink, 0.08) : "transparent"
                                     }
                                     contentItem: KText { id: segText; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
@@ -783,9 +841,9 @@ Flickable {
                                 page.reloadPlugins()
                             }
                             background: Rectangle {
-                                radius: 12
+                                radius: Theme.r(12)
                                 color: psw.checked ? Theme.accent : Theme.alpha(Theme.ink, 0.2)
-                                Rectangle { y: 3; x: psw.checked ? 21 : 3; width: 18; height: 18; radius: 9; color: "white" }
+                                Rectangle { y: 3; x: psw.checked ? 21 : 3; width: 18; height: 18; radius: Theme.r(9); color: "white" }
                             }
                         }
                     }
@@ -812,9 +870,9 @@ Flickable {
                                     page.plugins = JSON.parse(Prefs.pluginList())
                                 }
                                 background: Rectangle {
-                                    radius: 12
+                                    radius: Theme.r(12)
                                     color: osw.checked ? Theme.accent : Theme.alpha(Theme.ink, 0.2)
-                                    Rectangle { y: 3; x: osw.checked ? 21 : 3; width: 18; height: 18; radius: 9; color: "white" }
+                                    Rectangle { y: 3; x: osw.checked ? 21 : 3; width: 18; height: 18; radius: Theme.r(9); color: "white" }
                                 }
                             }
                             Field {
@@ -922,7 +980,7 @@ Flickable {
                 width: parent.width; height: 134
                 ScrollView {
                     y: 12; width: parent.width; height: 110
-                    background: Rectangle { radius: 8; color: Theme.alpha(Theme.ink, 0.07) }
+                    background: Rectangle { radius: Theme.r(8); color: Theme.alpha(Theme.ink, 0.07) }
                     TextArea {
                         text: Config.s.extraMPV
                         color: Theme.text

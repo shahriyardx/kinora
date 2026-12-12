@@ -13,6 +13,8 @@ pub struct Settings {
     /// Desktop colour theme: "system" or a theme id from qml/Theme.qml ("ambient", "daylight", …).
     /// Not a Mac key; `appearance` above stays for the Mac app's settings format.
     pub theme: String,
+    /// Desktop style (shapes, fonts, layout): an id from Theme.styleOrder in qml/Theme.qml.
+    pub style: String,
     pub quit_on_close: bool,
     pub keep_awake: bool,
     pub auto_check_updates: bool,
@@ -87,6 +89,7 @@ impl Default for Settings {
         Settings {
             appearance: s("system"),
             theme: s("ambient"),
+            style: s("ambient"),
             quit_on_close: false,
             keep_awake: true,
             auto_check_updates: true,
@@ -298,6 +301,7 @@ mod tests {
     #[test]
     fn theme_defaults_to_ambient_and_any_value_is_kept() {
         assert_eq!(Settings::default().theme, "ambient");
+        assert_eq!(Settings::default().style, "ambient");
         // Unknown ids are stored as they are; the QML side shows Ambient for them.
         let s: Settings = serde_json::from_str(r#"{"theme":"no-such-theme"}"#).unwrap();
         assert_eq!(s.theme, "no-such-theme");

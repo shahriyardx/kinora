@@ -32,7 +32,7 @@ MenuItem {
         }
     }
     background: Rectangle {
-        radius: 8
+        radius: Theme.r(8)
         color: c.highlighted && c.enabled ? Theme.hover : "transparent"
     }
 }

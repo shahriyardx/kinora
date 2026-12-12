@@ -56,7 +56,7 @@ Item {
             Text {
                 text: "Wishlist"
                 color: Theme.text
-                font.family: Theme.display; font.pixelSize: 32; font.weight: Font.ExtraBold; font.letterSpacing: -0.6
+                font.family: Theme.display; font.pixelSize: 32; font.weight: Theme.st.headingWeight; font.capitalization: Theme.st.headingCaps; font.letterSpacing: -0.6 * Theme.st.headingTracking
                 textFormat: Text.PlainText
             }
         }
@@ -72,7 +72,7 @@ Item {
                 Poster {
                     id: art
                     width: grid.cardWidth; height: Math.round(width * 1.5)
-                    radius: 12
+                    radius: Theme.r(12)
                     source: page.poster(card.modelData)
                     name: card.modelData.name
                     decodeWidth: 320
@@ -80,7 +80,7 @@ Item {
                 Rectangle {
                     visible: page.owned(card.modelData)
                     anchors { top: art.top; right: art.right; margins: 8 }
-                    width: inLib.implicitWidth + 16; height: 24; radius: 12
+                    width: inLib.implicitWidth + 16; height: 24; radius: Theme.r(12)
                     color: Qt.rgba(0, 0, 0, 0.6)
                     Row {
                         id: inLib

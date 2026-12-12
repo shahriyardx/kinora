@@ -113,7 +113,7 @@ Flickable {
                     topPadding: 14; bottomPadding: 16
                     text: page.hero ? page.hero.name : ""
                     color: Theme.text
-                    font.family: Theme.display; font.weight: Font.ExtraBold; font.letterSpacing: -2.5
+                    font.family: Theme.display; font.weight: Theme.st.headingWeight; font.capitalization: Theme.st.headingCaps; font.letterSpacing: -2.5 * Theme.st.headingTracking
                     font.pixelSize: Math.min(84, Math.max(48, page.width / 13))
                     lineHeight: 0.95
                     wrapMode: Text.Wrap
@@ -158,7 +158,7 @@ Flickable {
                         id: play
                         implicitHeight: 46; implicitWidth: playRow.implicitWidth + 44
                         hoverEnabled: true
-                        background: Rectangle { radius: 10; color: play.hovered ? Theme.alpha(Theme.text, 0.88) : Theme.text }
+                        background: Rectangle { radius: Theme.r(10); color: play.hovered ? Theme.alpha(Theme.text, 0.88) : Theme.text }
                         contentItem: Item {
                             Row {
                                 id: playRow
@@ -182,7 +182,7 @@ Flickable {
                         visible: page.started
                         implicitHeight: 46; implicitWidth: overText.implicitWidth + 44
                         hoverEnabled: true
-                        background: Rectangle { radius: 10; color: Theme.alpha(page.accent, over.hovered ? 0.2 : 0.12) }
+                        background: Rectangle { radius: Theme.r(10); color: Theme.alpha(page.accent, over.hovered ? 0.2 : 0.12) }
                         contentItem: KText { id: overText; text: "Start over"; color: page.accent; font.pixelSize: 15; font.weight: Font.DemiBold
                                              horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                         scale: pressed ? 0.96 : 1

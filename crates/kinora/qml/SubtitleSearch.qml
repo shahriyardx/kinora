@@ -58,7 +58,7 @@ Sheet {
                     id: hit
                     required property var modelData
                     width: ListView.view.width; height: 50
-                    radius: 8
+                    radius: Theme.r(8)
                     color: hitHover.hovered ? Theme.hover : "transparent"
                     Column {
                         x: 10; width: parent.width - 20

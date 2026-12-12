@@ -32,7 +32,7 @@ Row {
         focusPolicy: Qt.TabFocus
         background: Rectangle {
             visible: !r.trafficLights
-            radius: width / 2
+            radius: Theme.r(width / 2)
             color: c.danger && (c.hovered || c.pressed) ? (c.pressed ? "#a32518" : "#c42b1c")
                  : c.pressed ? Theme.alpha(Theme.ink, 0.14) : c.hovered ? Theme.alpha(Theme.ink, 0.08) : "transparent"
             border.width: c.visualFocus ? 2 : 0
@@ -43,7 +43,7 @@ Row {
             Rectangle {
                 visible: r.trafficLights
                 anchors.centerIn: parent
-                width: 12; height: 12; radius: 6
+                width: 12; height: 12; radius: Theme.r(6)
                 color: c.pressed ? Qt.darker(c.lightColor, 1.2) : c.lightColor
                 border.width: c.visualFocus ? 1 : 0
                 border.color: Theme.text

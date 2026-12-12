@@ -13,7 +13,7 @@ AbstractButton {
     focusPolicy: Qt.TabFocus   // Tab reaches it (with a focus ring); clicks leave the keyboard focus alone
     opacity: enabled ? 1 : 0.4
     background: Rectangle {
-        radius: height / 2
+        radius: Theme.r(height / 2)
         border.width: b.visualFocus ? 2 : 0
         border.color: b.accent ? Theme.text : Theme.accent
         color: b.accent ? (b.hovered ? Qt.lighter(Theme.accent, 1.1) : Theme.accent)

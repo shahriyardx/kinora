@@ -28,7 +28,7 @@ Rectangle {
         property bool on
         signal activated()
         width: parent.width; height: 42
-        radius: 10
+        radius: Theme.r(10)
         color: on ? Theme.alpha(Theme.accent, 0.13) : hov.hovered ? Theme.alpha(Theme.ink, 0.05) : "transparent"
         Icon { visible: nav.icon !== ""; name: nav.icon; size: 18; x: 12; anchors.verticalCenter: parent.verticalCenter
                tint: nav.on ? Theme.accent : Theme.dim }
@@ -67,10 +67,10 @@ Rectangle {
             Text {
                 text: "Kinora"
                 color: Theme.text
-                font.family: Theme.display; font.pixelSize: 23; font.weight: Font.ExtraBold; font.letterSpacing: -0.5
+                font.family: Theme.display; font.pixelSize: 23; font.weight: Theme.st.headingWeight; font.capitalization: Theme.st.headingCaps; font.letterSpacing: -0.5 * Theme.st.headingTracking
                 textFormat: Text.PlainText
             }
-            Rectangle { width: 9; height: 9; radius: 5; color: Theme.accent; y: 13 }
+            Rectangle { width: 9; height: 9; radius: Theme.r(5); color: Theme.accent; y: 13 }
         }
 
         Nav {
@@ -129,7 +129,7 @@ Rectangle {
                     Icon { name: "monitor"; size: 16; x: 14; anchors.verticalCenter: parent.verticalCenter; tint: Theme.dim }
                     KText { x: 42; width: parent.width - 90; anchors.verticalCenter: parent.verticalCenter
                             text: modelData.name; color: Theme.soft; font.pixelSize: 13 }
-                    Rectangle { visible: modelData.online; width: 8; height: 8; radius: 4; color: Theme.good
+                    Rectangle { visible: modelData.online; width: 8; height: 8; radius: Theme.r(4); color: Theme.good
                                 anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter } }
                     KText { visible: !modelData.online; text: "off"; color: Theme.dim; font.pixelSize: 12
                             anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter } }

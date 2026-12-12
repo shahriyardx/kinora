@@ -72,7 +72,7 @@ Item {
                             implicitWidth: chipRow.implicitWidth + 28
                             hoverEnabled: true
                             background: Rectangle {
-                                radius: 16
+                                radius: Theme.r(16)
                                 color: chip.selected ? Theme.alpha(Theme.accent, 0.22) : chip.hovered ? Theme.hover : Theme.card
                                 border.color: chip.selected ? Theme.alpha(Theme.accent, 0.5) : Theme.line
                             }
@@ -118,7 +118,7 @@ Item {
                 Rectangle {   // length
                     visible: page.length(cell.item.duration) !== ""
                     anchors { right: art.right; bottom: art.bottom; margins: 8 }
-                    width: lenText.implicitWidth + 12; height: 20; radius: 5
+                    width: lenText.implicitWidth + 12; height: 20; radius: Theme.r(5)
                     color: Qt.rgba(0, 0, 0, 0.72)
                     KText { id: lenText; anchors.centerIn: parent; color: Theme.onImage; text: page.length(cell.item.duration); font.pixelSize: 12; font.features: ({ "tnum": 1 }) }
                 }
@@ -130,7 +130,7 @@ Item {
                 Rectangle {
                     visible: cell.modelData.allWatched
                     anchors { top: art.top; right: art.right; margins: 8 }
-                    width: 24; height: 24; radius: 12
+                    width: 24; height: 24; radius: Theme.r(12)
                     color: Qt.rgba(0, 0, 0, 0.55)
                     Icon { anchors.centerIn: parent; name: "check"; size: 14; tint: Theme.onImage }
                 }

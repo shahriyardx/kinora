@@ -63,10 +63,10 @@ Flickable {
             spacing: 28
             Item {
                 width: 210; height: 315
-                Rectangle { anchors.fill: parent; anchors.topMargin: 8; radius: 18; color: Qt.rgba(0, 0, 0, 0.35) }
+                Rectangle { anchors.fill: parent; anchors.topMargin: 8; radius: Theme.r(18); color: Qt.rgba(0, 0, 0, 0.35) }
                 Poster {
                     anchors.fill: parent
-                    radius: 18
+                    radius: Theme.r(18)
                     source: page.title.posterFile ? Library.images + page.title.posterFile : ""
                     name: page.title.name
                 }
@@ -80,7 +80,7 @@ Flickable {
                     width: parent.width
                     text: page.title.name
                     color: Theme.text
-                    font.family: Theme.display; font.pixelSize: 46; font.weight: Font.ExtraBold; font.letterSpacing: -1.2
+                    font.family: Theme.display; font.pixelSize: 46; font.weight: Theme.st.headingWeight; font.capitalization: Theme.st.headingCaps; font.letterSpacing: -1.2 * Theme.st.headingTracking
                     wrapMode: Text.Wrap
                     textFormat: Text.PlainText
                 }
@@ -129,7 +129,7 @@ Flickable {
                     implicitHeight: 34; implicitWidth: label.implicitWidth + 30
                     hoverEnabled: true
                     background: Rectangle {
-                        radius: 17
+                        radius: Theme.r(17)
                         color: pill.on ? Theme.alpha(page.accent, 0.18) : pill.hovered ? Theme.alpha(Theme.ink, 0.1) : Theme.card
                     }
                     contentItem: KText { id: label; text: "Season " + pill.modelData; color: pill.on ? page.accent : Theme.text
@@ -150,12 +150,12 @@ Flickable {
                     required property var modelData
                     width: parent.width; height: 110
                     opacity: modelData.offline ? 0.35 : 1
-                    radius: 18
+                    radius: Theme.r(18)
                     color: hov.hovered ? Theme.alpha(Theme.ink, 0.08) : Theme.card
                     Poster {
                         id: still
                         x: 10; y: 10; width: 160; height: 90
-                        radius: 12
+                        radius: Theme.r(12)
                         decodeWidth: 320
                         source: ep.modelData.stillFile ? Library.images + ep.modelData.stillFile : ""
                         name: ""

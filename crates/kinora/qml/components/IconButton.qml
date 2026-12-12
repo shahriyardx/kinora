@@ -15,7 +15,7 @@ AbstractButton {
     focusPolicy: Qt.TabFocus   // Tab reaches it (with a focus ring); clicks leave the keyboard focus alone
     opacity: enabled ? 1 : 0.35
     background: Rectangle {
-        radius: width / 2
+        radius: Theme.r(width / 2)
         border.width: b.visualFocus ? 2 : b.accent ? 1 : 0
         border.color: b.visualFocus || !b.accent ? Theme.accent : Theme.alpha(Theme.accent, 0.45)
         color: b.accent ? Theme.alpha(Theme.accent, b.hovered ? 0.28 : 0.18) : b.hovered ? Theme.hover : "transparent"
