@@ -40,4 +40,10 @@ QtObject {
     property Component library: null   // the poster grid of Movies, Series and search
     property Component card: null      // the inside of a poster card
     property Component backdrop: null  // behind the whole window
+
+    // Glass
+    // Home's and a title's hero are masked with this item instead of ending in hard edges on the
+    // background colour, so they fade into the style's backdrop. The item gets `fadeFrom` (0..1,
+    // where the hero's text ends) and its alpha says what of the hero shows. null = no mask.
+    property Component heroMask: null
 }
