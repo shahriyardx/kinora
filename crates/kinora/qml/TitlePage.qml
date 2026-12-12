@@ -34,6 +34,7 @@ Flickable {
 
     // Backdrop
     Item {
+        visible: Theme.st.titleBackdrop
         width: page.width; height: 480
         Rectangle { anchors.fill: parent; color: page.pal ? Theme.posterTint(page.pal.tint) : Theme.bg }
         Image {
@@ -55,7 +56,7 @@ Flickable {
 
     Column {
         id: content
-        x: 40; y: 150
+        x: 40; y: Theme.st.titleBackdrop ? 150 : 96
         width: page.width - 80
         spacing: 26
 
@@ -90,6 +91,7 @@ Flickable {
                     visible: text !== ""
                     text: page.title.overview
                     color: Theme.soft
+                    font.family: Theme.st.proseFont || Theme.ui
                     font.pixelSize: 15
                     lineHeight: 1.25
                     wrapMode: Text.Wrap

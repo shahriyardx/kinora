@@ -225,6 +225,7 @@ Rectangle {
         Item {
             id: pages
             anchors.fill: parent
+            anchors.topMargin: Theme.st.toolsTop
             Loader {
                 id: pageLoader
                 anchors.fill: parent
@@ -252,6 +253,7 @@ Rectangle {
         Item {
             id: tools
             visible: !ui.settings
+            y: Theme.st.toolsTop
             width: parent.width; height: 84
 
             // Frosted backdrop once the page has scrolled: the content under the bar is blurred and
@@ -454,7 +456,7 @@ Rectangle {
             // On the search row's centre line (y = 42), with the same side margin as the player's top row.
             visible: Qt.platform.os !== "osx" && !Prefs.tiling
             anchors { right: parent.right; rightMargin: 24 }
-            y: 42 - height / 2
+            y: Theme.st.toolsTop + 42 - height / 2
         }
     }
 

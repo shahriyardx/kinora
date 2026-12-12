@@ -40,4 +40,19 @@ QtObject {
     property Component library: null   // the poster grid of Movies, Series and search
     property Component card: null      // the inside of a poster card
     property Component backdrop: null  // behind the whole window
+
+    // Magazine
+    // Extra space above the search row and the pages (Shell), e.g. under a top nav so the search
+    // box sits as far below it as the pages' side margin.
+    property int toolsTop: 0
+    // Replaces Home's hero (the big picture at the top). The item gets `property var page` (HomePage:
+    // `shell`, `hero` the title Ambient would show, `continuing`, `recent`) and sizes itself.
+    property Component hero: null
+    // Home's row headings ("Continue watching", "Recently added").
+    property int shelfSize: 19
+    property int shelfWeight: Font.Bold
+    property bool shelfItalic: false
+    // A title's details page: the backdrop photo behind the top; the font of its overview ("" = ui).
+    property bool titleBackdrop: true
+    property string proseFont: ""
 }
