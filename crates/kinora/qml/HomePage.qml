@@ -41,7 +41,16 @@ Flickable {
         Item {
             id: heroBox
             visible: !styledHero.item
-            width: parent.width; height: Math.max(520, copy.height + 160)
+            width: parent.width; height: Math.max(520, copy.height + 160) + (Theme.st.heroMask ? 80 : 0)
+            // A style's mask fades the hero into its backdrop (Theme.st.heroMask).
+            layer.enabled: !!Theme.st.heroMask
+            layer.effect: MultiEffect { maskEnabled: true; maskSource: heroMask.item; maskThresholdMin: 0.5; maskSpreadAtMin: 1 }
+            Loader {
+                id: heroMask
+                anchors.fill: parent
+                sourceComponent: Theme.st.heroMask
+                onLoaded: item.fadeFrom = Qt.binding(() => (copy.y + copy.height + 10) / heroBox.height)
+            }
             Rectangle { anchors.fill: parent; color: page.pal ? Theme.posterTint(page.pal.tint) : Theme.bg }
             Image {
                 id: art
@@ -53,9 +62,10 @@ Flickable {
                 asynchronous: true
                 sourceSize.width: 1280
                 opacity: 0.9
-                // A poster is only a blurred glow; a backdrop is shown as it is.
-                layer.enabled: !!page.hero && !page.hero.backdropFile
-                layer.effect: MultiEffect { blurEnabled: true; blur: 1; blurMax: 64 }
+                // A poster is only a blurred glow; a backdrop is shown as it is (grey in Theme.st.grayImages).
+                layer.enabled: !!page.hero && !page.hero.backdropFile || Theme.st.grayImages
+                layer.effect: MultiEffect { blurEnabled: !!page.hero && !page.hero.backdropFile; blur: 1; blurMax: 64
+                                            saturation: Theme.st.grayImages ? -1 : 0 }
             }
             Rectangle {   // soften the picture's left edge
                 anchors { left: art.left; top: art.top; bottom: art.bottom }
@@ -67,7 +77,7 @@ Flickable {
                 }
             }
             Shape {   // ambient glow in the poster's colour
-                visible: !!page.hero
+                visible: !!page.hero && !Theme.st.grayImages
                 anchors.fill: parent
                 opacity: art.status === Image.Ready ? 0.35 : 0.8
                 ShapePath {
@@ -190,8 +200,10 @@ Flickable {
                         visible: page.started
                         implicitHeight: 46; implicitWidth: overText.implicitWidth + 44
                         hoverEnabled: true
-                        background: Rectangle { radius: Theme.r(10); color: Theme.alpha(page.accent, over.hovered ? 0.2 : 0.12) }
-                        contentItem: KText { id: overText; text: "Start over"; color: page.accent; font.pixelSize: 15; font.weight: Font.DemiBold
+                        // Theme.st.lineButtons (Swiss): a 1 px box in the text colour.
+                        background: Rectangle { radius: Theme.r(10); border.width: Theme.st.lineButtons ? 1 : 0; border.color: Theme.text
+                                                color: Theme.st.lineButtons ? (over.hovered ? Theme.hover : "transparent") : Theme.alpha(page.accent, over.hovered ? 0.2 : 0.12) }
+                        contentItem: KText { id: overText; text: "Start over"; color: Theme.st.lineButtons ? Theme.text : page.accent; font.pixelSize: 15; font.weight: Font.DemiBold
                                              horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                         scale: pressed ? 0.96 : 1
                         onClicked: Library.play(page.hero.id, page.item.path, true)

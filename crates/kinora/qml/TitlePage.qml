@@ -19,7 +19,7 @@ Flickable {
     readonly property int current: seasons.includes(season) ? season : seasons.length ? seasons[0] : 1
     readonly property var episodes: title.items.filter(i => (i.season != null ? i.season : seasons.length ? seasons[0] : 1) === current)
     readonly property var pal: JSON.parse(Library.palettes)[title.id] || null
-    readonly property color accent: pal && Theme.st.posterColours ? Theme.posterAccent(pal.accent) : Theme.accent
+    readonly property color accent: pal ? Theme.posterAccent(pal.accent) : Theme.accent
     Component.onCompleted: Library.wantPalette(title.id)
 
     function meta() {
@@ -32,10 +32,14 @@ Flickable {
         return parts.join(" · ")
     }
 
-    // Backdrop (not in a style without poster colours: KStyle.posterColours)
+    // Backdrop (not in a style without one: KStyle.titleBackdrop)
     Item {
-        visible: Theme.st.posterColours
+        visible: Theme.st.titleBackdrop
         width: page.width; height: 480
+        // A style's mask fades the picture into its backdrop (Theme.st.heroMask).
+        layer.enabled: !!Theme.st.heroMask
+        layer.effect: MultiEffect { maskEnabled: true; maskSource: backMask.item; maskThresholdMin: 0.5; maskSpreadAtMin: 1 }
+        Loader { id: backMask; anchors.fill: parent; sourceComponent: Theme.st.heroMask; onLoaded: item.fadeFrom = 0.45 }
         Rectangle { anchors.fill: parent; color: page.pal ? Theme.posterTint(page.pal.tint) : Theme.bg }
         Image {
             anchors.fill: parent
@@ -44,6 +48,8 @@ Flickable {
             asynchronous: true
             sourceSize.width: 1280
             opacity: 0.55
+            layer.enabled: Theme.st.grayImages
+            layer.effect: MultiEffect { saturation: -1 }
         }
         Rectangle {
             anchors.fill: parent
@@ -56,7 +62,7 @@ Flickable {
 
     Column {
         id: content
-        x: 40; y: Theme.st.posterColours ? 150 : 96   // without the backdrop: where other pages start
+        x: 40; y: Theme.st.titleBackdrop ? 150 : 96 + Theme.barShift   // without the backdrop: where other pages start
         width: page.width - 80
         spacing: 26
 
@@ -64,7 +70,7 @@ Flickable {
             spacing: 28
             Item {
                 width: 210; height: 315
-                Rectangle { visible: Theme.st.hardShadow === 0; anchors.fill: parent; anchors.topMargin: 8; radius: Theme.r(18); color: Qt.rgba(0, 0, 0, 0.35) }
+                Rectangle { visible: Theme.st.softShadows && Theme.st.hardShadow === 0; anchors.fill: parent; anchors.topMargin: 8; radius: Theme.r(18); color: Qt.rgba(0, 0, 0, 0.35) }
                 // A style's hard shadow and outline (KStyle.hardShadow, outline).
                 Rectangle { visible: Theme.st.hardShadow > 0; x: 2 * Theme.st.hardShadow; y: x; width: parent.width; height: parent.height; color: Theme.text }
                 Poster {
@@ -132,14 +138,17 @@ Flickable {
                     readonly property bool on: page.current === modelData
                     implicitHeight: 34; implicitWidth: label.implicitWidth + 30
                     hoverEnabled: true
+                    // Theme.st.lineButtons (Swiss): 1 px boxes in the text colour, the picked one filled with it.
                     background: Rectangle {
                         radius: Theme.r(17)
-                        // With a style's outline: an outlined box, the picked one filled with the text colour.
-                        border.width: Theme.st.outline; border.color: Theme.line
-                        color: pill.on ? (Theme.st.outline > 0 ? Theme.text : Theme.alpha(page.accent, 0.18))
-                             : pill.hovered ? (Theme.st.highlight.a > 0 ? Theme.hover : Theme.alpha(Theme.ink, 0.1)) : Theme.card
+                        // Theme.st.outline (Bold): an outlined box, the picked one filled with the text colour.
+                        border.width: Theme.st.lineButtons ? 1 : Theme.st.outline; border.color: Theme.text
+                        color: Theme.st.lineButtons ? (pill.on ? Theme.text : pill.hovered ? Theme.hover : "transparent")
+                             : Theme.st.outline > 0 ? (pill.on ? Theme.text : pill.hovered ? Theme.hover : Theme.card)
+                             : pill.on ? Theme.alpha(page.accent, 0.18) : pill.hovered ? Theme.alpha(Theme.ink, 0.1) : Theme.card
                     }
-                    contentItem: KText { id: label; text: "Season " + pill.modelData; color: pill.on ? (Theme.st.outline > 0 ? Theme.card : page.accent) : Theme.text
+                    contentItem: KText { id: label; text: "Season " + pill.modelData
+                                         color: pill.on ? (Theme.st.lineButtons ? Theme.bg : Theme.st.outline > 0 ? Theme.card : page.accent) : Theme.text
                                          font.weight: Font.DemiBold; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                     onClicked: page.season = modelData
                 }

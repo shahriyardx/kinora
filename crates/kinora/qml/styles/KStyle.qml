@@ -35,11 +35,26 @@ QtObject {
     property int posterMax: 200
     property int gap: 22
 
+    // Top bar (search and tool buttons): their distance from the top of the window. Pages move
+    // their content down by Theme.barShift (barTop - 22), so set only this one value.
+    property int barTop: 22
+
     // Parts a style can replace; null = Ambient's. What each one gets: qml/styles/README.md.
     property Component nav: null       // the sidebar
     property Component library: null   // the poster grid of Movies, Series and search
     property Component card: null      // the inside of a poster card
     property Component backdrop: null  // behind the whole window
+
+    // Terminal
+    // Icons without a tint of their own drawn in the text colour (as on light themes) instead of white.
+    property bool tintIcons: false
+    // Home and title pages tinted with each poster's own colours; false keeps the style's bg and accent.
+    property bool posterColors: true
+    // The whole library window in shades of this colour, like a monochrome monitor (pictures too);
+    // transparent = off. Not in the player.
+    property color screenTint: "transparent"
+    // Replaces Home (the hero and rows). The item gets `property var shell` and should be a Flickable.
+    property Component home: null
 
     // Bold
     // Outlines of buttons and chips (KButton, DeviceChips), px, in the text colour; 0 = none.
@@ -47,16 +62,43 @@ QtObject {
     property int outline: 0
     // Hard shadow under buttons (KButton): offset down-right in px, no blur; 0 = none.
     property int hardShadow: 0
-    // Fill of accent buttons (KButton) with text in Theme.text; transparent = Theme.accent with Theme.onAccent.
+    // Fill of accent buttons (KButton) with text in Theme.text; transparent = Theme.accent with Theme.accentInk.
     property color buttonAccent: "transparent"
     // With an outline (above) Theme.card is the panel colour, Theme.line the text colour and
     // Theme.lineWidth the outline: boxes on the pages get outlines instead of pale tints.
     // Hover and highlight fill (Theme.hover, button and chip hover); transparent = Ambient's tint.
     property color highlight: "transparent"
-    // Extra space above and right of the top bar (search row and tools), px; the pages move down with it.
-    property int barInset: 0
-    // Pages tint and fade with the poster's colours (Home, title details); false = theme colours only.
-    property bool posterColours: true
+    // The faded backdrop picture on a title's page; false = none (the page starts at the usual heading height).
+    property bool titleBackdrop: true
     // Replaces Home's hero (the title on top). Gets `page` (HomePage: hero, item, started, shell, minutes()).
     property Component hero: null
+
+    // Swiss
+    // Buttons and chips as 1 px boxes in the text colour (no fill); accent buttons and picked chips
+    // filled with the text colour. false = Ambient's soft filled pills.
+    property bool lineButtons: false
+
+    // Glass
+    // Home's and a title's hero are masked with this item instead of ending in hard edges on the
+    // background colour, so they fade into the style's backdrop. The item gets `fadeFrom` (0..1,
+    // where the hero's text ends) and its alpha says what of the hero shows. null = no mask.
+    property Component heroMask: null
+
+    // Catppuccin
+    // Device chips (DeviceChips.qml): the picked one filled with the accent and accentInk text, and a
+    // dot before each device's name in these colours, in turn ([] = no dots).
+    property bool chipFilled: false
+    property var deviceDots: []
+    // Shown in Settings → General under Style (gets the full column width); null = nothing.
+    property Component generalSettings: null
+
+    // Swiss
+    // Top bar: the right margin of its buttons, px (its height: barTop above). solidBar: always the
+    // page colour behind it, not only once scrolled; the whole page area then moves down instead.
+    property int barRight: 24
+    property bool solidBar: false
+    // Home hero and title backdrops in black and white, without the poster-coloured glow.
+    property bool grayImages: false
+    // The soft drop shadow under the poster on a title's page.
+    property bool softShadows: true
 }

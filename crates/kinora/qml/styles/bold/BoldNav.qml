@@ -62,7 +62,7 @@ Rectangle {
 
     Text {
         id: mark
-        x: 24; y: 40   // on the search row (KStyle.barInset)
+        x: 24; y: 40   // on the search row (KStyle.barTop)
         text: "KINORA!"
         rotation: -4
         color: Theme.text

@@ -50,7 +50,7 @@ Item {
 
         header: Column {
             width: grid.width
-            topPadding: 84; bottomPadding: 14
+            topPadding: 84 + Theme.barShift; bottomPadding: 14
             spacing: 10
             DeviceChips { shell: page.shell; width: parent.width - 24; visible: page.shell.sharePeers.length > 0 }
             // Folder pills; the sidebar already says which page this is, and the sort button is in the header.
@@ -121,7 +121,7 @@ Item {
                     anchors { right: art.right; bottom: art.bottom; margins: 8 }
                     width: lenText.implicitWidth + 12; height: 20; radius: Theme.r(5)
                     color: Qt.rgba(0, 0, 0, 0.72)
-                    KText { id: lenText; anchors.centerIn: parent; color: Theme.onImage; text: page.length(cell.item.duration); font.pixelSize: 12; font.features: ({ "tnum": 1 }) }
+                    KText { id: lenText; anchors.centerIn: parent; color: Theme.imageInk; text: page.length(cell.item.duration); font.pixelSize: 12; font.features: ({ "tnum": 1 }) }
                 }
                 Bar {
                     anchors { left: art.left; right: art.right; bottom: art.bottom; margins: 0 }
@@ -133,7 +133,7 @@ Item {
                     anchors { top: art.top; right: art.right; margins: 8 }
                     width: 24; height: 24; radius: Theme.r(12)
                     color: Qt.rgba(0, 0, 0, 0.55)
-                    Icon { anchors.centerIn: parent; name: "check"; size: 14; tint: Theme.onImage }
+                    Icon { anchors.centerIn: parent; name: "check"; size: 14; tint: Theme.imageInk }
                 }
                 KText { id: nameText; y: art.height + 9; width: parent.width; text: cell.modelData.name; font.pixelSize: 14; font.weight: Font.DemiBold }
                 KText {
@@ -151,7 +151,7 @@ Item {
     // Empty for one device: the device chips stay, so another device (or All) can be picked.
     DeviceChips {
         visible: page.shown.length === 0 && page.shell.device !== "" && !page.shell.search
-        x: 40; y: 84; width: parent.width - 80
+        x: 40; y: 84 + Theme.barShift; width: parent.width - 80
         shell: page.shell
     }
     // Empty: what is missing and how to add it.
