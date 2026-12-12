@@ -25,7 +25,7 @@ Flow {
                 readonly property bool boxed: Theme.st.outline > 0
                 border.width: line ? 1 : Theme.st.outline; border.color: Theme.text
                 color: line ? (chip.on ? Theme.text : chip.hovered ? Theme.hover : "transparent")
-                     : boxed ? (chip.on ? Theme.text : chip.hovered ? Theme.onAccent : Theme.panel)
+                     : boxed ? (chip.on ? Theme.text : chip.hovered ? Theme.accentInk : Theme.panel)
                      : chip.on ? Theme.alpha(Theme.accent, 0.18) : chip.hovered ? Theme.alpha(Theme.ink, 0.1) : Theme.card
             }
             contentItem: KText { id: label; text: chip.modelData.name; font.pixelSize: 13

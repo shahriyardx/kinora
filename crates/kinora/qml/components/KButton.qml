@@ -16,7 +16,7 @@ AbstractButton {
     // text colour), or outline, hardShadow and buttonAccent (Bold).
     readonly property bool line: Theme.st.lineButtons
     readonly property bool ownFill: accent && Theme.st.buttonAccent.a > 0
-    readonly property color ink: line ? (accent ? Theme.bg : Theme.text) : ownFill ? Theme.text : accent ? Theme.onAccent : Theme.text
+    readonly property color ink: line ? (accent ? Theme.bg : Theme.text) : ownFill ? Theme.text : accent ? Theme.accentInk : Theme.text
     background: Rectangle {
         radius: Theme.r(height / 2)
         border.width: b.line ? (b.visualFocus ? 2 : 1) : b.visualFocus ? Math.max(2, Theme.st.outline + 1) : Theme.st.outline
@@ -24,7 +24,7 @@ AbstractButton {
         color: b.line ? (b.accent ? (b.hovered ? Theme.accent : Theme.text) : (b.hovered ? Theme.hover : "transparent"))
              : b.ownFill ? (b.hovered ? Qt.lighter(Theme.st.buttonAccent, 1.1) : Theme.st.buttonAccent)
              : b.accent ? (b.hovered ? Qt.lighter(Theme.accent, 1.1) : Theme.accent)
-             : Theme.st.outline > 0 ? (b.hovered ? Theme.onAccent : Theme.panel)
+             : Theme.st.outline > 0 ? (b.hovered ? Theme.accentInk : Theme.panel)
              : (b.hovered ? Theme.alpha(Theme.ink, 0.2) : Theme.alpha(Theme.ink, 0.12))
         Rectangle {   // hard shadow, behind the button
             z: -1
