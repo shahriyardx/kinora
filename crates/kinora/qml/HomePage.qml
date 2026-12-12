@@ -30,13 +30,17 @@ Flickable {
         id: content
         width: page.width
 
-        // A style's own hero (Theme.st.hero) instead of the one below. It gets `page` (this page).
-        Loader { active: !!Theme.st.hero; visible: active; sourceComponent: Theme.st.hero; onLoaded: item.page = page }
-
+        // A style's own hero (Theme.st.hero) instead of the one below. It gets `page`.
+        Loader {
+            id: styledHero
+            width: parent.width; height: item ? item.height : 0   // 0 again when a style drops its hero
+            sourceComponent: Theme.st.hero
+            onLoaded: item.page = page
+        }
         // Hero
         Item {
             id: heroBox
-            visible: !Theme.st.hero
+            visible: !styledHero.item
             width: parent.width; height: Math.max(520, copy.height + 160) + Theme.barShift + (Theme.st.heroMask ? 80 : 0)
             // A style's mask fades the hero into its backdrop (Theme.st.heroMask).
             layer.enabled: !!Theme.st.heroMask

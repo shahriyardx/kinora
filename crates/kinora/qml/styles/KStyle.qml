@@ -67,6 +67,11 @@ QtObject {
     property int hardShadow: 0
     // Fill of accent buttons (KButton) with text in Theme.text; transparent = Theme.accent with Theme.accentInk.
     property color buttonAccent: "transparent"
+    // With an outline (above) Theme.card is the panel colour, Theme.line the text colour and
+    // Theme.lineWidth the outline: boxes on the pages get outlines instead of pale tints.
+    // Hover and highlight fill (Theme.hover, button and chip hover); transparent = Ambient's tint.
+    property color highlight: "transparent"
+    // titleBackdrop and hero: see Magazine below.
 
     // Swiss
     // Buttons and chips as 1 px boxes in the text colour (no fill); accent buttons and picked chips

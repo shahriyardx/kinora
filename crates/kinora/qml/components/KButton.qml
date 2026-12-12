@@ -24,7 +24,7 @@ AbstractButton {
         color: b.line ? (b.accent ? (b.hovered ? Theme.accent : Theme.text) : (b.hovered ? Theme.hover : "transparent"))
              : b.ownFill ? (b.hovered ? Qt.lighter(Theme.st.buttonAccent, 1.1) : Theme.st.buttonAccent)
              : b.accent ? (b.hovered ? Qt.lighter(Theme.accent, 1.1) : Theme.accent)
-             : Theme.st.outline > 0 ? (b.hovered ? Theme.accentInk : Theme.panel)
+             : Theme.st.outline > 0 ? (b.hovered ? Theme.hover : Theme.panel)
              : (b.hovered ? Theme.alpha(Theme.ink, 0.2) : Theme.alpha(Theme.ink, 0.12))
         Rectangle {   // hard shadow, behind the button
             z: -1

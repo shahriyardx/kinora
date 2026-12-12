@@ -28,7 +28,7 @@ Flow {
                 readonly property bool boxed: Theme.st.outline > 0
                 border.width: line ? 1 : Theme.st.outline; border.color: Theme.text
                 color: line ? (chip.on ? Theme.text : chip.hovered ? Theme.hover : "transparent")
-                     : boxed ? (chip.on ? Theme.text : chip.hovered ? Theme.accentInk : Theme.panel)
+                     : boxed ? (chip.on ? Theme.text : chip.hovered ? Theme.hover : Theme.panel)
                      : chip.on ? (Theme.st.chipFilled ? Theme.accent : Theme.alpha(Theme.accent, 0.18)) : chip.hovered ? Theme.alpha(Theme.ink, 0.1) : Theme.card
                 // Theme.st.deviceDots (Catppuccin): a coloured dot before the name.
                 Rectangle { visible: !!chip.dot; x: 14; width: 7; height: 7; radius: 3.5; anchors.verticalCenter: parent.verticalCenter; color: chip.dot || "transparent" }

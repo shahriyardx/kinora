@@ -62,7 +62,7 @@ Rectangle {
 
     Text {
         id: mark
-        x: 22; y: 26
+        x: 24; y: 40   // on the search row (KStyle.barTop)
         text: "KINORA!"
         rotation: -4
         color: Theme.text
@@ -71,8 +71,8 @@ Rectangle {
     }
 
     Column {
-        x: 18; y: 94
-        width: parent.width - 36
+        x: 24; y: 120   // where the pages' headings start
+        width: parent.width - 48
         spacing: 10
 
         Box {
@@ -115,8 +115,8 @@ Rectangle {
 
     Column {
         visible: !!nav.shell && !nav.shell.settings
-        x: 18; width: parent.width - 36
-        anchors { bottom: parent.bottom; bottomMargin: 22 }
+        x: 24; width: parent.width - 48
+        anchors { bottom: parent.bottom; bottomMargin: 40 }
         spacing: 8
         // Paired devices: a green square while they can be reached, else "OFF".
         Repeater {

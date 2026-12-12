@@ -80,9 +80,11 @@ QtObject {
     readonly property color panel: alpha(colors.panel, 0.97)
     // Base of the see-through tints: white on dark themes, black on light ones.
     readonly property color ink: light ? "#000000" : "#ffffff"
-    readonly property color card: alpha(ink, light ? 0.04 : 0.045)
-    readonly property color line: alpha(ink, light ? 0.14 : 0.12)
-    readonly property color hover: alpha(ink, light ? 0.08 : 0.14)
+    // A style's outline (KStyle.outline) turns tinted boxes into outlined ones.
+    readonly property color card: st.outline > 0 ? colors.panel : alpha(ink, light ? 0.04 : 0.045)
+    readonly property color line: st.outline > 0 ? colors.text : alpha(ink, light ? 0.14 : 0.12)
+    readonly property int lineWidth: Math.max(1, st.outline)
+    readonly property color hover: st.highlight.a > 0 ? st.highlight : alpha(ink, light ? 0.08 : 0.14)
     readonly property color danger: light ? "#c93434" : "#ff6b6b"
     readonly property color good: light ? "#1a8f57" : "#5bd49a"
     // Text and icons drawn on poster images and the dark badges over them: light in every theme.
