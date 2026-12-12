@@ -84,6 +84,7 @@ Item {
             width: view.width; height: 112
             radius: Theme.r(12)
             color: Theme.card
+            border.width: Theme.st.outline; border.color: Theme.line   // a style's outline (KStyle.outline)
 
             Poster {
                 id: art

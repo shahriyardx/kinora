@@ -131,6 +131,7 @@ Flickable {
             width: parent.width; height: box.height
             radius: Theme.r(12)
             color: Theme.card
+            border.width: Theme.st.outline; border.color: Theme.line   // a style's outline (KStyle.outline)
             Column { id: box; x: 16; width: parent.width - 32 }
         }
         KText { visible: sec.footer !== ""; leftPadding: 4; rightPadding: 4; width: parent.width; text: sec.footer; color: Theme.dim; font.pixelSize: 13; wrapMode: Text.Wrap }

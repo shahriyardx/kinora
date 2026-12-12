@@ -225,6 +225,7 @@ Rectangle {
         Item {
             id: pages
             anchors.fill: parent
+            anchors.topMargin: Theme.st.barInset   // a style's taller top bar (KStyle.barInset)
             Loader {
                 id: pageLoader
                 anchors.fill: parent
@@ -252,7 +253,8 @@ Rectangle {
         Item {
             id: tools
             visible: !ui.settings
-            width: parent.width; height: 84
+            width: parent.width; height: 84 + Theme.st.barInset
+            readonly property int rowY: 22 + Theme.st.barInset   // the search row
 
             // Frosted backdrop once the page has scrolled: the content under the bar is blurred and
             // darkened instead of running into the search box. Invisible at the top of a page.
@@ -270,7 +272,7 @@ Rectangle {
                 ShaderEffectSource {
                     id: under
                     sourceItem: pages
-                    sourceRect: Qt.rect(0, 0, frost.width, frost.height)
+                    sourceRect: Qt.rect(0, -pages.y, frost.width, frost.height)
                     width: frost.width; height: frost.height
                     live: frost.visible
                     visible: false
@@ -290,7 +292,8 @@ Rectangle {
             IconButton {
                 id: back
                 visible: !!ui.detailTitle || !!ui.discoverItem || (ui.section === "streams" && ui.playlist !== "")
-                x: 28; y: 22
+                x: Theme.st.outline > 0 ? 40 : 28; y: tools.rowY
+                boxed: true
                 iconName: "arrow-left"; tip: "Back"
                 onClicked: {
                     if (ui.discoverItem && !ui.detailTitle) ui.discoverStack = ui.discoverStack.slice(0, -1)
@@ -300,7 +303,7 @@ Rectangle {
             // The open playlist's name, after the back button.
             Row {
                 visible: !!ui.guideList
-                x: back.x + back.width + 14; height: 40; y: 22
+                x: back.x + back.width + 14; height: 40; y: tools.rowY
                 spacing: 14
                 Rectangle { width: 1; height: 22; anchors.verticalCenter: parent.verticalCenter; color: Theme.line }
                 KText {
@@ -318,7 +321,7 @@ Rectangle {
             Rectangle {
                 id: searchBox
                 visible: !ui.guideList
-                x: back.visible ? 80 : 40; y: 22
+                x: back.visible ? back.x + 52 : 40; y: tools.rowY
                 // With window buttons (Windows, floating Linux desktops) the corner holds only those:
                 // add and open-link move into the search box, refresh beside it, settings into the sidebar.
                 width: Math.min(Prefs.tiling ? 360 : 460, parent.width - x - (Prefs.tiling ? 240 : 220) - (ui.sortable ? 150 : 0)); height: 40
@@ -357,7 +360,8 @@ Rectangle {
             IconButton {
                 id: sideRefresh
                 visible: !Prefs.tiling && ui.hasMetadata
-                x: searchBox.x + searchBox.width + 8; y: 22
+                x: searchBox.x + searchBox.width + 8; y: tools.rowY
+                boxed: true
                 iconName: "refresh-cw"; tip: "Refresh Metadata"
                 enabled: !Library.enriching
                 onClicked: Library.refresh()
@@ -368,16 +372,16 @@ Rectangle {
             Row {
                 id: guideRow
                 visible: !!ui.guideList
-                spacing: 6
-                y: 22; height: 40
-                x: (Prefs.tiling ? tilingRow.x : winButtons.visible ? winButtons.x : tools.width) - (Prefs.tiling || winButtons.visible ? 12 : 24) - width
+                spacing: Theme.st.outline > 0 ? 14 : 6
+                y: tools.rowY; height: 40
+                x: (Prefs.tiling ? tilingRow.x : winButtons.visible ? winButtons.x : tools.width) - (Prefs.tiling || winButtons.visible ? 12 : 24 + Theme.st.barInset) - width
                 AbstractButton {
                     id: lastBtn
                     visible: !!ui.lastChannel
                     anchors.verticalCenter: parent.verticalCenter
                     height: 40; implicitWidth: lastRow.implicitWidth + 24
                     hoverEnabled: true
-                    background: Rectangle { radius: Theme.r(10); color: lastBtn.hovered ? Theme.hover : Theme.card; border.color: Theme.line }
+                    background: Rectangle { radius: Theme.r(10); color: lastBtn.hovered ? Theme.hover : Theme.card; border.color: Theme.line; border.width: Theme.lineWidth }
                     contentItem: Item {
                         Row {
                             id: lastRow
@@ -401,9 +405,10 @@ Rectangle {
                     onClicked: Streams.play(ui.guideList.id, ui.lastChannel.id)
                 }
                 Item { width: 6; height: 1 }
-                IconButton { visible: !Prefs.tiling; anchors.verticalCenter: parent.verticalCenter; iconName: "link"; tip: "Open URL (Ctrl+U)"; onClicked: ui.openUrl() }
-                IconButton { visible: !Prefs.tiling; anchors.verticalCenter: parent.verticalCenter; iconName: "plus"; tip: "Add Playlist"; onClicked: ui.addPlaylist() }
+                IconButton { boxed: true; visible: !Prefs.tiling; anchors.verticalCenter: parent.verticalCenter; iconName: "link"; tip: "Open URL (Ctrl+U)"; onClicked: ui.openUrl() }
+                IconButton { boxed: true; visible: !Prefs.tiling; anchors.verticalCenter: parent.verticalCenter; iconName: "plus"; tip: "Add Playlist"; onClicked: ui.addPlaylist() }
                 IconButton {
+                    boxed: true
                     anchors.verticalCenter: parent.verticalCenter
                     iconName: "refresh-cw"; tip: "Download the playlist again"
                     enabled: !Streams.busy
@@ -418,8 +423,8 @@ Rectangle {
                 iconName: "arrow-up-down"
                 text: ui.sortLabel()
                 implicitHeight: 36
-                y: 24
-                x: (Prefs.tiling ? tilingRow.x : winButtons.visible ? winButtons.x : tools.width) - (Prefs.tiling || winButtons.visible ? 12 : 24) - width
+                y: tools.rowY + 2
+                x: (Prefs.tiling ? tilingRow.x : winButtons.visible ? winButtons.x : tools.width) - (Prefs.tiling || winButtons.visible ? 12 : 24 + Theme.st.barInset) - width
                 onClicked: {
                     // KMenu builds its entries when created, so make a fresh one each time (like titleMenu).
                     const m = menuC.createObject(ui, { items: ui.sortItems() })
@@ -430,17 +435,19 @@ Rectangle {
             Row {
                 id: tilingRow
                 visible: Prefs.tiling
-                anchors { right: parent.right; rightMargin: 24; top: parent.top; topMargin: 22 }
-                spacing: 6
+                anchors { right: parent.right; rightMargin: 24 + Theme.st.barInset; top: parent.top; topMargin: tools.rowY }
+                spacing: Theme.st.outline > 0 ? 14 : 6
                 IconButton {
                     id: addBtn
+                    boxed: true
                     visible: ui.section !== "discover" && ui.section !== "wishlist" && ui.section !== "downloads"
                     iconName: "plus"; tip: ui.section === "streams" ? "Add Playlist" : "Add to Library"
                     onClicked: ui.section === "streams" ? ui.addPlaylist() : addMenu.popup(addBtn, 0, addBtn.height + 6)
                 }
-                IconButton { iconName: "link"; tip: "Open URL (Ctrl+U)"; onClicked: ui.openUrl() }
+                IconButton { boxed: true; iconName: "link"; tip: "Open URL (Ctrl+U)"; onClicked: ui.openUrl() }
                 IconButton {
                     id: refresh
+                    boxed: true
                     visible: ui.hasMetadata
                     iconName: "refresh-cw"; tip: "Refresh Metadata"
                     enabled: !Library.enriching
@@ -454,8 +461,8 @@ Rectangle {
             id: winButtons
             // On the search row's centre line (y = 42), with the same side margin as the player's top row.
             visible: Qt.platform.os !== "osx" && !Prefs.tiling
-            anchors { right: parent.right; rightMargin: 24 }
-            y: 42 - height / 2
+            anchors { right: parent.right; rightMargin: 24 + Theme.st.barInset }
+            y: 42 + Theme.st.barInset - height / 2
         }
     }
 

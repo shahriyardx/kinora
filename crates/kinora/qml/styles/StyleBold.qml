@@ -26,8 +26,14 @@ KStyle {
     nav: Component { BoldNav {} }
     library: Component { BoldLibrary {} }
     card: Component { BoldCard {} }
+    hero: Component { BoldHero {} }
 
     outline: 3
     hardShadow: 4
     buttonAccent: "#4ade80"
+    highlight: "#ffd23f"
+    // Spacing: 40 px around the page (top bar 22 + 18 down and from the right, pages 40 from the
+    // left), 40 between the search row and the content.
+    barInset: 18
+    posterColours: false
 }

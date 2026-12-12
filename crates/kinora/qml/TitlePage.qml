@@ -19,7 +19,7 @@ Flickable {
     readonly property int current: seasons.includes(season) ? season : seasons.length ? seasons[0] : 1
     readonly property var episodes: title.items.filter(i => (i.season != null ? i.season : seasons.length ? seasons[0] : 1) === current)
     readonly property var pal: JSON.parse(Library.palettes)[title.id] || null
-    readonly property color accent: pal ? Theme.posterAccent(pal.accent) : Theme.accent
+    readonly property color accent: pal && Theme.st.posterColours ? Theme.posterAccent(pal.accent) : Theme.accent
     Component.onCompleted: Library.wantPalette(title.id)
 
     function meta() {
@@ -32,8 +32,9 @@ Flickable {
         return parts.join(" · ")
     }
 
-    // Backdrop
+    // Backdrop (not in a style without poster colours: KStyle.posterColours)
     Item {
+        visible: Theme.st.posterColours
         width: page.width; height: 480
         Rectangle { anchors.fill: parent; color: page.pal ? Theme.posterTint(page.pal.tint) : Theme.bg }
         Image {
@@ -55,7 +56,7 @@ Flickable {
 
     Column {
         id: content
-        x: 40; y: 150
+        x: 40; y: Theme.st.posterColours ? 150 : 96   // without the backdrop: where other pages start
         width: page.width - 80
         spacing: 26
 
@@ -63,13 +64,16 @@ Flickable {
             spacing: 28
             Item {
                 width: 210; height: 315
-                Rectangle { anchors.fill: parent; anchors.topMargin: 8; radius: Theme.r(18); color: Qt.rgba(0, 0, 0, 0.35) }
+                Rectangle { visible: Theme.st.hardShadow === 0; anchors.fill: parent; anchors.topMargin: 8; radius: Theme.r(18); color: Qt.rgba(0, 0, 0, 0.35) }
+                // A style's hard shadow and outline (KStyle.hardShadow, outline).
+                Rectangle { visible: Theme.st.hardShadow > 0; x: 2 * Theme.st.hardShadow; y: x; width: parent.width; height: parent.height; color: Theme.text }
                 Poster {
                     anchors.fill: parent
                     radius: Theme.r(18)
                     source: page.title.posterFile ? Library.images + page.title.posterFile : ""
                     name: page.title.name
                 }
+                Rectangle { visible: Theme.st.outline > 0; anchors.fill: parent; color: "transparent"; border.width: Theme.st.outline; border.color: Theme.text }
                 TapHandler { acceptedButtons: Qt.RightButton; onTapped: page.shell.titleMenu(page.title) }
             }
             Column {
@@ -130,9 +134,12 @@ Flickable {
                     hoverEnabled: true
                     background: Rectangle {
                         radius: Theme.r(17)
-                        color: pill.on ? Theme.alpha(page.accent, 0.18) : pill.hovered ? Theme.alpha(Theme.ink, 0.1) : Theme.card
+                        // With a style's outline: an outlined box, the picked one filled with the text colour.
+                        border.width: Theme.st.outline; border.color: Theme.line
+                        color: pill.on ? (Theme.st.outline > 0 ? Theme.text : Theme.alpha(page.accent, 0.18))
+                             : pill.hovered ? (Theme.st.highlight.a > 0 ? Theme.hover : Theme.alpha(Theme.ink, 0.1)) : Theme.card
                     }
-                    contentItem: KText { id: label; text: "Season " + pill.modelData; color: pill.on ? page.accent : Theme.text
+                    contentItem: KText { id: label; text: "Season " + pill.modelData; color: pill.on ? (Theme.st.outline > 0 ? Theme.card : page.accent) : Theme.text
                                          font.weight: Font.DemiBold; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                     onClicked: page.season = modelData
                 }
@@ -151,7 +158,8 @@ Flickable {
                     width: parent.width; height: 110
                     opacity: modelData.offline ? 0.35 : 1
                     radius: Theme.r(18)
-                    color: hov.hovered ? Theme.alpha(Theme.ink, 0.08) : Theme.card
+                    color: hov.hovered ? (Theme.st.highlight.a > 0 ? Theme.hover : Theme.alpha(Theme.ink, 0.08)) : Theme.card
+                    border.width: Theme.st.outline; border.color: Theme.line
                     Poster {
                         id: still
                         x: 10; y: 10; width: 160; height: 90

@@ -21,7 +21,7 @@ Flow {
                 // A style's outline (Theme.st.outline): outlined boxes, the picked one filled with the text colour.
                 readonly property bool boxed: Theme.st.outline > 0
                 border.width: Theme.st.outline; border.color: Theme.text
-                color: boxed ? (chip.on ? Theme.text : chip.hovered ? Theme.onAccent : Theme.panel)
+                color: boxed ? (chip.on ? Theme.text : chip.hovered ? Theme.hover : Theme.panel)
                      : chip.on ? Theme.alpha(Theme.accent, 0.18) : chip.hovered ? Theme.alpha(Theme.ink, 0.1) : Theme.card
             }
             contentItem: KText { id: label; text: chip.modelData.name; font.pixelSize: 13

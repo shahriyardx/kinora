@@ -49,4 +49,14 @@ QtObject {
     property int hardShadow: 0
     // Fill of accent buttons (KButton) with text in Theme.text; transparent = Theme.accent with Theme.onAccent.
     property color buttonAccent: "transparent"
+    // With an outline (above) Theme.card is the panel colour, Theme.line the text colour and
+    // Theme.lineWidth the outline: boxes on the pages get outlines instead of pale tints.
+    // Hover and highlight fill (Theme.hover, button and chip hover); transparent = Ambient's tint.
+    property color highlight: "transparent"
+    // Extra space above and right of the top bar (search row and tools), px; the pages move down with it.
+    property int barInset: 0
+    // Pages tint and fade with the poster's colours (Home, title details); false = theme colours only.
+    property bool posterColours: true
+    // Replaces Home's hero (the title on top). Gets `page` (HomePage: hero, item, started, shell, minutes()).
+    property Component hero: null
 }

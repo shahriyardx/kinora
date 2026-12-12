@@ -9,10 +9,10 @@ GridView {
     property var page
     readonly property Flickable scroller: grid
     acceptedButtons: Qt.NoButton // desktop app: wheel, touchpad and scrollbar scroll; a mouse drag does not
-    leftMargin: 36
+    leftMargin: 40
     clip: true
     readonly property int gap: Theme.st.gap
-    readonly property int avail: width - leftMargin - 36
+    readonly property int avail: width - leftMargin - 40
     readonly property int columns: Math.max(1, Math.floor((avail + gap) / (Theme.st.posterMin + gap)))
     readonly property int cardWidth: Math.min(Theme.st.posterMax, Math.floor((avail + gap) / columns - gap))
     cellWidth: cardWidth + gap
@@ -21,8 +21,8 @@ GridView {
     ScrollBar.vertical: ScrollBar {}
 
     header: Column {
-        width: grid.width - grid.leftMargin - 36
-        topPadding: 92; bottomPadding: 24
+        width: grid.width - grid.leftMargin - 40
+        topPadding: 102; bottomPadding: 28   // 120 px from the window top, as the sidebar (Shell moves pages down 18)
         spacing: 14
         Row {
             spacing: 16
