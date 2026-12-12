@@ -10,16 +10,7 @@ Item {
     signal clicked()
     signal menu()
     implicitWidth: posterWidth
-    implicitHeight: art.height + Theme.st.captionHeight
-    readonly property bool hovered: hover.hovered
-    // A style's own card (Theme.st.card) instead of the inside below. It gets `card` (this item:
-    // title, posterWidth, hovered, movie, resume, subtitle()); clicks and the menu stay here.
-    Loader {
-        id: styled
-        anchors.fill: parent
-        sourceComponent: Theme.st.card
-        onLoaded: item.card = card
-    }
+    implicitHeight: art.height + 52
     // Files on a paired device that is off: shown, not playable.
     opacity: title.offline ? 0.35 : 1
     // KText: the device name comes from the other device (no rich text).
@@ -27,7 +18,7 @@ Item {
         visible: card.title.offline && hover.hovered
         delay: 400
         contentItem: KText { text: card.title.deviceName + " is off" }
-        background: Rectangle { color: Theme.side; radius: Theme.r(8); border.color: Theme.line }
+        background: Rectangle { color: Theme.side; radius: 8; border.color: Theme.line }
     }
     readonly property bool movie: title.kind === "movie"
     readonly property var resume: title.resume >= 0 ? title.items[title.resume] : null
@@ -39,7 +30,6 @@ Item {
     }
 
     Item {
-        visible: !styled.item
         width: card.width; height: card.height
         scale: hover.hovered ? 1.05 : 1
         y: hover.hovered ? -4 : 0
@@ -49,12 +39,12 @@ Item {
         Rectangle {   // shadow
             anchors.fill: art
             anchors.topMargin: hover.hovered ? 10 : 5
-            radius: Theme.r(12)
+            radius: 12
             color: Qt.rgba(0, 0, 0, hover.hovered ? 0.45 : 0.25)
         }
         Poster {
             id: art
-            width: card.posterWidth; height: Math.round(width * Theme.st.posterAspect)
+            width: card.posterWidth; height: Math.round(width * 1.5)
             source: card.title.posterFile ? Library.images + card.title.posterFile : ""
             name: card.title.name
             decodeWidth: 320
@@ -69,14 +59,14 @@ Item {
         Rectangle {
             visible: card.title.remote
             anchors { top: art.top; left: art.left; margins: 8 }
-            width: Math.min(art.width - 16, device.implicitWidth + 16); height: 24; radius: Theme.r(12)
+            width: Math.min(art.width - 16, device.implicitWidth + 16); height: 24; radius: 12
             color: Qt.rgba(0, 0, 0, 0.55)
             Row {
                 id: device
                 x: 8; anchors.verticalCenter: parent.verticalCenter
                 spacing: 5
-                Icon { name: "monitor"; size: 12; tint: Theme.imageInk; anchors.verticalCenter: parent.verticalCenter }
-                KText { text: card.title.deviceName; color: Theme.imageInk; font.pixelSize: 11; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter
+                Icon { name: "monitor"; size: 12; anchors.verticalCenter: parent.verticalCenter }
+                KText { text: card.title.deviceName; font.pixelSize: 11; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter
                         width: Math.min(implicitWidth, art.width - 50) }
             }
         }
@@ -86,18 +76,18 @@ Item {
                                            || card.title.items.some(i => d.paths.includes(i.path))) || null
             visible: job !== null
             anchors { left: art.left; right: art.right; bottom: art.bottom; margins: 8 }
-            height: 26; radius: Theme.r(13)
+            height: 26; radius: 13
             color: Qt.rgba(0, 0, 0, 0.7)
             // A thin line along the bottom, clear of the round ends: a fill of the pill itself showed
             // only a sliver of its round end at a few percent, which looked like a blob.
             Rectangle {
                 visible: parent.job !== null && parent.job.state === "downloading"
                 x: 13; anchors.bottom: parent.bottom; anchors.bottomMargin: 3
-                width: parent.width - 26; height: 2; radius: Theme.r(1)
-                color: Theme.alpha(Theme.imageInk, 0.15)
+                width: parent.width - 26; height: 2; radius: 1
+                color: Qt.rgba(1, 1, 1, 0.15)
                 Rectangle {
                     width: parent.parent.job ? parent.width * Math.min(1, parent.parent.job.progress) : 0
-                    height: parent.height; radius: Theme.r(1)
+                    height: parent.height; radius: 1
                     color: Theme.accent
                 }
             }
@@ -105,7 +95,6 @@ Item {
                 anchors.centerIn: parent
                 width: parent.width - 16; elide: Text.ElideRight; horizontalAlignment: Text.AlignHCenter
                 font.pixelSize: 11; font.weight: Font.DemiBold
-                color: Theme.imageInk
                 text: !parent.job ? "" : parent.job.state === "queued" ? "Waiting to download"
                     : parent.job.state === "failed" ? "Download stopped"
                     : parent.job.state === "paused" ? "Paused at " + Math.floor(parent.job.progress * 100) + "%"
@@ -118,9 +107,9 @@ Item {
         Rectangle {
             visible: card.title.allWatched
             anchors { top: art.top; right: art.right; margins: 8 }
-            width: 24; height: 24; radius: Theme.r(12)
+            width: 24; height: 24; radius: 12
             color: Qt.rgba(0, 0, 0, 0.55)
-            Icon { anchors.centerIn: parent; name: "check"; size: 14; tint: Theme.imageInk }
+            Icon { anchors.centerIn: parent; name: "check"; size: 14 }
         }
         KText {
             id: name

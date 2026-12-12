@@ -78,8 +78,8 @@ Sheet {
                 KText { Layout.fillWidth: true; text: modelData[1]; color: Theme.soft }
                 Rectangle {
                     implicitWidth: Math.max(28, key.implicitWidth + 16); implicitHeight: 24
-                    radius: Theme.r(6)
-                    color: Theme.alpha(Theme.ink, 0.08); border.color: Theme.line
+                    radius: 6
+                    color: Qt.rgba(1, 1, 1, 0.08); border.color: Theme.line
                     KText {
                         id: key
                         anchors.centerIn: parent

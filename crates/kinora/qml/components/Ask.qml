@@ -16,7 +16,7 @@ Popup {
     modal: true
     padding: 24
     Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.5) }
-    background: Rectangle { color: Theme.side; radius: Theme.r(16); border.color: Theme.line }
+    background: Rectangle { color: Theme.side; radius: 16; border.color: Theme.line }
     contentItem: Column {
         spacing: 12
         KText { width: parent.width; text: ask.heading; font.pixelSize: 17; font.weight: Font.Bold; wrapMode: Text.Wrap }

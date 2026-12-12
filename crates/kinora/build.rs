@@ -13,18 +13,7 @@ fn files(dir: &str, ext: &str) -> Vec<String> {
 }
 
 fn main() {
-    // qml/styles holds one file per style; a style's own parts go in qml/styles/<id>/.
-    let style_dirs: Vec<String> = std::iter::once("qml/styles".to_string())
-        .chain(
-            std::fs::read_dir("qml/styles")
-                .unwrap()
-                .filter_map(|e| e.ok().map(|e| e.path()).filter(|p| p.is_dir()).map(|p| p.to_string_lossy().into_owned())),
-        )
-        .collect();
     let qml = [files("qml", "qml"), files("qml/components", "qml")]
-        .into_iter()
-        .chain(style_dirs.iter().map(|d| files(d, "qml")))
-        .collect::<Vec<_>>()
         .concat()
         .into_iter()
         .map(|f| {
@@ -53,7 +42,7 @@ fn main() {
         .cpp_files(["cpp/mpvitem.h", "cpp/mpvitem.cpp", "cpp/thumbs.h", "cpp/thumbs.cpp", "cpp/tray.h", "cpp/tray.cpp"])
         .qrc_resources(resources)
         .build();
-    for d in ["qml", "qml/components", "qml/icons", "fonts"].iter().map(|d| d.to_string()).chain(style_dirs) {
+    for d in ["qml", "qml/components", "qml/icons", "fonts"] {
         println!("cargo::rerun-if-changed={d}");
     }
 }

@@ -9,10 +9,6 @@ Rectangle {
     id: ui
     property bool dropping: false
     color: Theme.bg
-    // A style's monochrome screen (Theme.st.screenTint): every picture and colour in its shades.
-    layer.enabled: Theme.st.screenTint.a > 0
-    // A little contrast keeps text as bright as before the tint.
-    layer.effect: MultiEffect { colorization: 1; colorizationColor: Theme.st.screenTint; contrast: 0.15 }
 
     // Every title, and the ones shown: titles only on a device that is off are hidden.
     readonly property var allTitles: JSON.parse(Library.titles)
@@ -91,8 +87,6 @@ Rectangle {
         return q ? list.filter(t => t.name.toLowerCase().includes(q)) : list
     }
     function openSettings(tabName) { settings = true; tab = tabName || tab }
-    // Puts the keyboard in the search box (a style's nav may offer it).
-    function focusSearch() { settings = false; field.forceActiveFocus() }
     function addFiles() { fileDialog.open() }
     function addFolder() { folderDialog.open() }
     function addPlaylist() { addPlaylistSheet.show() }
@@ -195,22 +189,9 @@ Rectangle {
     onSectionChanged: { detail = ""; playlist = ""; discoverStack = []; search = "" }
     onSearchChanged: if (search) { detail = ""; discoverStack = [] }
 
-    // Behind everything: a style's backdrop (Theme.st.backdrop), if it has one.
-    Loader { anchors.fill: parent; sourceComponent: Theme.st.backdrop }
-
-    // The sidebar, or the style's replacement (Theme.st.nav; gets `shell`; `placement` "left" or
-    // "top"; sizes itself: a left one as tall as the shell, a top one as wide).
-    readonly property bool navTop: sidebar.item !== null && sidebar.item.placement === "top"
-    Loader {
+    Sidebar {
         id: sidebar
-        sourceComponent: Theme.st.nav || sidebarC
-        onLoaded: if ("shell" in item) item.shell = ui   // also when declared without a value
-    }
-    Component {
-        id: sidebarC
-        Sidebar {
-        readonly property string placement: "left"
-        height: ui.height
+        height: parent.height
         section: ui.section
         settings: ui.settings
         tab: ui.tab
@@ -219,13 +200,11 @@ Rectangle {
         onTabPicked: t => ui.tab = t
         onBack: ui.settings = false
         onOpenSettings: ui.openSettings()
-        }
     }
 
     Item {
         id: main
-        anchors { left: ui.navTop ? parent.left : sidebar.right; right: parent.right
-                  top: ui.navTop ? sidebar.bottom : parent.top; bottom: parent.bottom }
+        anchors { left: sidebar.right; right: parent.right; top: parent.top; bottom: parent.bottom }
         clip: true
 
         Item {
@@ -234,23 +213,17 @@ Rectangle {
             Loader {
                 id: pageLoader
                 anchors.fill: parent
-                // A style's own page (Theme.st.home) gets the shell here.
-                onLoaded: {
-                    if (sourceComponent === Theme.st.home) item.shell = ui
-                    // A style's own details page (Theme.st.titlePage) gets the shell and the title.
-                    if (sourceComponent === Theme.st.titlePage) { item.shell = ui; item.title = Qt.binding(() => ui.detailTitle) }
-                }
                 // Stays loaded under an open details page, so going back does not reload Discover or the wishlist.
                 visible: !detailLoader.active
                 sourceComponent: ui.settings ? settingsC
-                               : ui.detailTitle ? Theme.st.titlePage || detailC
+                               : ui.detailTitle ? detailC
                                : ui.section === "streams" ? streamsC
                                : ui.section === "discover" ? discoverC
                                : ui.section === "wishlist" ? wishlistC
                                : ui.section === "downloads" ? downloadsC
                                : ui.titles.length === 0 ? emptyC
                                : ui.section === "videos" && ui.detail === "" ? videosC
-                               : ui.section === "home" && !ui.search ? (ui.hasMedia ? Theme.st.home || homeC : videosC) : gridC
+                               : ui.section === "home" && !ui.search ? (ui.hasMedia ? homeC : videosC) : gridC
             }
             Loader {
                 id: detailLoader
@@ -263,8 +236,8 @@ Rectangle {
         // Search and tools along the top (also the window's drag area).
         Item {
             id: tools
-            visible: !ui.settings && !Theme.st.ownTools   // a style's nav may have them (Theme.st.ownTools)
-            width: parent.width; height: 84 + Theme.barShift
+            visible: !ui.settings
+            width: parent.width; height: 84
 
             // Frosted backdrop once the page has scrolled: the content under the bar is blurred and
             // darkened instead of running into the search box. Invisible at the top of a page.
@@ -276,34 +249,24 @@ Rectangle {
             Item {
                 id: frost
                 anchors.fill: parent
-                opacity: tools.scrolled || Theme.st.solidBar ? 1 : 0
+                opacity: tools.scrolled ? 1 : 0
                 visible: opacity > 0
                 Behavior on opacity { NumberAnimation { duration: 180 } }
                 ShaderEffectSource {
                     id: under
                     sourceItem: pages
-                    sourceRect: Qt.rect(0, -pages.y, frost.width, frost.height)
+                    sourceRect: Qt.rect(0, 0, frost.width, frost.height)
                     width: frost.width; height: frost.height
-                    live: frost.visible && !Theme.st.solidBar
+                    live: frost.visible
                     visible: false
                 }
                 MultiEffect {
-                    visible: !Theme.st.solidBar   // its blur reaches 40 px below the bar
                     anchors.fill: parent
                     source: under
                     blurEnabled: true; blur: 1; blurMax: 40
                     saturation: 0.1
                 }
-                Rectangle { anchors.fill: parent; color: Theme.alpha(Theme.bg, Theme.st.solidBar ? 1 : 0.4) }
-            }
-            // Under a solid bar, a short fade from its colour (Theme.st.barFade px): no hard edge on pictures.
-            Rectangle {
-                visible: Theme.st.solidBar && Theme.st.barFade > 0
-                y: parent.height; width: parent.width; height: Theme.st.barFade
-                gradient: Gradient {
-                    GradientStop { position: 0; color: Theme.bg }
-                    GradientStop { position: 1; color: Theme.alpha(Theme.bg, 0) }
-                }
+                Rectangle { anchors.fill: parent; color: Theme.alpha(Theme.bg, 0.4) }
             }
             // Handlers are not Items: the attached Window must come from their parent.
             DragHandler { target: null; onActiveChanged: if (active) parent.Window.window.startSystemMove() }
@@ -312,8 +275,7 @@ Rectangle {
             IconButton {
                 id: back
                 visible: !!ui.detailTitle || !!ui.discoverItem || (ui.section === "streams" && ui.playlist !== "")
-                x: Theme.st.outline > 0 ? 40 : 28; y: Theme.st.barTop
-                boxed: true
+                x: 28; y: 22
                 iconName: "arrow-left"; tip: "Back"
                 onClicked: {
                     if (ui.discoverItem && !ui.detailTitle) ui.discoverStack = ui.discoverStack.slice(0, -1)
@@ -323,13 +285,13 @@ Rectangle {
             // The open playlist's name, after the back button.
             Row {
                 visible: !!ui.guideList
-                x: back.x + back.width + 14; height: 40; y: Theme.st.barTop
+                x: back.x + back.width + 14; height: 40; y: 22
                 spacing: 14
                 Rectangle { width: 1; height: 22; anchors.verticalCenter: parent.verticalCenter; color: Theme.line }
                 KText {
                     anchors.verticalCenter: parent.verticalCenter
                     text: ui.guideList ? ui.guideList.name : ""
-                    font.family: Theme.display; font.pixelSize: 24; font.weight: Theme.st.headingWeight; font.capitalization: Theme.st.headingCaps
+                    font.family: Theme.display; font.pixelSize: 24; font.weight: Font.ExtraBold
                     width: Math.min(implicitWidth, 320)
                 }
                 KText {
@@ -341,14 +303,13 @@ Rectangle {
             Rectangle {
                 id: searchBox
                 visible: !ui.guideList
-                x: back.visible ? back.x + 52 : 40; y: Theme.st.barTop
+                x: back.visible ? 80 : 40; y: 22
                 // With window buttons (Windows, floating Linux desktops) the corner holds only those:
                 // add and open-link move into the search box, refresh beside it, settings into the sidebar.
-                width: Math.min(Prefs.tiling ? 360 : 460, parent.width - x - (Prefs.tiling ? 240 : 220) - (Theme.st.barRight - 24) - (ui.sortable ? 150 : 0)); height: 40
-                radius: Theme.r(10)
-                color: Theme.st.outline > 0 ? Theme.panel : Theme.alpha(Theme.bg, 0.55)
-                border.color: field.activeFocus ? Theme.alpha(Theme.accent, 0.6) : Theme.st.outline > 0 ? Theme.text : Theme.alpha(Theme.ink, 0.09)
-                border.width: Math.max(1, Theme.st.outline)   // a style's outline (Theme.st.outline)
+                width: Math.min(Prefs.tiling ? 360 : 460, parent.width - x - (Prefs.tiling ? 240 : 220) - (ui.sortable ? 150 : 0)); height: 40
+                radius: 10
+                color: Qt.rgba(0.04, 0.08, 0.1, 0.55)
+                border.color: field.activeFocus ? Theme.alpha(Theme.accent, 0.6) : Qt.rgba(1, 1, 1, 0.09)
                 Icon { name: "search"; size: 17; x: 14; anchors.verticalCenter: parent.verticalCenter; opacity: 0.6 }
                 TextField {
                     id: field
@@ -357,7 +318,7 @@ Rectangle {
                     color: Theme.text
                     placeholderText: ui.section === "streams" ? "Search channels" : ui.section === "discover" ? "Search TMDB"
                                    : ui.section === "videos" ? "Search videos" : "Search movies and series"
-                    placeholderTextColor: Theme.dim
+                    placeholderTextColor: "#8ea0ab"
                     font.family: Theme.ui; font.pixelSize: 14
                     text: ui.search
                     onTextEdited: ui.search = text
@@ -380,8 +341,7 @@ Rectangle {
             IconButton {
                 id: sideRefresh
                 visible: !Prefs.tiling && ui.hasMetadata
-                x: searchBox.x + searchBox.width + 8; y: Theme.st.barTop
-                boxed: true
+                x: searchBox.x + searchBox.width + 8; y: 22
                 iconName: "refresh-cw"; tip: "Refresh Metadata"
                 enabled: !Library.enriching
                 onClicked: Library.refresh()
@@ -392,16 +352,16 @@ Rectangle {
             Row {
                 id: guideRow
                 visible: !!ui.guideList
-                spacing: Theme.st.outline > 0 ? 14 : 6
-                y: Theme.st.barTop; height: 40
-                x: (Prefs.tiling ? tilingRow.x : winButtons.visible ? winButtons.x : tools.width) - (Prefs.tiling || winButtons.visible ? 12 + (Theme.st.toolsFill.a > 0 ? 6 : 0) : Theme.st.barRight) - width
+                spacing: 6
+                y: 22; height: 40
+                x: (Prefs.tiling ? tilingRow.x : winButtons.visible ? winButtons.x : tools.width) - (Prefs.tiling || winButtons.visible ? 12 : 24) - width
                 AbstractButton {
                     id: lastBtn
                     visible: !!ui.lastChannel
                     anchors.verticalCenter: parent.verticalCenter
                     height: 40; implicitWidth: lastRow.implicitWidth + 24
                     hoverEnabled: true
-                    background: Rectangle { radius: Theme.r(10); color: lastBtn.hovered ? Theme.hover : Theme.card; border.color: Theme.line; border.width: Theme.lineWidth }
+                    background: Rectangle { radius: 10; color: lastBtn.hovered ? Theme.hover : Theme.card; border.color: Theme.line }
                     contentItem: Item {
                         Row {
                             id: lastRow
@@ -425,10 +385,9 @@ Rectangle {
                     onClicked: Streams.play(ui.guideList.id, ui.lastChannel.id)
                 }
                 Item { width: 6; height: 1 }
-                IconButton { boxed: true; visible: !Prefs.tiling; anchors.verticalCenter: parent.verticalCenter; iconName: "link"; tip: "Open URL (Ctrl+U)"; onClicked: ui.openUrl() }
-                IconButton { boxed: true; visible: !Prefs.tiling; anchors.verticalCenter: parent.verticalCenter; iconName: "plus"; tip: "Add Playlist"; onClicked: ui.addPlaylist() }
+                IconButton { visible: !Prefs.tiling; anchors.verticalCenter: parent.verticalCenter; iconName: "link"; tip: "Open URL (Ctrl+U)"; onClicked: ui.openUrl() }
+                IconButton { visible: !Prefs.tiling; anchors.verticalCenter: parent.verticalCenter; iconName: "plus"; tip: "Add Playlist"; onClicked: ui.addPlaylist() }
                 IconButton {
-                    boxed: true
                     anchors.verticalCenter: parent.verticalCenter
                     iconName: "refresh-cw"; tip: "Download the playlist again"
                     enabled: !Streams.busy
@@ -443,8 +402,8 @@ Rectangle {
                 iconName: "arrow-up-down"
                 text: ui.sortLabel()
                 implicitHeight: 36
-                y: Theme.st.barTop + 2
-                x: (Prefs.tiling ? tilingRow.x : winButtons.visible ? winButtons.x : tools.width) - (Prefs.tiling || winButtons.visible ? 12 + (Theme.st.toolsFill.a > 0 ? 6 : 0) : Theme.st.barRight) - width
+                y: 24
+                x: (Prefs.tiling ? tilingRow.x : winButtons.visible ? winButtons.x : tools.width) - (Prefs.tiling || winButtons.visible ? 12 : 24) - width
                 onClicked: {
                     // KMenu builds its entries when created, so make a fresh one each time (like titleMenu).
                     const m = menuC.createObject(ui, { items: ui.sortItems() })
@@ -452,31 +411,20 @@ Rectangle {
                     m.popup(sortBtn, 0, sortBtn.height + 6)
                 }
             }
-            // A style's capsule behind the tools on the right (Theme.st.toolsFill).
-            Rectangle {
-                readonly property Item row: Prefs.tiling ? tilingRow : winButtons
-                visible: Theme.st.toolsFill.a > 0 && row.visible && row.width > 0
-                x: row.x - 6; y: row.y - 6; width: row.width + 12; height: row.height + 12
-                radius: height / 2
-                color: Theme.st.toolsFill
-                border.color: Theme.line
-            }
             Row {
                 id: tilingRow
                 visible: Prefs.tiling
-                anchors { right: parent.right; rightMargin: Theme.st.barRight; top: parent.top; topMargin: Theme.st.barTop }
-                spacing: Theme.st.outline > 0 ? 14 : 6
+                anchors { right: parent.right; rightMargin: 24; top: parent.top; topMargin: 22 }
+                spacing: 6
                 IconButton {
                     id: addBtn
-                    boxed: true
                     visible: ui.section !== "discover" && ui.section !== "wishlist" && ui.section !== "downloads"
                     iconName: "plus"; tip: ui.section === "streams" ? "Add Playlist" : "Add to Library"
                     onClicked: ui.section === "streams" ? ui.addPlaylist() : addMenu.popup(addBtn, 0, addBtn.height + 6)
                 }
-                IconButton { boxed: true; iconName: "link"; tip: "Open URL (Ctrl+U)"; onClicked: ui.openUrl() }
+                IconButton { iconName: "link"; tip: "Open URL (Ctrl+U)"; onClicked: ui.openUrl() }
                 IconButton {
                     id: refresh
-                    boxed: true
                     visible: ui.hasMetadata
                     iconName: "refresh-cw"; tip: "Refresh Metadata"
                     enabled: !Library.enriching
@@ -489,9 +437,9 @@ Rectangle {
         WindowButtons {
             id: winButtons
             // On the search row's centre line (y = 42), with the same side margin as the player's top row.
-            visible: Qt.platform.os !== "osx" && !Prefs.tiling && !Theme.st.ownTools
-            anchors { right: parent.right; rightMargin: Theme.st.barRight }
-            y: Theme.st.barTop + 20 - height / 2
+            visible: Qt.platform.os !== "osx" && !Prefs.tiling
+            anchors { right: parent.right; rightMargin: 24 }
+            y: 42 - height / 2
         }
     }
 
@@ -580,9 +528,9 @@ Rectangle {
         visible: Player.failure !== ""
         anchors { bottom: parent.bottom; horizontalCenter: main.horizontalCenter; bottomMargin: 36 }
         width: Math.min(main.width - 64, err.implicitWidth + 100); height: 48
-        radius: Theme.r(24)
-        color: Theme.alpha(Theme.danger, 0.16)
-        border.color: Theme.alpha(Theme.danger, 0.4)
+        radius: 24
+        color: Qt.rgba(1, 0.42, 0.42, 0.16)
+        border.color: Qt.rgba(1, 0.42, 0.42, 0.4)
         Icon { name: "triangle-alert"; size: 18; x: 16; anchors.verticalCenter: parent.verticalCenter }
         KText {
             id: err
@@ -597,8 +545,8 @@ Rectangle {
         anchors.fill: parent
         anchors.margins: 12
         visible: ui.dropping
-        color: Theme.alpha(Theme.accent, 0.08)
+        color: Qt.rgba(0.5, 0.83, 0.92, 0.08)
         border.color: Theme.accent; border.width: 2
-        radius: Theme.r(20)
+        radius: 20
     }
 }

@@ -87,7 +87,7 @@ Item {
                 id: poster
                 x: 40; y: hero.height - height - 24
                 width: 210; height: 315
-                radius: Theme.r(14)
+                radius: 14
                 source: page.d.poster || (page.item ? page.item.poster : "") || ""
                 name: page.item ? page.item.name : ""
                 decodeWidth: 420
@@ -100,7 +100,7 @@ Item {
                 KText {
                     width: parent.width
                     text: page.item ? page.item.name : ""
-                    font.family: Theme.display; font.pixelSize: 40; font.weight: Theme.st.headingWeight; font.capitalization: Theme.st.headingCaps; font.letterSpacing: -0.8 * Theme.st.headingTracking
+                    font.family: Theme.display; font.pixelSize: 40; font.weight: Font.ExtraBold; font.letterSpacing: -0.8
                     wrapMode: Text.Wrap; maximumLineCount: 2
                 }
                 Row {
@@ -125,7 +125,7 @@ Item {
                         model: page.d.genres || []
                         Rectangle {
                             required property string modelData
-                            height: 26; width: g.implicitWidth + 22; radius: Theme.r(13)
+                            height: 26; width: g.implicitWidth + 22; radius: 13
                             color: Theme.alpha(Theme.text, 0.06); border.color: Theme.line
                             KText { id: g; anchors.centerIn: parent; text: parent.modelData; font.pixelSize: 12; color: Theme.soft }
                         }
@@ -226,13 +226,13 @@ Item {
                         Rectangle {
                             id: prov
                             required property var modelData
-                            height: 52; width: provRow.implicitWidth + 24; radius: Theme.r(12)
+                            height: 52; width: provRow.implicitWidth + 24; radius: 12
                             color: provHover.hovered ? Theme.hover : Theme.card; border.color: Theme.line
                             Row {
                                 id: provRow
                                 x: 8; anchors.verticalCenter: parent.verticalCenter
                                 spacing: 10
-                                Poster { width: 36; height: 36; radius: Theme.r(9); source: prov.modelData.logo; decodeWidth: 72 }
+                                Poster { width: 36; height: 36; radius: 9; source: prov.modelData.logo; decodeWidth: 72 }
                                 Column {
                                     anchors.verticalCenter: parent.verticalCenter
                                     KText { text: prov.modelData.name; font.pixelSize: 13; font.weight: Font.DemiBold }
@@ -267,7 +267,7 @@ Item {
                         spacing: 8
                         Poster {
                             id: face
-                            width: 96; height: 96; radius: Theme.r(48)
+                            width: 96; height: 96; radius: 48
                             anchors.horizontalCenter: parent.horizontalCenter
                             source: person.modelData.photo
                             decodeWidth: 192
@@ -298,7 +298,7 @@ Item {
                         width: 140; height: 270
                         Poster {
                             id: recArt
-                            width: 140; height: 210; radius: Theme.r(10)
+                            width: 140; height: 210; radius: 10
                             source: rec.modelData.poster
                             name: rec.modelData.name
                             decodeWidth: 280

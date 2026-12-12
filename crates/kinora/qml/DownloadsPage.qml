@@ -48,11 +48,11 @@ Item {
         model: page.list
         ScrollBar.vertical: ScrollBar {}
         header: Column {
-            topPadding: 96 + Theme.barShift; bottomPadding: 24
+            topPadding: 96; bottomPadding: 24
             Text {
                 text: "Downloads"
                 color: Theme.text
-                font.family: Theme.display; font.pixelSize: 32; font.weight: Theme.st.headingWeight; font.capitalization: Theme.st.headingCaps; font.letterSpacing: -0.6 * Theme.st.headingTracking
+                font.family: Theme.display; font.pixelSize: 32; font.weight: Font.ExtraBold; font.letterSpacing: -0.6
                 textFormat: Text.PlainText
             }
         }
@@ -82,15 +82,14 @@ Item {
             readonly property bool failed: d.state === "failed"
             readonly property int percent: Math.floor(d.progress * 100)
             width: view.width; height: 112
-            radius: Theme.r(12)
+            radius: 12
             color: Theme.card
-            border.width: Theme.st.outline; border.color: Theme.line   // a style's outline (KStyle.outline)
 
             Poster {
                 id: art
                 x: 14; anchors.verticalCenter: parent.verticalCenter
                 width: 56; height: 84
-                radius: Theme.r(8)
+                radius: 8
                 source: row.t && row.t.posterFile ? Library.images + row.t.posterFile : ""
                 name: row.d.name
                 decodeWidth: 112
@@ -110,11 +109,11 @@ Item {
                            row.d.code].filter(s => s).join(" · ")
                 }
                 Rectangle {
-                    width: parent.width; height: 6; radius: Theme.r(3)
-                    color: Theme.alpha(Theme.ink, 0.08)
+                    width: parent.width; height: 6; radius: 3
+                    color: Qt.rgba(1, 1, 1, 0.08)
                     Rectangle {
-                        width: parent.width * Math.min(1, row.d.progress); height: parent.height; radius: Theme.r(3)
-                        color: row.running ? Theme.accent : row.failed ? Theme.alpha(Theme.danger, 0.5) : Theme.dim
+                        width: parent.width * Math.min(1, row.d.progress); height: parent.height; radius: 3
+                        color: row.running ? Theme.accent : row.failed ? Qt.rgba(1, 0.42, 0.42, 0.5) : Theme.dim
                     }
                 }
                 Row {
@@ -127,7 +126,7 @@ Item {
                     KText {
                         width: parent.width - (row.running ? x : 0)
                         elide: Text.ElideRight; font.pixelSize: 13
-                        color: row.failed ? Theme.danger : Theme.dim
+                        color: row.failed ? "#ff8a8a" : Theme.dim
                         text: row.running ? " · " + [page.sizes(row.d), row.d.speed > 0 ? page.size(row.d.speed) + "/s" : "Starting…",
                                                    row.d.eta > 0 ? page.timeLeft(row.d.eta) : ""].filter(s => s).join(" · ")
                             : row.d.state === "paused" ? ["Paused at " + row.percent + "%", page.sizes(row.d)].filter(s => s).join(" · ")

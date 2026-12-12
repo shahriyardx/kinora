@@ -11,5 +11,5 @@ TextField {
     placeholderTextColor: Theme.dim
     leftPadding: 12; rightPadding: 12
     selectByMouse: true
-    background: Rectangle { radius: Theme.r(10); color: Theme.card; border.color: f.activeFocus ? Theme.alpha(Theme.accent, 0.6) : Theme.line }
+    background: Rectangle { radius: 10; color: Theme.card; border.color: f.activeFocus ? Theme.alpha(Theme.accent, 0.6) : Theme.line }
 }

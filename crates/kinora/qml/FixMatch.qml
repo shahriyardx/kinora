@@ -21,7 +21,7 @@ Popup {
     modal: true
     padding: 20
     Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.5) }
-    background: Rectangle { color: Theme.side; radius: Theme.r(16); border.color: Theme.line }
+    background: Rectangle { color: Theme.side; radius: 16; border.color: Theme.line }
 
     contentItem: Item {
         KText {
@@ -39,7 +39,7 @@ Popup {
             placeholderText: "Search TMDB"
             placeholderTextColor: Theme.dim
             leftPadding: 12
-            background: Rectangle { radius: Theme.r(10); color: Theme.card; border.color: query.activeFocus ? Theme.alpha(Theme.accent, 0.6) : Theme.line }
+            background: Rectangle { radius: 10; color: Theme.card; border.color: query.activeFocus ? Theme.alpha(Theme.accent, 0.6) : Theme.line }
             onAccepted: Library.search(fix.title.id, text)
         }
         KText {
@@ -64,11 +64,11 @@ Popup {
                 required property var modelData
                 width: ListView.view.width
                 height: Math.max(col.implicitHeight, 72) + 16
-                radius: Theme.r(8)
+                radius: 8
                 color: hov.hovered ? Theme.hover : "transparent"
                 Rectangle {
                     id: thumb
-                    x: 8; y: 8; width: 48; height: 72; radius: Theme.r(6)
+                    x: 8; y: 8; width: 48; height: 72; radius: 6
                     color: Theme.card
                     clip: true
                     Image {

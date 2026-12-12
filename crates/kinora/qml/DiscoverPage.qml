@@ -65,12 +65,12 @@ Item {
         Column {
             id: column
             width: parent.width
-            topPadding: 96 + Theme.barShift
+            topPadding: 96
             Text {
                 x: 40; bottomPadding: 20
                 text: "Discover"
                 color: Theme.text
-                font.family: Theme.display; font.pixelSize: 32; font.weight: Theme.st.headingWeight; font.capitalization: Theme.st.headingCaps; font.letterSpacing: -0.6 * Theme.st.headingTracking
+                font.family: Theme.display; font.pixelSize: 32; font.weight: Font.ExtraBold; font.letterSpacing: -0.6
                 textFormat: Text.PlainText
             }
             Shelf { heading: page.shell.search.trim() ? "Movies" : "Trending movies"; list: page.movies }
@@ -118,7 +118,7 @@ Item {
                     Poster {
                         id: art
                         width: card.width; height: Math.round(card.width * 1.5)
-                        radius: Theme.r(12)
+                        radius: 12
                         source: card.modelData.poster   // fixed https://image.tmdb.org prefix, built in Rust
                         name: card.modelData.name
                         decodeWidth: 300
@@ -126,9 +126,9 @@ Item {
                     Rectangle {
                         visible: card.isOwned || card.isSaved
                         anchors { top: art.top; right: art.right; margins: 8 }
-                        width: 26; height: 26; radius: Theme.r(13)
+                        width: 26; height: 26; radius: 13
                         color: Qt.rgba(0, 0, 0, 0.55)
-                        Icon { anchors.centerIn: parent; name: card.isOwned ? "circle-check" : "bookmark"; size: 15; tint: Theme.imageInk }
+                        Icon { anchors.centerIn: parent; name: card.isOwned ? "circle-check" : "bookmark"; size: 15 }
                     }
                     KText { id: cardName; y: art.height + 9; width: parent.width; text: card.modelData.name; font.pixelSize: 14; font.weight: Font.DemiBold }
                     KText { y: cardName.y + cardName.height + 1; text: card.modelData.year || ""; color: Theme.muted; font.pixelSize: 13 }

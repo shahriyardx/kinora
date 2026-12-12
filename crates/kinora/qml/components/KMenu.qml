@@ -13,7 +13,7 @@ Menu {
     background: Rectangle {
         implicitWidth: 240
         color: Theme.panel
-        radius: Theme.r(12)
+        radius: 12
         border.color: Theme.line
     }
 

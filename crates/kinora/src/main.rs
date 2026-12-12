@@ -13,8 +13,6 @@ mod bridge {
     pub mod thumbs;
     pub mod torrents;
 }
-#[cfg(test)]
-mod theme_contrast;
 mod platform {
     pub mod autostart;
     pub mod keep_awake;

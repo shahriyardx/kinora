@@ -52,11 +52,11 @@ Item {
         model: page.list
         ScrollBar.vertical: ScrollBar {}
         header: Column {
-            topPadding: 96 + Theme.barShift; bottomPadding: 20
+            topPadding: 96; bottomPadding: 20
             Text {
                 text: "Wishlist"
                 color: Theme.text
-                font.family: Theme.display; font.pixelSize: 32; font.weight: Theme.st.headingWeight; font.capitalization: Theme.st.headingCaps; font.letterSpacing: -0.6 * Theme.st.headingTracking
+                font.family: Theme.display; font.pixelSize: 32; font.weight: Font.ExtraBold; font.letterSpacing: -0.6
                 textFormat: Text.PlainText
             }
         }
@@ -72,7 +72,7 @@ Item {
                 Poster {
                     id: art
                     width: grid.cardWidth; height: Math.round(width * 1.5)
-                    radius: Theme.r(12)
+                    radius: 12
                     source: page.poster(card.modelData)
                     name: card.modelData.name
                     decodeWidth: 320
@@ -80,14 +80,14 @@ Item {
                 Rectangle {
                     visible: page.owned(card.modelData)
                     anchors { top: art.top; right: art.right; margins: 8 }
-                    width: inLib.implicitWidth + 16; height: 24; radius: Theme.r(12)
+                    width: inLib.implicitWidth + 16; height: 24; radius: 12
                     color: Qt.rgba(0, 0, 0, 0.6)
                     Row {
                         id: inLib
                         anchors.centerIn: parent
                         spacing: 5
-                        Icon { name: "circle-check"; size: 13; tint: Theme.imageInk; anchors.verticalCenter: parent.verticalCenter }
-                        KText { text: "In Library"; color: Theme.imageInk; font.pixelSize: 11; font.weight: Font.DemiBold }
+                        Icon { name: "circle-check"; size: 13; anchors.verticalCenter: parent.verticalCenter }
+                        KText { text: "In Library"; font.pixelSize: 11; font.weight: Font.DemiBold }
                     }
                 }
                 KText { id: wName; y: art.height + 9; width: parent.width; text: card.modelData.name; font.pixelSize: 14; font.weight: Font.DemiBold }

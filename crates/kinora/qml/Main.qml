@@ -96,8 +96,6 @@ Window {
         onSettingsWanted: tab => { Player.set("pause", "yes"); shell.openSettings(tab) }
         onShortcutsWanted: shortcuts.open()
     }
-    // Over video the app keeps its dark colours, whatever the theme (Theme.inPlayer).
-    Binding { target: Theme; property: "inPlayer"; value: player.visible }
 
     DropArea {
         id: drop
@@ -129,7 +127,7 @@ Window {
         visible: Torrents.active && !Torrents.playing
         anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: 24 }
         width: Math.min(parent.width - 48, connecting.implicitWidth + 36); height: 52
-        radius: Theme.r(26)
+        radius: 26
         color: Theme.panel; border.color: Theme.line
         Row {
             id: connecting
@@ -179,7 +177,7 @@ Window {
         visible: Prefs.updateProgress >= 0
         z: 1000
         anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 24 }
-        width: status.implicitWidth + 40; height: 40; radius: Theme.r(20)
+        width: status.implicitWidth + 40; height: 40; radius: 20
         color: Theme.side; border.color: Theme.line
         KText {
             id: status
@@ -229,13 +227,5 @@ Window {
         const files = Qt.application.arguments.slice(1).filter(a => !a.startsWith("-"))
         if (files.length) Library.open(files)
         if (Config.s.autoCheckUpdates) Prefs.checkUpdates(true)
-    }
-
-    // Screenshot run (crates/kinora/shots.sh): --shots=<test video>
-    Loader {
-        id: shots
-        readonly property string clip: (Qt.application.arguments.find(a => a.startsWith("--shots=")) || "").slice(8)
-        active: clip !== ""
-        sourceComponent: Shots { target: shell; clip: shots.clip }
     }
 }

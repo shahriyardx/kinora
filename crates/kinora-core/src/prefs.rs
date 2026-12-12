@@ -10,13 +10,6 @@ use std::path::Path;
 pub struct Settings {
     // General
     pub appearance: String,
-    /// Desktop colour theme: "system" or a theme id from qml/Theme.qml ("ambient", "daylight", …).
-    /// Not a Mac key; `appearance` above stays for the Mac app's settings format.
-    pub theme: String,
-    /// Desktop style (shapes, fonts, layout): an id from Theme.styleOrder in qml/Theme.qml.
-    pub style: String,
-    /// Catppuccin style's flavour: "latte", "frappe", "macchiato" or "mocha".
-    pub flavour: String,
     pub quit_on_close: bool,
     pub keep_awake: bool,
     pub auto_check_updates: bool,
@@ -90,9 +83,6 @@ impl Default for Settings {
         let s = |v: &str| v.to_string();
         Settings {
             appearance: s("system"),
-            theme: s("ambient"),
-            style: s("ambient"),
-            flavour: s("mocha"),
             quit_on_close: false,
             keep_awake: true,
             auto_check_updates: true,
@@ -299,24 +289,6 @@ mod tests {
         );
         assert!(s.keep_awake && s.autoplay_next && s.sync_remove_missing && !s.keep_torrents);
         assert_eq!(s.sub_search_lang, "en");
-    }
-
-    #[test]
-    fn theme_defaults_to_ambient_and_any_value_is_kept() {
-        assert_eq!(Settings::default().theme, "ambient");
-        assert_eq!(Settings::default().style, "ambient");
-        // Unknown ids are stored as they are; the QML side shows Ambient for them.
-        let s: Settings = serde_json::from_str(r#"{"theme":"no-such-theme"}"#).unwrap();
-        assert_eq!(s.theme, "no-such-theme");
-        assert!(serde_json::to_string(&s).unwrap().contains(r#""theme":"no-such-theme""#));
-    }
-
-    #[test]
-    fn flavour_defaults_to_mocha_and_is_kept() {
-        assert_eq!(Settings::default().flavour, "mocha");
-        let s: Settings = serde_json::from_str(r#"{"flavour":"latte"}"#).unwrap();
-        assert_eq!(s.flavour, "latte");
-        assert!(serde_json::to_string(&s).unwrap().contains(r#""flavour":"latte""#));
     }
 
     #[test]

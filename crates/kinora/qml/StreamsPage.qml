@@ -28,7 +28,7 @@ Item {
 
     component Heading: Text {
         color: Theme.text
-        font.family: Theme.display; font.pixelSize: 32; font.weight: Theme.st.headingWeight; font.capitalization: Theme.st.headingCaps; font.letterSpacing: -0.6 * Theme.st.headingTracking
+        font.family: Theme.display; font.pixelSize: 32; font.weight: Font.ExtraBold; font.letterSpacing: -0.6
         textFormat: Text.PlainText
         elide: Text.ElideRight
     }
@@ -94,7 +94,7 @@ Item {
         Column {
             id: body
             width: parent.width
-            topPadding: 100 + Theme.barShift
+            topPadding: 100
             spacing: 12
 
             // Search across every playlist.
@@ -104,7 +104,7 @@ Item {
                 Rectangle {
                     id: hit
                     required property var modelData
-                    width: body.width; height: 52; radius: Theme.r(10)
+                    width: body.width; height: 52; radius: 10
                     color: hitHover.hovered ? Theme.hover : "transparent"
                     Logo { x: 8; width: 48; height: 32; anchors.verticalCenter: parent.verticalCenter; src: hit.modelData.channel.logo }
                     Column {
@@ -128,15 +128,15 @@ Item {
                 delegate: Rectangle {
                     id: rc
                     required property var modelData
-                    width: 220; height: 182; radius: Theme.r(12)
+                    width: 220; height: 182; radius: 12
                     color: rcHover.hovered ? Theme.hover : Theme.card
-                    border.color: Theme.line; border.width: Theme.lineWidth
+                    border.color: Theme.line
                     clip: true
                     Rectangle {
-                        width: parent.width; height: 124; color: Theme.light ? Theme.card : Theme.alpha(Theme.accent, 0.06)   // a red or pink tint looks wrong on paper
+                        width: parent.width; height: 124; color: Theme.alpha(Theme.accent, 0.06)
                         Logo { anchors.centerIn: parent; width: 110; height: 64; src: rc.modelData.channel.logo; iconSize: 32 }
                         Rectangle {
-                            x: 8; y: 8; width: liveText.implicitWidth + 12; height: 18; radius: Theme.r(4); color: Qt.rgba(0.9, 0.2, 0.2, 0.9)
+                            x: 8; y: 8; width: liveText.implicitWidth + 12; height: 18; radius: 4; color: Qt.rgba(0.9, 0.2, 0.2, 0.9)
                             KText { id: liveText; anchors.centerIn: parent; text: "LIVE"; font.pixelSize: 10; font.weight: Font.Bold; color: "white" }
                         }
                     }
@@ -158,9 +158,9 @@ Item {
                     id: row
                     required property var modelData
                     readonly property var logos: modelData.channels.filter(c => c.logo).slice(0, 4)
-                    width: body.width; height: 96; radius: Theme.r(14)
+                    width: body.width; height: 96; radius: 14
                     color: rowHover.hovered ? Theme.hover : Theme.card
-                    border.color: Theme.line; border.width: Theme.lineWidth
+                    border.color: Theme.line
                     // Overlapping round logos of the first channels.
                     Item {
                         id: strip
@@ -173,8 +173,8 @@ Item {
                                 required property var modelData
                                 required property int index
                                 x: index * 30; z: -index
-                                width: 40; height: 40; radius: Theme.r(20)
-                                color: Theme.side; border.color: Theme.bg; border.width: 2
+                                width: 40; height: 40; radius: 20
+                                color: "#16242d"; border.color: Theme.bg; border.width: 2
                                 clip: true
                                 Image { anchors.fill: parent; anchors.margins: 6; source: parent.modelData.logo; sourceSize.height: 64; fillMode: Image.PreserveAspectFit; asynchronous: true }
                             }
@@ -201,7 +201,7 @@ Item {
                                     required property var modelData
                                     height: 24; implicitWidth: chipText.implicitWidth + 18
                                     hoverEnabled: true
-                                    background: Rectangle { radius: Theme.r(12); color: chip.hovered ? Theme.hover : "transparent"; border.color: Theme.line; border.width: Theme.lineWidth }
+                                    background: Rectangle { radius: 12; color: chip.hovered ? Theme.hover : "transparent"; border.color: Theme.line }
                                     contentItem: KText { id: chipText; text: chip.modelData.name + "  " + chip.modelData.count; font.pixelSize: 12; color: Theme.muted; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                                     onClicked: { page.shell.playlist = row.modelData.id; page.group = chip.modelData.name }
                                 }
@@ -238,8 +238,7 @@ Item {
         function info(c) { return c ? c.groups.concat(c.tags).join(" · ") : "" }
 
         // The header (Shell) shows the playlist's name and tools above this line.
-        // (A style with its own tools has them in its nav, which draws its own line: Theme.st.ownTools.)
-        Rectangle { id: rule; visible: !Theme.st.ownTools; x: -40; y: 84 + Theme.barShift; width: parent.width + 80; height: 1; color: Theme.line }
+        Rectangle { id: rule; x: -40; y: 84; width: parent.width + 80; height: 1; color: Theme.line }
 
         // Categories, biggest first ("Animation;Kids" counts under both).
         ListView {
@@ -256,7 +255,7 @@ Item {
                 required property var modelData
                 readonly property bool selected: page.group === modelData.name
                 width: ListView.view.width - 12; height: 34
-                radius: Theme.r(8)
+                radius: 8
                 color: selected ? Theme.card : catHover.hovered ? Theme.alpha(Theme.text, 0.05) : "transparent"
                 KText {
                     x: 10; width: parent.width - 60; anchors.verticalCenter: parent.verticalCenter
@@ -312,7 +311,7 @@ Item {
                 required property int index
                 readonly property bool selected: guide.wide && ListView.isCurrentItem
                 width: ListView.view.width - 12; height: 52
-                radius: Theme.r(10)
+                radius: 10
                 color: selected ? Theme.alpha(Theme.accent, 0.09) : chHover.hovered ? Theme.hover : "transparent"
                 border.color: selected ? Theme.alpha(Theme.accent, 0.35) : "transparent"
                 KText {
@@ -347,7 +346,7 @@ Item {
                         model: ch.modelData.tags
                         Rectangle {
                             required property string modelData
-                            width: tagText.implicitWidth + 10; height: 18; radius: Theme.r(4)
+                            width: tagText.implicitWidth + 10; height: 18; radius: 4
                             color: "transparent"; border.color: Theme.line
                             KText { id: tagText; anchors.centerIn: parent; text: parent.modelData; font.pixelSize: 10; color: Theme.dim }
                         }
@@ -381,11 +380,11 @@ Item {
             spacing: 12
             Rectangle {
                 width: parent.width; height: width * 9 / 16
-                radius: Theme.r(10)
+                radius: 10
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
-                    GradientStop { position: 0; color: Theme.alpha(Theme.ink, 0.10) }
-                    GradientStop { position: 1; color: Theme.alpha(Theme.ink, 0.03) }
+                    GradientStop { position: 0; color: "#1d3440" }
+                    GradientStop { position: 1; color: "#0c1a22" }
                 }
                 Image {
                     id: big
@@ -413,7 +412,7 @@ Item {
         visible: Streams.error !== ""
         anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: 28 }
         width: Math.min(parent.width - 64, errText.implicitWidth + 80); height: 44
-        radius: Theme.r(22)
+        radius: 22
         color: Theme.panel; border.color: Theme.line
         KText { id: errText; x: 20; width: parent.width - 62; anchors.verticalCenter: parent.verticalCenter; text: Streams.error }
         IconButton { iconName: "x"; size: 28; x: parent.width - 38; anchors.verticalCenter: parent.verticalCenter; onClicked: Streams.error = "" }
