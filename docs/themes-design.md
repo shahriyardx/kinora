@@ -89,13 +89,17 @@ Everything drawn on top of video is dark in every theme, because video is mostly
 would flash. This is the player (`PlayerView.qml`), its panels and menus (`AdjustPanel.qml`, `UpNext.qml`, track
 and speed menus), the scrub bar, and anything else opened over the playing video.
 
-These parts read `Theme.video.<token>` instead of `Theme.<token>`. `Theme.video` is the Ambient set with the
-current theme's `accent`, so the player still shows the chosen accent colour.
+The player and the app's pages are never on screen together (Settings opened from the player hides the player).
+So while the player is shown, `Theme` itself serves the Ambient set with the current theme's `accent`
+(`Theme.inPlayer`, set by `Main.qml`), and the player files need no change. The player still shows the chosen
+accent colour; the contrast test checks each accent on Ambient's background too.
 
 ## Hero banner and title page
 
 The poster-tinted banner on Home and the backdrop on title pages fade into `Theme.bg`, as today. On a light theme
-they fade into the light background, and the title and buttons on them use `Theme.text`. The fade must be strong
+the poster's dark tint is turned pale and its bright accent dark (`Theme.posterTint`, `Theme.posterAccent`), the
+banner fades into the light background, and the title and buttons on it use `Theme.text`. Text and icons drawn
+on poster images and the dark badges over them use `Theme.onImage` (light in every theme). The fade must be strong
 enough that this text is readable on any poster; the screenshot check below covers it, with posters that are
 light and dark.
 
@@ -115,7 +119,8 @@ Appearance is left out.
 - A small test, run with `cargo test`, reads the 10 colour sets and fails if any pair breaks the contrast rules in
   "The themes".
 - Screenshots: each main page (Home, a title page, Movies grid, Settings, Downloads, Streams) and the player in
-  each of the 11 choices, taken off-screen (nothing opens on the user's desktop) with a separate, temporary
-  config and library folder. They are collected into one local HTML page for the owner to look through.
+  each of the 10 themes, taken on a hidden virtual screen (Xvfb; nothing opens on the user's desktop) with
+  temporary folders and a copy of the library. They are collected into one local HTML page for the owner to look
+  through. "Follow system" is checked by the owner by hand, by switching the OS between dark and light.
 - Search check: no `Qt.rgba(1, 1, 1` and no `"#` colour is left in the `.qml` files outside `Theme.qml`, except
   the fixed colours listed above. The SVG files in `qml/icons/` are not counted: `Icon.qml` tints them.
