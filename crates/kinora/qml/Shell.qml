@@ -30,6 +30,9 @@ Rectangle {
     property bool settings: false
     property string tab: "General"
     property string search: ""
+    // Downloads from paired devices (Share.downloads), and the one of title `t` (or null).
+    readonly property var downloads: JSON.parse(Share.downloads)
+    function jobFor(t) { return downloads.find(d => d.title === t.id || t.items.some(i => d.paths.includes(i.path))) || null }
 
     readonly property var playlists: JSON.parse(Streams.playlists)
     readonly property var recent: JSON.parse(Streams.recent)   // [{playlist, channel}], newest first
@@ -90,15 +93,56 @@ Rectangle {
         if (t.kind === "series") detail = t.id
         else Library.play(t.id, "", false)
     }
-    // Download, Download to… or Cancel Download for the files of `t` on other devices that are on.
+    // For the files of `t` on other devices that are on: Download and Download to…; while its download
+    // is in the list, what fits its state (pause, resume or retry, cancel).
     function downloadItems(t) {
-        const job = JSON.parse(Share.downloads).find(d => d.title === t.id)
-        if (job && job.state !== "failed") return [{ text: "Cancel Download", action: () => Share.cancelDownload(t.id) }]
+        const job = jobFor(t)
+        if (job) {
+            const id = job.title
+            const first = job.state === "paused" ? { text: "Resume Download", action: () => Share.resumeDownload(id) }
+                        : job.state === "failed" ? { text: "Retry Download", action: () => Share.resumeDownload(id) }
+                        : { text: "Pause Download", action: () => Share.pauseDownload(id) }
+            return [first, { text: "Cancel Download", action: () => Share.cancelDownload(id) }]
+        }
         const paths = t.items.filter(i => i.device && !i.offline).map(i => i.path)
         if (!paths.length) return []
         const files = JSON.stringify(paths)
-        return [{ text: job ? "Download Again" : "Download", action: () => Share.download(t.id, t.name, files, "") },
+        return [{ text: "Download", action: () => Share.download(t.id, t.name, files, "") },
                 { text: "Download to…", action: () => { downloadDialog.job = { id: t.id, name: t.name, files: files }; downloadDialog.open() } }]
+    }
+    // Asks, then moves the files of title `t` on this device (or only `path`) to the Trash.
+    function confirmDelete(t, path, what) {
+        const info = JSON.parse(Library.deleteInfo(t.id, path))
+        if (!info.files) return
+        const gb = info.bytes / 1e9
+        const size = gb >= 1 ? gb.toFixed(1) + " GB" : Math.max(1, Math.round(info.bytes / 1e6)) + " MB"
+        ask.show("Move " + what + " to the Trash?",
+                 (info.files === 1 ? "1 file" : info.files + " files") + ", " + size + ". Subtitles next to "
+                 + (info.files === 1 ? "it go" : "them go") + " too. You can get " + (info.files === 1 ? "it" : "them")
+                 + " back from the Trash.",
+                 [{ text: "Cancel" }, { text: "Move to Trash", accent: true, action: () => {
+                     const error = Library.deleteFiles(t.id, path)
+                     if (error) ask.show("Some files were not deleted", error)
+                 } }])
+    }
+    // Delete… for a title with files on this device.
+    function deleteItem(t) {
+        const local = t.items.filter(i => !i.device)
+        if (!local.length) return null
+        const what = local.length < t.items.length ? "the " + local.length + (local.length === 1 ? " episode" : " episodes")
+                     + " of “" + t.name + "” on this computer" : "“" + t.name + "”"
+        return { text: "Delete…", action: () => confirmDelete(t, "", what) }
+    }
+    // Right-click on an episode of series `t`.
+    function episodeMenu(t, ep) {
+        const items = []
+        if (!ep.offline) items.push({ text: "Play", action: () => Library.play(t.id, ep.path, false) })
+        if (!ep.device) items.push({ separator: true }, { text: "Delete Episode…", action: () => confirmDelete(t, ep.path,
+            ep.season != null && ep.episode != null ? "S" + String(ep.season).padStart(2, "0") + "E" + String(ep.episode).padStart(2, "0") + " of “" + t.name + "”"
+                                                    : "“" + (ep.name || ep.file) + "”") })
+        const m = menuC.createObject(ui, { items: items })
+        m.closed.connect(() => Qt.callLater(() => m.destroy()))
+        m.popup()
     }
     function titleMenu(t) {
         const items = []
@@ -123,6 +167,8 @@ Rectangle {
         const dl = downloadItems(t)
         if (dl.length) items.push({ separator: true }, ...dl)
         items.push({ separator: true }, { text: "Remove from Library", action: () => Library.remove(t.id) })
+        const del = deleteItem(t)
+        if (del) items.push(del)
         const m = menuC.createObject(ui, { items: items })
         m.closed.connect(() => Qt.callLater(() => m.destroy()))
         m.popup()
@@ -145,7 +191,7 @@ Rectangle {
         section: ui.section
         settings: ui.settings
         tab: ui.tab
-        counts: ({ movies: ui.titles.filter(t => t.kind === "movie").length, series: ui.titles.filter(t => t.kind === "series").length, videos: ui.videos.length, streams: ui.playlists.length, wishlist: ui.wishlist.length })
+        counts: ({ movies: ui.titles.filter(t => t.kind === "movie").length, series: ui.titles.filter(t => t.kind === "series").length, videos: ui.videos.length, streams: ui.playlists.length, wishlist: ui.wishlist.length, downloads: ui.downloads.length })
         onPicked: s => { ui.section = s; ui.detail = ""; ui.playlist = "" }
         onTabPicked: t => ui.tab = t
         onBack: ui.settings = false
@@ -170,6 +216,7 @@ Rectangle {
                                : ui.section === "streams" ? streamsC
                                : ui.section === "discover" ? discoverC
                                : ui.section === "wishlist" ? wishlistC
+                               : ui.section === "downloads" ? downloadsC
                                : ui.titles.length === 0 ? emptyC
                                : ui.section === "videos" && ui.detail === "" ? videosC
                                : ui.section === "home" && !ui.search ? (ui.hasMedia ? homeC : videosC) : gridC
@@ -281,7 +328,7 @@ Rectangle {
                     IconButton {
                         id: inlineAdd
                         size: 32
-                        visible: !Prefs.tiling && ui.section !== "discover" && ui.section !== "wishlist"
+                        visible: !Prefs.tiling && ui.section !== "discover" && ui.section !== "wishlist" && ui.section !== "downloads"
                         iconName: "plus"; tip: ui.section === "streams" ? "Add Playlist" : "Add to Library"
                         onClicked: ui.section === "streams" ? ui.addPlaylist() : addMenu.popup(inlineAdd, 0, inlineAdd.height + 8)
                     }
@@ -367,7 +414,7 @@ Rectangle {
                 spacing: 6
                 IconButton {
                     id: addBtn
-                    visible: ui.section !== "discover" && ui.section !== "wishlist"
+                    visible: ui.section !== "discover" && ui.section !== "wishlist" && ui.section !== "downloads"
                     iconName: "plus"; tip: ui.section === "streams" ? "Add Playlist" : "Add to Library"
                     onClicked: ui.section === "streams" ? ui.addPlaylist() : addMenu.popup(addBtn, 0, addBtn.height + 6)
                 }
@@ -415,6 +462,7 @@ Rectangle {
     Component { id: streamsC; StreamsPage { shell: ui } }
     Component { id: discoverC; DiscoverPage { shell: ui } }
     Component { id: wishlistC; WishlistPage { shell: ui } }
+    Component { id: downloadsC; DownloadsPage { shell: ui } }
     // Empty library (LibraryView.EmptyLibrary).
     Component {
         id: emptyC

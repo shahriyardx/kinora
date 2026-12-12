@@ -38,6 +38,8 @@ pub mod ffi {
         fn kinora_tray_available() -> bool;
         /// Shows the tray icon while sharing is on; `watching` is "<device> is watching <title>" or "".
         fn kinora_tray_update(sharing: bool, watching: &str);
+        /// Moves a file to the system Trash (the Recycle Bin on Windows); false if it could not.
+        fn kinora_move_to_trash(path: &str) -> bool;
     }
 }
 

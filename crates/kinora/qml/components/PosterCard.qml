@@ -72,7 +72,8 @@ Item {
         }
         // Downloading from another device: how far, or why it stopped.
         Rectangle {
-            readonly property var job: JSON.parse(Share.downloads).find(d => d.title === card.title.id) || null
+            readonly property var job: JSON.parse(Share.downloads).find(d => d.title === card.title.id
+                                           || card.title.items.some(i => d.paths.includes(i.path))) || null
             visible: job !== null
             anchors { left: art.left; right: art.right; bottom: art.bottom; margins: 8 }
             height: 26; radius: 13
@@ -88,6 +89,7 @@ Item {
                 font.pixelSize: 11; font.weight: Font.DemiBold
                 text: !parent.job ? "" : parent.job.state === "queued" ? "Waiting to download"
                     : parent.job.state === "failed" ? "Download stopped"
+                    : parent.job.state === "paused" ? "Paused at " + Math.floor(parent.job.progress * 100) + "%"
                     : "Downloading " + Math.floor(parent.job.progress * 100) + "%"
             }
             ToolTip.visible: job !== null && job.state === "failed" && tipHover.hovered

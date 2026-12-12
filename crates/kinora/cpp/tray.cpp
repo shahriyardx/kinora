@@ -1,4 +1,5 @@
 #include "kinora/src/bridge/native.cxx.h"
+#include <QtCore/QFile>
 #include <QtGui/QIcon>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QMenu>
@@ -46,6 +47,10 @@ void kinora_create_app(const rust::Vec<rust::String> &list) {
 
 int kinora_exec() {
     return QApplication::exec();
+}
+
+bool kinora_move_to_trash(rust::Str path) {
+    return QFile::moveToTrash(QString::fromUtf8(path.data(), static_cast<qsizetype>(path.size())));
 }
 
 bool kinora_tray_available() {

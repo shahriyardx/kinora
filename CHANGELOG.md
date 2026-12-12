@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+- Downloads in the sidebar: every download from another computer with its progress, speed and time left. Pause, resume, retry and cancel there or by right-clicking the title. A download stopped because the other computer turned off continues when it is back
+- Delete: right-click a film, series or video (or one episode) and choose Delete… to move its files and their subtitles to the Trash. Only files on this computer
+- A downloaded title no longer shows a second card with Download when neither computer found it on TMDB
+- Sharing: a computer that restarts shows as on again within a second (it could take up to 25 seconds)
+
 ## 0.1.2 - 2026-12-12
 - Download films and series from another computer: right-click → Download (or Download to…), and watch them when that computer is off. Films go into Videos/Kinora/Movies, series into Videos/Kinora/Series, one folder per film and per season; change the folders in Settings → Library. Series download one episode at a time, and each one plays as soon as it is finished. Subtitles next to the file come along, and a stopped download continues where it stopped
 - Sharing: a computer that restarts shows as connected again on both sides within a second; before, both could show each other as off until Settings → Sharing was opened

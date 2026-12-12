@@ -93,7 +93,8 @@ Rectangle {
         Repeater {
             model: side.settings ? [] : [
                 ["house", "Home", "home"], ["film", "Movies", "movies"], ["tv", "Series", "series"], ["play", "Videos", "videos"],
-                ["radio-tower", "Streams", "streams"], null, ["sparkles", "Discover", "discover"], ["bookmark", "Wishlist", "wishlist"]]
+                ["radio-tower", "Streams", "streams"], null, ["sparkles", "Discover", "discover"], ["bookmark", "Wishlist", "wishlist"],
+                ["circle-arrow-down", "Downloads", "downloads"]]
             Item {
                 id: entry
                 required property var modelData

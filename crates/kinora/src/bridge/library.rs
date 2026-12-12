@@ -74,6 +74,16 @@ pub mod qobject {
         fn update_progress(self: Pin<&mut Library>, path: &QString, position: f64, duration: f64);
         #[qinvokable]
         fn remove(self: Pin<&mut Library>, id: &QString);
+        /// What "Delete" of title `id` (only `path` when it is not "") would move to the Trash:
+        /// JSON {files, bytes}. Only files on this device.
+        #[qinvokable]
+        #[cxx_name = "deleteInfo"]
+        fn delete_info(self: &Library, id: &QString, path: &QString) -> QString;
+        /// Moves those files and their subtitles to the Trash and drops them from the library;
+        /// "" or why some could not be moved.
+        #[qinvokable]
+        #[cxx_name = "deleteFiles"]
+        fn delete_files(self: Pin<&mut Library>, id: &QString, path: &QString) -> QString;
         /// "Move to Videos": the title becomes a plain video (no lookup, a frame as its picture).
         #[qinvokable]
         #[cxx_name = "moveToVideos"]

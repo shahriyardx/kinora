@@ -258,6 +258,15 @@ impl Library {
         crate::log_err(self.save());
     }
 
+    /// Drops the items with these paths (their files were deleted); a title left with none goes too.
+    pub fn remove_items(&mut self, paths: &[String]) {
+        for t in &mut self.titles {
+            t.items.retain(|i| !paths.contains(&i.path));
+        }
+        self.titles.retain(|t| !t.items.is_empty());
+        crate::log_err(self.save());
+    }
+
     /// Marks every item; un-watching also clears the position.
     pub fn set_watched(&mut self, id: Uuid, watched: bool) {
         let Some(t) = self.titles.iter_mut().find(|t| t.id == id) else {
@@ -638,6 +647,19 @@ mod tests {
         lib.add_downloaded(&film, Item { path: "/dl/g.mkv".into(), ..Default::default() });
         assert_eq!(lib.titles().len(), 2);
         assert_eq!(lib.titles()[1].items.len(), 2);
+    }
+
+    #[test]
+    fn removing_items_drops_emptied_titles() {
+        let (mut lib, _d) = make();
+        let show = Title::new(Kind::Series, "Show".into(), None, vec![]);
+        let ep = |p: &str, e| Item { path: p.into(), season: Some(1), episode: Some(e), ..Default::default() };
+        lib.add_downloaded(&show, ep("/a.mkv", 1));
+        lib.add_downloaded(&show, ep("/b.mkv", 2));
+        lib.remove_items(&["/a.mkv".into()]);
+        assert_eq!(lib.titles()[0].items.len(), 1);
+        lib.remove_items(&["/b.mkv".into()]);
+        assert!(lib.titles().is_empty());
     }
 
     fn make() -> (Library, TempDir) {

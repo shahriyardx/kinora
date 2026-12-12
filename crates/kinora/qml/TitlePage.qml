@@ -204,6 +204,7 @@ Flickable {
                     }
                     HoverHandler { id: hov; cursorShape: ep.modelData.offline ? Qt.ArrowCursor : Qt.PointingHandCursor }
                     TapHandler { id: tap; enabled: !ep.modelData.offline; onTapped: Library.play(page.title.id, ep.modelData.path, false) }
+                    TapHandler { acceptedButtons: Qt.RightButton; onTapped: page.shell.episodeMenu(page.title, ep.modelData) }
                     scale: tap.pressed ? 0.98 : 1
                     Behavior on scale { NumberAnimation { duration: 120 } }
                 }

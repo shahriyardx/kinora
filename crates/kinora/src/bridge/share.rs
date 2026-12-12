@@ -27,7 +27,7 @@ use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tokio::sync::oneshot;
 
-mod downloads;
+pub mod downloads;
 
 #[cxx_qt::bridge]
 pub mod qobject {
@@ -69,6 +69,13 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "cancelDownload"]
         fn cancel_download(self: Pin<&mut Share>, id: &QString);
+        #[qinvokable]
+        #[cxx_name = "pauseDownload"]
+        fn pause_download(self: Pin<&mut Share>, id: &QString);
+        /// Continues a paused download, or tries a stopped one again.
+        #[qinvokable]
+        #[cxx_name = "resumeDownload"]
+        fn resume_download(self: Pin<&mut Share>, id: &QString);
         /// Where downloaded films (or series) go now.
         #[qinvokable]
         #[cxx_name = "downloadFolder"]
@@ -579,9 +586,12 @@ impl Svc {
                 continue;
             };
             let since = self.remote.lock().unwrap().get(&id).map_or(0, |l| l.version);
+            // A device that was off is asked without waiting: its answer shows it as on at once
+            // (a waiting request answers only when its library changes, up to LIBRARY_WAIT later).
+            let wait = if self.is_online(&id) { LIBRARY_WAIT } else { Duration::ZERO };
             let asked = Instant::now();
             let answer = tokio::select! {
-                r = c.library(since, LIBRARY_WAIT) => Some(r),
+                r = c.library(since, wait) => Some(r),
                 _ = wake.changed() => None,
             };
             let Some(answer) = answer else {
@@ -593,7 +603,7 @@ impl Svc {
                 Ok(lib) => {
                     self.remember(&id, addr); // answered with its pinned identity
                     hint = false;
-                    let old_version = lib.is_none() && asked.elapsed() < Duration::from_secs(2);
+                    let old_version = !wait.is_zero() && lib.is_none() && asked.elapsed() < Duration::from_secs(2);
                     let new = match lib {
                         Some(lib) => self.keep_library(&p, lib).await,
                         None => false,
@@ -629,6 +639,9 @@ impl Svc {
         if new_library || was != on {
             super::library::republish_later();
             changed();
+        }
+        if on && !was {
+            downloads::came_online(id);
         }
         was
     }
@@ -1100,6 +1113,14 @@ impl qobject::Share {
 
     pub fn cancel_download(self: Pin<&mut Self>, id: &QString) {
         downloads::cancel(&id.to_string());
+    }
+
+    pub fn pause_download(self: Pin<&mut Self>, id: &QString) {
+        downloads::pause(&id.to_string());
+    }
+
+    pub fn resume_download(self: Pin<&mut Self>, id: &QString) {
+        downloads::resume(&id.to_string());
     }
 
     pub fn download_folder(self: Pin<&mut Self>, series: bool) -> QString {
