@@ -20,7 +20,8 @@ Flickable {
     readonly property var item: hero && hero.resume >= 0 ? hero.items[hero.resume] : null
     readonly property bool started: !!item && item.inProgress
     readonly property var pal: JSON.parse(Library.palettes)[hero ? hero.id : ""] || null
-    readonly property color accent: pal ? Theme.posterAccent(pal.accent) : Theme.accent
+    readonly property color accent: pal && !Theme.st.heroOwnColours ? Theme.posterAccent(pal.accent) : Theme.accent
+    readonly property color tint: page.pal && !Theme.st.heroOwnColours ? Theme.posterTint(page.pal.tint) : Theme.bg
     onHeroChanged: if (hero) Library.wantPalette(hero.id)
     Component.onCompleted: if (hero) Library.wantPalette(hero.id)
 
@@ -34,7 +35,7 @@ Flickable {
         Item {
             id: heroBox
             width: parent.width; height: Math.max(520, copy.height + 160)
-            Rectangle { anchors.fill: parent; color: page.pal ? Theme.posterTint(page.pal.tint) : Theme.bg }
+            Rectangle { anchors.fill: parent; color: page.tint }
             Image {
                 id: art
                 anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
@@ -54,12 +55,12 @@ Flickable {
                 width: art.width * 0.5
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
-                    GradientStop { position: 0; color: page.pal ? Theme.posterTint(page.pal.tint) : Theme.bg }
+                    GradientStop { position: 0; color: page.tint }
                     GradientStop { position: 1; color: "transparent" }
                 }
             }
             Shape {   // ambient glow in the poster's colour
-                visible: !!page.hero
+                visible: !!page.hero && !Theme.st.heroOwnColours
                 anchors.fill: parent
                 opacity: art.status === Image.Ready ? 0.35 : 0.8
                 ShapePath {
@@ -158,16 +159,17 @@ Flickable {
                         id: play
                         implicitHeight: 46; implicitWidth: playRow.implicitWidth + 44
                         hoverEnabled: true
-                        background: Rectangle { radius: Theme.r(10); color: play.hovered ? Theme.alpha(Theme.text, 0.88) : Theme.text }
+                        readonly property color face: Theme.st.heroOwnColours ? Theme.accent : Theme.text
+                        background: Rectangle { radius: Theme.r(10); color: play.hovered ? Theme.alpha(play.face, 0.88) : play.face }
                         contentItem: Item {
                             Row {
                                 id: playRow
                                 anchors.centerIn: parent
                                 spacing: 10
-                                Icon { name: "play"; size: 15; tint: Theme.bg; anchors.verticalCenter: parent.verticalCenter }
+                                Icon { name: "play"; size: 15; tint: Theme.st.heroOwnColours ? Theme.onAccent : Theme.bg; anchors.verticalCenter: parent.verticalCenter }
                                 KText {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    color: Theme.bg
+                                    color: Theme.st.heroOwnColours ? Theme.onAccent : Theme.bg
                                     font.pixelSize: 15; font.weight: Font.DemiBold
                                     text: page.started ? "Resume · " + page.minutes(page.item.duration - page.item.position) + " left"
                                                        : "Play" + (page.item && page.item.code ? " " + page.item.code : "")
@@ -263,8 +265,8 @@ Flickable {
             id: g
             width: parent.width - 40
             topPadding: 14
-            readonly property int gap: 18
-            columns: Math.max(1, Math.floor((width + gap) / (156 + gap)))
+            readonly property int gap: Theme.st.shelfGap
+            columns: Math.max(1, Math.floor((width + gap) / (Theme.st.shelfPosterMin + gap)))
             readonly property int cardWidth: Math.min(200, Math.floor((width + gap) / columns - gap))
             columnSpacing: gap
             rowSpacing: 26

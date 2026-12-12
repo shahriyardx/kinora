@@ -40,4 +40,14 @@ QtObject {
     property Component library: null   // the poster grid of Movies, Series and search
     property Component card: null      // the inside of a poster card
     property Component backdrop: null  // behind the whole window
+
+    // Compact
+    // The top bar: the search row's distance from the top, and the right-hand tools' from the edge.
+    property int barTop: 22
+    property int barInset: 24
+    // Home: true colours the hero (kicker, Play, Start over, progress) with the style's accent
+    // instead of the poster's, without the poster glow. Shelves: smallest card and gap.
+    property bool heroOwnColours: false
+    property int shelfPosterMin: 156
+    property int shelfGap: 18
 }
