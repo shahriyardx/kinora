@@ -131,4 +131,9 @@ QtObject {
     // Replaces a title's details page (TitlePage). The item gets `property var shell` and
     // `property var title` and should be a Flickable.
     property Component titlePage: null
+
+    // Compact
+    // Home's rows of posters: the smallest card and the gap between cards.
+    property int shelfPosterMin: 156
+    property int shelfGap: 18
 }

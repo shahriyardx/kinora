@@ -282,8 +282,8 @@ Flickable {
             id: g
             width: parent.width - 40
             topPadding: 14
-            readonly property int gap: 18
-            columns: Math.max(1, Math.floor((width + gap) / (156 + gap)))
+            readonly property int gap: Theme.st.shelfGap
+            columns: Math.max(1, Math.floor((width + gap) / (Theme.st.shelfPosterMin + gap)))
             readonly property int cardWidth: Math.min(200, Math.floor((width + gap) / columns - gap))
             columnSpacing: gap
             rowSpacing: 26
