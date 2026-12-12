@@ -523,9 +523,14 @@ Flickable {
         }
         Section {
             visible: page.tab === "Library"; title: "Maintenance"
-            Line { label: ""; KButton { text: "Refresh All Metadata and Artwork"; onClicked: { Library.refreshAll(); page.confirm = "Refreshing in the background…" } } }
-            Line { label: ""; KButton { text: "Clear Downloaded Images"; onClicked: { Library.clearImages(); page.confirm = "Images cleared. They download again in the background." } } }
-            Line { label: ""; KButton { text: "Clear Watch History"; onClicked: { Library.resetProgress(); page.confirm = "Watch history cleared." } } }
+            // One row of buttons from the left; it wraps when the window is narrow.
+            Flow {
+                width: parent.width; topPadding: 6; bottomPadding: 6
+                spacing: 8
+                KButton { text: "Refresh All Metadata and Artwork"; onClicked: { Library.refreshAll(); page.confirm = "Refreshing in the background…" } }
+                KButton { text: "Clear Downloaded Images"; onClicked: { Library.clearImages(); page.confirm = "Images cleared. They download again in the background." } }
+                KButton { text: "Clear Watch History"; onClicked: { Library.resetProgress(); page.confirm = "Watch history cleared." } }
+            }
             Note { visible: page.confirm !== ""; text: page.confirm }
         }
         Note { visible: page.tab === "Library"; text: "This product uses the TMDB API but is not endorsed or certified by TMDB." }
