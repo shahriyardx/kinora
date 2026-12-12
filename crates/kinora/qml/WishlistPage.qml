@@ -52,7 +52,7 @@ Item {
         model: page.list
         ScrollBar.vertical: ScrollBar {}
         header: Column {
-            topPadding: 96; bottomPadding: 20
+            topPadding: 96 + Theme.barShift; bottomPadding: 20
             Text {
                 text: "Wishlist"
                 color: Theme.text

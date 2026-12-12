@@ -35,7 +35,7 @@ Item {
 
             header: Column {
                 width: grid.width
-                topPadding: 96; bottomPadding: 20
+                topPadding: 96 + Theme.barShift; bottomPadding: 20
                 spacing: 12
                 Row {
                     spacing: 10

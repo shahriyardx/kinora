@@ -35,6 +35,10 @@ QtObject {
     property int posterMax: 200
     property int gap: 22
 
+    // Top bar (search and tool buttons): their distance from the top of the window. Pages move
+    // their content down by Theme.barShift (barTop - 22), so set only this one value.
+    property int barTop: 22
+
     // Parts a style can replace; null = Ambient's. What each one gets: qml/styles/README.md.
     property Component nav: null       // the sidebar
     property Component library: null   // the poster grid of Movies, Series and search
@@ -46,6 +50,11 @@ QtObject {
     property bool tintIcons: false
     // Home and title pages tinted with each poster's own colours; false keeps the style's bg and accent.
     property bool posterColors: true
+    // The whole library window in shades of this colour, like a monochrome monitor (pictures too);
+    // transparent = off. Not in the player.
+    property color screenTint: "transparent"
+    // Replaces Home (the hero and rows). The item gets `property var shell` and should be a Flickable.
+    property Component home: null
 
     // Bold
     // Outlines of buttons and chips (KButton, DeviceChips), px, in the text colour; 0 = none.
@@ -60,11 +69,12 @@ QtObject {
     // Buttons and chips as 1 px boxes in the text colour (no fill); accent buttons and picked chips
     // filled with the text colour. false = Ambient's soft filled pills.
     property bool lineButtons: false
-    // Top bar (search and tools): y of its row and the right margin of its buttons, px. The pages
-    // move down by barTop - 22. solidBar: always the page colour behind it, not only once scrolled.
-    property int barTop: 22
-    property int barRight: 24
-    property bool solidBar: false
+
+    // Glass
+    // Home's and a title's hero are masked with this item instead of ending in hard edges on the
+    // background colour, so they fade into the style's backdrop. The item gets `fadeFrom` (0..1,
+    // where the hero's text ends) and its alpha says what of the hero shows. null = no mask.
+    property Component heroMask: null
 
     // Catppuccin
     // Device chips (DeviceChips.qml): the picked one filled with the accent and accentInk text, and a
@@ -77,4 +87,19 @@ QtObject {
     property bool heroPlayAccent: false
     // Below a solid top bar (solidBar), a fade from the page colour this many px tall; 0 = none.
     property int barFade: 0
+
+    // Swiss
+    // Top bar: the right margin of its buttons, px (its height: barTop above). solidBar: always the
+    // page colour behind it, not only once scrolled; the whole page area then moves down instead.
+    property int barRight: 24
+    property bool solidBar: false
+    // Home hero and title backdrops in black and white, without the poster-coloured glow.
+    property bool grayImages: false
+    // The soft drop shadow under the poster on a title's page.
+    property bool softShadows: true
+
+    // Glass
+    // A capsule behind the tool buttons on the right of the top bar, so they stay clear over
+    // pictures (Home's hero); transparent = none. Its border is Theme.line.
+    property color toolsFill: "transparent"
 }

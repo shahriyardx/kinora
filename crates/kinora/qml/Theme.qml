@@ -44,6 +44,11 @@ QtObject {
     readonly property string styleId: styles[Config.s.style] ? Config.s.style : "ambient"
     // The style in use. The player keeps Ambient whatever the style.
     readonly property KStyle st: inPlayer ? sAmbient : styles[styleId]
+    // How far the style moves the top bar down (KStyle.barTop); pages add it to their top space.
+    readonly property int barShift: st.barTop - 22
+    // A switch's knob: white, but in accentInk when the switch is on and the accent is nearly white
+    // (Glass), so it does not vanish.
+    function knob(on) { return on && Qt.lighter(accent, 1).hslLightness > 0.85 ? accentInk : "white" }
     // A corner radius in the style's roundness.
     function r(n) { return n * st.round }
 
