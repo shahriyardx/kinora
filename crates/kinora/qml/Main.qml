@@ -230,4 +230,12 @@ Window {
         if (files.length) Library.open(files)
         if (Config.s.autoCheckUpdates) Prefs.checkUpdates(true)
     }
+
+    // Screenshot run (crates/kinora/shots.sh): --shots=<test video>
+    Loader {
+        id: shots
+        readonly property string clip: (Qt.application.arguments.find(a => a.startsWith("--shots=")) || "").slice(8)
+        active: clip !== ""
+        sourceComponent: Shots { target: shell; clip: shots.clip }
+    }
 }
