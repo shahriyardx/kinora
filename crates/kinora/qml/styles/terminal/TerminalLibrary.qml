@@ -82,6 +82,10 @@ Item {
         Component.onCompleted: { currentIndex = 0; if (lib.shell && !lib.shell.search) forceActiveFocus() }
 
         header: Column {
+
+            // A header that grows after loading (chips, a notice) must not leave the page half-scrolled.
+
+            onHeightChanged: if (list.contentY <= 0) Qt.callLater(list.positionViewAtBeginning)
             width: list.width
             topPadding: 92 + Theme.barShift; bottomPadding: 4
             spacing: 10

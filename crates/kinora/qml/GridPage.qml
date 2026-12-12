@@ -40,6 +40,10 @@ Item {
         ScrollBar.vertical: ScrollBar {}
 
         header: Column {
+
+            // A header that grows after loading (chips, a notice) must not leave the page half-scrolled.
+
+            onHeightChanged: if (grid.contentY <= 0) Qt.callLater(grid.positionViewAtBeginning)
             width: grid.width
             topPadding: 96 + Theme.barShift; bottomPadding: 20
             spacing: 10

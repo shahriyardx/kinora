@@ -21,8 +21,12 @@ GridView {
     ScrollBar.vertical: ScrollBar {}
 
     header: Column {
+
+        // A header that grows after loading (chips, a notice) must not leave the page half-scrolled.
+
+        onHeightChanged: if (grid.contentY <= 0) Qt.callLater(grid.positionViewAtBeginning)
         width: grid.width - grid.leftMargin - 40
-        topPadding: 102; bottomPadding: 28   // 120 px from the window top, as the sidebar (the solid bar moves pages down 18)
+        topPadding: 102 + Theme.barShift; bottomPadding: 28   // 120 px from the window top, as the sidebar
         spacing: 14
         Row {
             spacing: 16
