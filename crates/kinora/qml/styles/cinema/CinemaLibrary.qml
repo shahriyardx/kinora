@@ -11,7 +11,7 @@ Item {
     readonly property Flickable scroller: grid
     readonly property var shell: page ? page.shell : null
     readonly property var list: page ? page.list : []
-    readonly property int pad: 36
+    readonly property int pad: 40
 
     // The banner: the title watched last, else the first one. None for search results.
     readonly property var hero: {
@@ -31,6 +31,8 @@ Item {
     GridView {
         id: grid
         anchors.fill: parent
+        // Under the search row too: the banner starts right under the top bar.
+        anchors.topMargin: 22 - Theme.st.toolsTop
         acceptedButtons: Qt.NoButton // desktop app: wheel, touchpad and scrollbar scroll; a mouse drag does not
         clip: true
         leftMargin: lib.pad
@@ -53,7 +55,8 @@ Item {
             Item {
                 id: banner
                 x: -lib.pad; width: grid.width
-                height: lib.hero ? Math.max(360, Math.min(460, grid.height * 0.62)) : 84
+                // The words start 40 px under the search row (as far as the page edges), the picture ends 48 px under them.
+                height: lib.hero ? copy.y + copy.height + 48 : 84
                 visible: !!lib.hero
                 clip: true
 
@@ -80,19 +83,18 @@ Item {
                         GradientStop { position: 1; color: Theme.alpha(Theme.bg, 0.05) }
                     }
                 }
-                Rectangle {   // and into the grid at the bottom
+                Rectangle {   // into the grid at the bottom (the top has Shell's fade, toolsScrim)
                     anchors.fill: parent
                     gradient: Gradient {
-                        GradientStop { position: 0; color: Theme.alpha(Theme.bg, 0.55) }
-                        GradientStop { position: 0.3; color: "transparent" }
                         GradientStop { position: 0.75; color: "transparent" }
                         GradientStop { position: 1; color: Theme.bg }
                     }
                 }
 
                 Column {
-                    x: lib.pad; width: Math.min(560, parent.width - 2 * lib.pad)
-                    anchors { bottom: parent.bottom; bottomMargin: 44 }
+                    id: copy
+                    x: lib.pad; y: Theme.st.toolsTop + 40 + 40
+                    width: Math.min(560, parent.width - 2 * lib.pad)
                     spacing: 0
                     KText {
                         width: parent.width
@@ -164,7 +166,7 @@ Item {
             Column {
                 id: heading
                 anchors.top: banner.visible ? banner.bottom : parent.top
-                anchors.topMargin: banner.visible ? 0 : 96
+                anchors.topMargin: banner.visible ? 0 : 96 + Theme.st.toolsTop - 22
                 width: parent.width - lib.pad
                 bottomPadding: 16
                 spacing: 12

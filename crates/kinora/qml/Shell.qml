@@ -227,9 +227,13 @@ Rectangle {
         Item {
             id: pages
             anchors.fill: parent
+            // Pages move down with a lower search row (Theme.st.toolsTop), keeping the space under it;
+            // a page with `fullBleed` (a hero picture) stays under the row and moves its own text.
+            readonly property int shift: Theme.st.toolsTop - 22
             Loader {
                 id: pageLoader
                 anchors.fill: parent
+                anchors.topMargin: item && item.fullBleed === true ? 0 : pages.shift
                 // Stays loaded under an open details page, so going back does not reload Discover or the wishlist.
                 visible: !detailLoader.active
                 sourceComponent: ui.settings ? settingsC
@@ -245,6 +249,7 @@ Rectangle {
             Loader {
                 id: detailLoader
                 anchors.fill: parent
+                anchors.topMargin: item && item.fullBleed === true ? 0 : pages.shift
                 active: !!ui.discoverItem && !ui.settings && !ui.detailTitle
                 sourceComponent: discoverDetailC
             }
@@ -254,6 +259,7 @@ Rectangle {
         Item {
             id: tools
             visible: !ui.settings
+            y: Theme.st.toolsTop - 22
             width: parent.width; height: 84
 
             // Frosted backdrop once the page has scrolled: the content under the bar is blurred and
@@ -266,6 +272,7 @@ Rectangle {
             Item {
                 id: frost
                 anchors.fill: parent
+                anchors.topMargin: -tools.y   // from the top of the page area, above a lowered row too
                 opacity: tools.scrolled ? 1 : 0
                 visible: opacity > 0
                 Behavior on opacity { NumberAnimation { duration: 180 } }
@@ -284,6 +291,17 @@ Rectangle {
                     saturation: 0.1
                 }
                 Rectangle { anchors.fill: parent; color: Theme.alpha(Theme.bg, 0.4) }
+            }
+            // A style's dark fade behind the row at the top of a page (Theme.st.toolsScrim), so the
+            // tool buttons read over a hero picture.
+            Rectangle {
+                visible: Theme.st.toolsScrim > 0 && !tools.scrolled
+                anchors.fill: parent
+                anchors.topMargin: -tools.y
+                gradient: Gradient {
+                    GradientStop { position: 0; color: Theme.alpha(Theme.bg, Theme.st.toolsScrim) }
+                    GradientStop { position: 1; color: "transparent" }
+                }
             }
             // Handlers are not Items: the attached Window must come from their parent.
             DragHandler { target: null; onActiveChanged: if (active) parent.Window.window.startSystemMove() }
@@ -457,7 +475,7 @@ Rectangle {
             // On the search row's centre line (y = 42), with the same side margin as the player's top row.
             visible: Qt.platform.os !== "osx" && !Prefs.tiling
             anchors { right: parent.right; rightMargin: 24 }
-            y: 42 - height / 2
+            y: Theme.st.toolsTop + 20 - height / 2
         }
     }
 

@@ -18,6 +18,15 @@ KStyle {
     headingTracking: 0.5
 
     round: 0
+    // Home and details keep the warm page colours and the amber accent, not each poster's.
+    posterColors: false
+    // Buttons as thin boxes, the main one filled with the text colour (like the banner's).
+    lineButtons: true
+    // The search row 40 px under the top bar, as far as the page edges; a fade behind it over pictures.
+    toolsTop: 40
+    toolsScrim: 0.8
+    kickerSize: 11
+    kickerTracking: 2.5
 
     captionHeight: 0
     posterMin: 150

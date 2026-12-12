@@ -8,6 +8,8 @@ Flickable {
     acceptedButtons: Qt.NoButton // desktop app: wheel, touchpad and scrollbar scroll; a mouse drag does not
     id: page
     property var shell
+    // Runs under the search row (Shell); the text moves down with it (Theme.st.toolsTop).
+    readonly property bool fullBleed: true
     property var title
     contentHeight: content.y + content.height + 40   // content starts 150 px down
     clip: true
@@ -55,7 +57,7 @@ Flickable {
 
     Column {
         id: content
-        x: 40; y: 150
+        x: 40; y: 150 + Theme.st.toolsTop - 22
         width: page.width - 80
         spacing: 26
 

@@ -9,6 +9,9 @@ Flickable {
     acceptedButtons: Qt.NoButton // desktop app: wheel, touchpad and scrollbar scroll; a mouse drag does not
     id: page
     property var shell
+    // Runs under the search row (Shell); the text moves down with it (Theme.st.toolsTop).
+    readonly property bool fullBleed: true
+    readonly property int shift: Theme.st.toolsTop - 22
     contentHeight: content.height + 40
     clip: true
     ScrollBar.vertical: ScrollBar {}
@@ -33,7 +36,7 @@ Flickable {
         // Hero
         Item {
             id: heroBox
-            width: parent.width; height: Math.max(520, copy.height + 160)
+            width: parent.width; height: Math.max(520, copy.height + 160 + page.shift)
             Rectangle { anchors.fill: parent; color: page.pal ? Theme.posterTint(page.pal.tint) : Theme.bg }
             Image {
                 id: art
@@ -92,11 +95,11 @@ Flickable {
                 }
             }
 
-            DeviceChips { shell: page.shell; x: 40; y: 94; width: parent.width - 80 }
+            DeviceChips { shell: page.shell; x: 40; y: 94 + page.shift; width: parent.width - 80 }
             Column {
                 id: copy
                 visible: !!page.hero
-                x: 40; y: 140
+                x: 40; y: 140 + page.shift
                 width: Math.min(600, parent.width - 80)
                 spacing: 0
                 Notice { bottomPadding: 14 }
@@ -106,7 +109,7 @@ Flickable {
                           : page.item && page.item.season != null ? "Continue · Season " + page.item.season + ", Episode " + page.item.episode
                           : "Continue watching"
                     color: page.accent
-                    font.pixelSize: 13; font.weight: Font.DemiBold; font.letterSpacing: 0.8; font.capitalization: Font.AllUppercase
+                    font.pixelSize: Theme.st.kickerSize; font.weight: Font.DemiBold; font.letterSpacing: Theme.st.kickerTracking; font.capitalization: Font.AllUppercase
                 }
                 Text {
                     width: parent.width
@@ -182,8 +185,11 @@ Flickable {
                         visible: page.started
                         implicitHeight: 46; implicitWidth: overText.implicitWidth + 44
                         hoverEnabled: true
-                        background: Rectangle { radius: Theme.r(10); color: Theme.alpha(page.accent, over.hovered ? 0.2 : 0.12) }
-                        contentItem: KText { id: overText; text: "Start over"; color: page.accent; font.pixelSize: 15; font.weight: Font.DemiBold
+                        // With line buttons (Theme.st.lineButtons): a 1 px box in the text colour.
+                        background: Rectangle { radius: Theme.r(10); color: Theme.st.lineButtons ? (over.hovered ? Theme.alpha(Theme.text, 0.1) : "transparent")
+                                                                                                : Theme.alpha(page.accent, over.hovered ? 0.2 : 0.12)
+                                                border.width: Theme.st.lineButtons ? 1 : 0; border.color: Theme.alpha(Theme.text, over.hovered ? 0.7 : 0.4) }
+                        contentItem: KText { id: overText; text: "Start over"; color: Theme.st.lineButtons ? Theme.text : page.accent; font.pixelSize: 15; font.weight: Font.DemiBold
                                              horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                         scale: pressed ? 0.96 : 1
                         onClicked: Library.play(page.hero.id, page.item.path, true)

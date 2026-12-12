@@ -7,7 +7,7 @@ AbstractButton {
     id: b
     property bool filled: false
     property string iconName
-    implicitHeight: 42
+    implicitHeight: 46
     implicitWidth: row.implicitWidth + 44
     hoverEnabled: true
     focusPolicy: Qt.TabFocus
@@ -22,13 +22,13 @@ AbstractButton {
             id: row
             anchors.centerIn: parent
             spacing: 10
-            Icon { visible: b.iconName !== ""; name: b.iconName; size: 14; anchors.verticalCenter: parent.verticalCenter
+            Icon { visible: b.iconName !== ""; name: b.iconName; size: 15; anchors.verticalCenter: parent.verticalCenter
                    tint: b.filled ? Theme.bg : Theme.text }
             KText {
                 anchors.verticalCenter: parent.verticalCenter
                 text: b.text
                 color: b.filled ? Theme.bg : Theme.text
-                font.pixelSize: 13; font.weight: Font.DemiBold; font.letterSpacing: 0.6
+                font.pixelSize: 15; font.weight: Font.DemiBold
             }
         }
     }

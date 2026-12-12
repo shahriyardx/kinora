@@ -60,4 +60,15 @@ QtObject {
     // Buttons and chips as 1 px boxes in the text colour (no fill); accent buttons and picked chips
     // filled with the text colour. false = Ambient's soft filled pills.
     property bool lineButtons: false
+
+    // Cinema
+    // Top of the search row (search box and tool buttons) in the page area, px; pages move down by
+    // what is added to 22, so the space under the row stays the same.
+    property int toolsTop: 22
+    // Strength (0..1) of a fade in the page colour behind the search row while the page is at its
+    // top, so the tool buttons stay clear over a hero picture; 0 = none.
+    property real toolsScrim: 0
+    // The small line over the Home hero's title ("Continue watching"): size and letter spacing, px.
+    property int kickerSize: 13
+    property real kickerTracking: 0.8
 }

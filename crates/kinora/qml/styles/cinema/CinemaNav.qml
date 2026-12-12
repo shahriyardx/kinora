@@ -68,7 +68,7 @@ Rectangle {
 
     Text {
         id: mark
-        x: 36; anchors.verticalCenter: parent.verticalCenter
+        x: 40; anchors.verticalCenter: parent.verticalCenter
         text: "KINORA"
         color: Theme.text
         font.family: Theme.display; font.pixelSize: 16; font.weight: Font.DemiBold; font.letterSpacing: 5
@@ -112,7 +112,7 @@ Rectangle {
     Row {
         id: end
         visible: !bar.inSettings
-        anchors { right: parent.right; rightMargin: 28 }
+        anchors { right: parent.right; rightMargin: 24 }
         height: bar.height
         spacing: 24
         Tab { label: "Wishlist"; on: !!bar.shell && bar.shell.section === "wishlist"
@@ -123,7 +123,7 @@ Rectangle {
               onActivated: bar.go("downloads") }
         IconButton {
             anchors.verticalCenter: parent.verticalCenter
-            size: 34; iconName: "settings"; tip: "Settings"
+            size: 40; iconName: "settings"; tip: "Settings"
             onClicked: bar.shell.openSettings()
         }
     }
