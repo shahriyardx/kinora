@@ -46,6 +46,11 @@ QtObject {
     property bool tintIcons: false
     // Home and title pages tinted with each poster's own colours; false keeps the style's bg and accent.
     property bool posterColors: true
+    // The whole library window in shades of this colour, like a monochrome monitor (pictures too);
+    // transparent = off. Not in the player.
+    property color screenTint: "transparent"
+    // Replaces Home (the hero and rows). The item gets `property var shell` and should be a Flickable.
+    property Component home: null
 
     // Bold
     // Outlines of buttons and chips (KButton, DeviceChips), px, in the text colour; 0 = none.

@@ -42,6 +42,8 @@ All `Component`s in the style file, `null` for Ambient's.
   `card.subtitle()`); clicks and the right-click menu stay with PosterCard. Card size:
   `posterAspect`, `captionHeight`.
 - `backdrop`: drawn behind the whole window.
+- `home`: replaces Home. The item gets `property var shell` and should be a Flickable (what
+  scrolls; the top bar frosts when it moves).
 
 ## Checks
 

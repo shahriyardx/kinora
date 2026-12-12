@@ -20,10 +20,13 @@ KStyle {
     round: 0
     tintIcons: true
     posterColors: false
+    screenTint: "#8dffa8"
+    lineButtons: true
     captionHeight: 48
 
     nav: Component { TerminalNav {} }
     library: Component { TerminalLibrary {} }
     card: Component { TerminalCard {} }
     backdrop: Component { TerminalBackdrop {} }
+    home: Component { TerminalHome {} }
 }

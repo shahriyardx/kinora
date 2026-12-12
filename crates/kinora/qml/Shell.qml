@@ -9,6 +9,10 @@ Rectangle {
     id: ui
     property bool dropping: false
     color: Theme.bg
+    // A style's monochrome screen (Theme.st.screenTint): every picture and colour in its shades.
+    layer.enabled: Theme.st.screenTint.a > 0
+    // A little contrast keeps text as bright as before the tint.
+    layer.effect: MultiEffect { colorization: 1; colorizationColor: Theme.st.screenTint; contrast: 0.15 }
 
     // Every title, and the ones shown: titles only on a device that is off are hidden.
     readonly property var allTitles: JSON.parse(Library.titles)
@@ -230,6 +234,8 @@ Rectangle {
             Loader {
                 id: pageLoader
                 anchors.fill: parent
+                // A style's own page (Theme.st.home) gets the shell here.
+                onLoaded: if (sourceComponent === Theme.st.home) item.shell = ui
                 // Stays loaded under an open details page, so going back does not reload Discover or the wishlist.
                 visible: !detailLoader.active
                 sourceComponent: ui.settings ? settingsC
@@ -240,7 +246,7 @@ Rectangle {
                                : ui.section === "downloads" ? downloadsC
                                : ui.titles.length === 0 ? emptyC
                                : ui.section === "videos" && ui.detail === "" ? videosC
-                               : ui.section === "home" && !ui.search ? (ui.hasMedia ? homeC : videosC) : gridC
+                               : ui.section === "home" && !ui.search ? (ui.hasMedia ? Theme.st.home || homeC : videosC) : gridC
             }
             Loader {
                 id: detailLoader
