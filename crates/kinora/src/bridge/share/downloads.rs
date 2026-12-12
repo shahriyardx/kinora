@@ -217,17 +217,8 @@ async fn run(title: &str, paths: &[String], into: Option<&Path>) -> Result<(), S
             publish();
             // Speed over the last half second or more.
             let mut mark: Option<(Instant, u64)> = None;
-            let slow_start = Instant::now();
-            let mut slow_from: Option<u64> = None;
             let result = c
                 .download(&i.id, None, &dest, |done, total| {
-                    if std::env::var_os("KINORA_TEST_SLOW").is_some() {
-                        let first = *slow_from.get_or_insert(done);
-                        let due = Duration::from_secs_f64((done - first) as f64 / 18e6);
-                        if let Some(wait) = due.checked_sub(slow_start.elapsed()) {
-                            std::thread::sleep(wait);
-                        }
-                    }
                     let now = Instant::now();
                     let (at, from) = *mark.get_or_insert((now, done));
                     let elapsed = now.duration_since(at);

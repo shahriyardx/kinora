@@ -517,17 +517,6 @@ Rectangle {
     // A playlist was added from anywhere (sheet, Open URL, a dropped .m3u): show it.
     Connections { target: Streams; function onAdded() { ui.settings = false; ui.section = "streams" } }
     Ask { id: ask }
-    Timer {
-        property int n: 0
-        interval: 1000; repeat: true
-        running: JSON.parse(Share.options).name === "Test A"
-        onTriggered: {
-            n++
-            const job = name => ui.downloads.find(d => d.name === name)
-            if (n === 3) ui.section = "movies"
-            if (n === 6 && job("Big Film")) Share.pauseDownload(job("Big Film").title)
-        }
-    }
 
     // Playback error from the last attempt.
     Rectangle {
