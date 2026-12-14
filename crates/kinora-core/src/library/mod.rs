@@ -267,6 +267,14 @@ impl Library {
         crate::log_err(self.save());
     }
 
+    /// The file of item `old` is now `new` (a compressed copy): same title, progress and watched mark.
+    pub fn replace_path(&mut self, old: &str, new: &str) {
+        if let Some(i) = self.titles.iter_mut().flat_map(|t| t.items.iter_mut()).find(|i| i.path == old) {
+            i.path = new.to_string();
+            crate::log_err(self.save());
+        }
+    }
+
     /// Marks every item; un-watching also clears the position.
     pub fn set_watched(&mut self, id: Uuid, watched: bool) {
         let Some(t) = self.titles.iter_mut().find(|t| t.id == id) else {
@@ -647,6 +655,20 @@ mod tests {
         lib.add_downloaded(&film, Item { path: "/dl/g.mkv".into(), ..Default::default() });
         assert_eq!(lib.titles().len(), 2);
         assert_eq!(lib.titles()[1].items.len(), 2);
+    }
+
+    #[test]
+    fn a_compressed_copy_keeps_its_place_and_progress() {
+        let (mut lib, dir) = make();
+        let film = touch(dir.path(), "Heat (1995).mp4");
+        lib.add(std::slice::from_ref(&film));
+        let old = path_str(&film);
+        lib.update_progress(&old, 600.0, 6000.0);
+        let new = path_str(&dir.path().join("Heat (1995) (compressed).mkv"));
+        lib.replace_path(&old, &new);
+        let item = &lib.titles()[0].items[0];
+        assert_eq!((item.path.as_str(), item.position), (new.as_str(), 600.0));
+        assert_eq!(lib.titles().len(), 1);
     }
 
     #[test]

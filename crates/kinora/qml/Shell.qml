@@ -137,10 +137,18 @@ Rectangle {
                      + " of “" + t.name + "” on this computer" : "“" + t.name + "”"
         return { text: "Delete…", action: () => confirmDelete(t, "", what) }
     }
+    // Compress… for one file of `t` on this device (a film, a video, or an episode).
+    function compressItem(t, item, name) {
+        if (!Compress.available || !item || item.device) return null
+        return { text: "Compress…", action: () => compressDialog.show(item.path, name, t.id) }
+    }
     // Right-click on an episode of series `t`.
     function episodeMenu(t, ep) {
         const items = []
         if (!ep.offline) items.push({ text: "Play", action: () => Library.play(t.id, ep.path, false) })
+        const label = ep.season != null && ep.episode != null ? t.name + " S" + String(ep.season).padStart(2, "0") + "E" + String(ep.episode).padStart(2, "0") : (ep.name || ep.file)
+        const cmp = compressItem(t, ep, label)
+        if (cmp) items.push({ separator: true }, cmp)
         if (!ep.device) items.push({ separator: true }, { text: "Delete Episode…", action: () => confirmDelete(t, ep.path,
             ep.season != null && ep.episode != null ? "S" + String(ep.season).padStart(2, "0") + "E" + String(ep.episode).padStart(2, "0") + " of “" + t.name + "”"
                                                     : "“" + (ep.name || ep.file) + "”") })
@@ -170,6 +178,10 @@ Rectangle {
         // Episodes of this series on other devices.
         const dl = downloadItems(t)
         if (dl.length) items.push({ separator: true }, ...dl)
+        // One file on this device (a film or a video): it can be compressed. Series: per episode.
+        const local = t.items.filter(i => !i.device)
+        const cmp = t.kind !== "series" && local.length === 1 ? compressItem(t, local[0], t.name) : null
+        if (cmp) items.push({ separator: true }, cmp)
         items.push({ separator: true }, { text: "Remove from Library", action: () => Library.remove(t.id) })
         const del = deleteItem(t)
         if (del) items.push(del)
@@ -521,6 +533,17 @@ Rectangle {
     // A playlist was added from anywhere (sheet, Open URL, a dropped .m3u): show it.
     Connections { target: Streams; function onAdded() { ui.settings = false; ui.section = "streams" } }
     Ask { id: ask }
+    CompressDialog { id: compressDialog; onProblem: (h, m) => ask.show(h, m) }
+    // A copy finished or failed while its window was hidden: show it again to choose what to keep.
+    Connections {
+        target: Compress
+        function onJobsChanged() {
+            if (compressDialog.opened) return
+            const j = JSON.parse(Compress.jobs).find(j => j.state === "done" || j.state === "failed")
+            const t = j ? ui.allTitles.find(t => t.items.some(i => i.path === j.path || i.path === j.output)) : null
+            if (j) compressDialog.show(j.path, j.name, t ? t.id : "")
+        }
+    }
 
     // Playback error from the last attempt.
     Rectangle {

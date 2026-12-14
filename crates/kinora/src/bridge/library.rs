@@ -369,6 +369,16 @@ pub fn add_downloaded_later(title: kinora_core::library::models::Title, item: ki
     }
 }
 
+/// Item `old` is now file `new` (a compressed copy). Any thread.
+pub fn replace_path_later(old: String, new: String) {
+    if let Some(t) = THREAD.get() {
+        let _ = t.queue(move |mut l| {
+            l.as_mut().rust_mut().store.replace_path(&old, &new);
+            l.publish();
+        });
+    }
+}
+
 /// Watch progress a paired device sent for local file `path`. Any thread.
 pub fn apply_remote_progress_later(path: String, u: kinora_core::share::progress::ProgressUpdate) {
     if let Some(t) = THREAD.get() {

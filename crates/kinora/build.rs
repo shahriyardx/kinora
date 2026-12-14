@@ -29,6 +29,7 @@ fn main() {
         .qt_module("Network")
         .qt_module("Widgets")
         .files([
+            "src/bridge/compress.rs",
             "src/bridge/discover.rs",
             "src/bridge/library.rs",
             "src/bridge/player.rs",

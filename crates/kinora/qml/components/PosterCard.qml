@@ -70,10 +70,13 @@ Item {
                         width: Math.min(implicitWidth, art.width - 50) }
             }
         }
-        // Downloading from another device: how far, or why it stopped.
+        // Downloading from another device, or compressing a file of it: how far, or why it stopped.
         Rectangle {
-            readonly property var job: JSON.parse(Share.downloads).find(d => d.title === card.title.id
+            readonly property var download: JSON.parse(Share.downloads).find(d => d.title === card.title.id
                                            || card.title.items.some(i => d.paths.includes(i.path))) || null
+            readonly property var squeeze: JSON.parse(Compress.jobs).find(j => j.state !== "done"
+                                           && card.title.items.some(i => i.path === j.path)) || null
+            readonly property var job: download || squeeze
             visible: job !== null
             anchors { left: art.left; right: art.right; bottom: art.bottom; margins: 8 }
             height: 26; radius: 13
@@ -81,7 +84,7 @@ Item {
             // A thin line along the bottom, clear of the round ends: a fill of the pill itself showed
             // only a sliver of its round end at a few percent, which looked like a blob.
             Rectangle {
-                visible: parent.job !== null && parent.job.state === "downloading"
+                visible: parent.job !== null && (parent.job.state === "downloading" || parent.job.state === "running")
                 x: 13; anchors.bottom: parent.bottom; anchors.bottomMargin: 3
                 width: parent.width - 26; height: 2; radius: 1
                 color: Qt.rgba(1, 1, 1, 0.15)
@@ -95,7 +98,10 @@ Item {
                 anchors.centerIn: parent
                 width: parent.width - 16; elide: Text.ElideRight; horizontalAlignment: Text.AlignHCenter
                 font.pixelSize: 11; font.weight: Font.DemiBold
-                text: !parent.job ? "" : parent.job.state === "queued" ? "Waiting to download"
+                text: !parent.job ? "" : !parent.download ? (parent.job.state === "queued" ? "Waiting to compress"
+                                                              : parent.job.state === "failed" ? "Compress failed"
+                                                              : "Compressing " + Math.floor(parent.job.progress * 100) + "%")
+                    : parent.job.state === "queued" ? "Waiting to download"
                     : parent.job.state === "failed" ? "Download stopped"
                     : parent.job.state === "paused" ? "Paused at " + Math.floor(parent.job.progress * 100) + "%"
                     : "Downloading " + Math.floor(parent.job.progress * 100) + "%"

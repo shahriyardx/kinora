@@ -48,7 +48,7 @@ ENV DEBIAN_FRONTEND=noninteractive RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo
     QMAKE=/opt/Qt/$qt_version/$qt_dir/bin/qmake \
     PATH=/opt/cargo/bin:/usr/local/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential lld pkg-config curl ca-certificates git file patchelf python3-venv \
+    build-essential lld pkg-config curl ca-certificates git file patchelf python3-venv ffmpeg \
     libmpv-dev libgl-dev libegl-dev libfontconfig1 libfreetype6 libdbus-1-3 libglib2.0-0 \
     libxkbcommon0 libxkbcommon-x11-0 libwayland-client0 libwayland-cursor0 libwayland-egl1 \
     libx11-xcb1 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
@@ -92,6 +92,8 @@ mkdir -p "$app/bin" "$app/lib" "$app/plugins" "$app/qml"
 cp "${CARGO_TARGET_DIR:-$repo/target}/release/kinora" "$app/bin/"
 # Static, so the helper does not depend on the host's glibc at all.
 (cd "$repo/helpers/torrent" && CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-s -w" -o "$app/bin/kinora-torrent" .)
+# Compress: the distro's ffmpeg program (well under 1 MB) on the same FFmpeg libraries libmpv uses.
+cp "$(command -v ffmpeg)" "$app/bin/ffmpeg"
 
 # Qt plugins. Same layout as a Qt install, so the RUNPATHs Qt's own plugins
 # carry ($ORIGIN/../../lib) point at our lib/.
@@ -167,8 +169,8 @@ host_lib() {
 
 # ldd lists the whole dependency closure, so one pass over everything we ship
 # is enough. LD_LIBRARY_PATH makes it resolve Qt from the Qt we built with.
-LD_LIBRARY_PATH="$qt_libs" find "$app/bin/kinora" "$app/plugins" "$app/qml" -type f \
-    \( -name '*.so*' -o -path "$app/bin/kinora" \) -exec ldd {} \; >"$out/ldd.txt"
+LD_LIBRARY_PATH="$qt_libs" find "$app/bin/kinora" "$app/bin/ffmpeg" "$app/plugins" "$app/qml" -type f \
+    \( -name '*.so*' -o -path "$app/bin/kinora" -o -path "$app/bin/ffmpeg" \) -exec ldd {} \; >"$out/ldd.txt"
 if grep -q "not found" "$out/ldd.txt"; then
     grep "not found" "$out/ldd.txt" | sort -u >&2
     echo "Missing libraries on the build host (see above)." >&2
@@ -188,6 +190,8 @@ done
 # neighbours, without LD_LIBRARY_PATH leaking into programs Kinora starts.
 # shellcheck disable=SC2016 # $ORIGIN is for the dynamic loader, not the shell
 patchelf --set-rpath '$ORIGIN/../lib' "$app/bin/kinora"
+# shellcheck disable=SC2016
+patchelf --set-rpath '$ORIGIN/../lib' "$app/bin/ffmpeg"
 # shellcheck disable=SC2016
 for f in "$app"/lib/*; do
     patchelf --set-rpath '$ORIGIN' "$f"

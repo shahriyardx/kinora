@@ -2,6 +2,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod bridge {
+    pub mod compress;
     pub mod discover;
     pub mod library;
     pub mod native;

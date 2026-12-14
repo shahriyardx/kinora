@@ -97,6 +97,23 @@ if (-not (Test-Path "$Mpv\mpv.lib")) {
     Set-Content "$Mpv\mpv.def" (@('LIBRARY libmpv-2.dll', 'EXPORTS') + $exports)
     Run lib /nologo "/def:$Mpv\mpv.def" "/out:$Mpv\mpv.lib" /machine:x64
 }
+# --- ffmpeg.exe for Compress (the same project's FFmpeg build) --------------------
+$Ffmpeg = "$Deps\ffmpeg"
+if (-not (Test-Path "$Ffmpeg\ffmpeg.exe")) {
+    # Pinned and checked by hash, like libmpv above.
+    $FfmpegUrl = 'https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261210/ffmpeg-x86_64-git-a08586ab6.7z'
+    $FfmpegSha256 = '88538a10a86184e29afbeae821af0939fef3bcbd4e704c018876a3c2d24a8cee'
+    New-Item -ItemType Directory -Force $Ffmpeg | Out-Null
+    Invoke-WebRequest $FfmpegUrl -OutFile "$Deps\ffmpeg.7z"
+    $hash = (Get-FileHash -Algorithm SHA256 "$Deps\ffmpeg.7z").Hash.ToLower()
+    if ($hash -ne $FfmpegSha256) {
+        Remove-Item "$Deps\ffmpeg.7z"
+        throw "ffmpeg.7z has sha256 $hash, expected $FfmpegSha256. Not using it."
+    }
+    Run $sevenZip e -y "-o$Ffmpeg" "$Deps\ffmpeg.7z" ffmpeg.exe -r
+    if (-not (Test-Path "$Ffmpeg\ffmpeg.exe")) { throw "ffmpeg.7z has no ffmpeg.exe" }
+}
+
 # libmpv2-sys links "mpv" (mpv.lib via LIB); the C++ player item includes <mpv/...>.
 $env:LIB = "$Mpv;$env:LIB"
 $env:INCLUDE = "$Mpv\include;$env:INCLUDE"
@@ -128,6 +145,7 @@ if (-not (Test-Path "$Stage\imageformats\qsvg.dll")) {
     Copy-Item "$Qt\bin\Qt6Svg.dll" $Stage
 }
 Copy-Item "$Mpv\libmpv-2.dll" $Stage
+Copy-Item "$Ffmpeg\ffmpeg.exe" $Stage
 Copy-Item "$Repo\LICENSE" "$Stage\LICENSE.txt"
 
 # --- Installer -------------------------------------------------------------------

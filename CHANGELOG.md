@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Compress: right-click a film, video or episode on this computer and choose Compress… for a much smaller copy that looks the same (AV1, or H.265 on the graphics card). Every audio track and subtitle stays. The library plays the copy; the original stays until you move it to the Trash. Linux and Windows
+
 ## 0.2.0 - 2026-12-12
 - Downloads in the sidebar: every download from another computer with its progress, speed and time left. Pause, resume, retry and cancel there or by right-clicking the title. A download stopped because the other computer turned off continues when it is back
 - Delete: right-click a film, series or video (or one episode) and choose Delete… to move its files and their subtitles to the Trash. Only files on this computer

@@ -4,6 +4,7 @@
 //! clones and return results, and the owner (the Qt thread) applies them. That keeps every store
 //! a plain struct the UI owns.
 
+pub mod compress;
 pub mod library;
 pub mod metadata;
 pub mod paths;
