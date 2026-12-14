@@ -102,7 +102,8 @@ pub fn parse_probe(text: &str, size: u64) -> Info {
     let mut info = Info { size, ..Info::default() };
     let (mut videos, mut audio_known, mut audio_unknown) = (0, 0.0, 0);
     for line in text.lines().map(str::trim) {
-        if let Some(rest) = line.strip_prefix("Input #0, ") {
+        // Only the first: a file name or a tag cannot add a second one in front of it.
+        if let Some(rest) = line.strip_prefix("Input #0, ").filter(|_| info.format.is_empty()) {
             info.format = rest.split(", from ").next().unwrap_or("").to_string();
             continue;
         }
@@ -188,13 +189,16 @@ fn command(ffmpeg: &Path) -> Command {
     cmd
 }
 
-/// Formats that point at other files or addresses instead of holding the video: a file that is
-/// really one of these could make ffmpeg read other files on this computer, so it is refused.
-const PLAYLISTS: &[&str] = &["hls", "applehttp", "concat", "ffconcat", "dash", "mpegdash", "webm_dash_manifest", "image2", "tee", "subfile"];
+/// The only containers ffmpeg may open (enforced by ffmpeg itself): ones that hold the video.
+/// Anything else, such as a playlist named like a video, could point ffmpeg at other files.
+const CONTAINERS: &str = "matroska,mov,avi,mpegts,flv,asf,mpeg,ogg,rm";
 
-/// A local file for ffmpeg: only the file protocol, and the path can never be read as a URL.
-fn input(path: &Path) -> [String; 4] {
-    ["-protocol_whitelist".into(), "file".into(), "-i".into(), format!("file:{}", path.display())]
+/// A local file for ffmpeg: only the file protocol, only those containers, and the path can never
+/// be read as a URL.
+fn input(path: &Path) -> Vec<String> {
+    let mut a: Vec<String> = ["-protocol_whitelist", "file", "-format_whitelist", CONTAINERS, "-i"].map(String::from).to_vec();
+    a.push(format!("file:{}", path.display()));
+    a
 }
 
 /// Describes `path` (runs `ffmpeg -i`, which reads only the file's header).
@@ -202,9 +206,6 @@ pub fn probe(ffmpeg: &Path, path: &Path) -> Result<Info> {
     let size = std::fs::metadata(path)?.len();
     let out = command(ffmpeg).arg("-hide_banner").args(input(path)).stdout(Stdio::null()).output()?;
     let info = parse_probe(&String::from_utf8_lossy(&out.stderr), size);
-    if info.format.split(',').any(|f| PLAYLISTS.contains(&f)) {
-        return Err(msg("This file is a playlist, not a video, so Kinora does not compress it."));
-    }
     if info.codec.is_empty() {
         return Err(msg("This file has no picture Kinora can compress."));
     }
@@ -399,10 +400,10 @@ mod tests {
         let s = a.join(" ");
         assert!(s.contains("-map 0:v:0 -map 0:a? -map 0:s? -map 0:t? -c copy -c:s:1 srt"), "{s}");
         assert!(s.contains("-c:v:0 libsvtav1 -preset 8 -crf 33"), "{s}");
-        assert!(s.contains("-protocol_whitelist file -i file:/m/in.mp4 -map"), "{s}");
+        assert!(s.contains("-protocol_whitelist file -format_whitelist matroska,mov,avi,mpegts,flv,asf,mpeg,ogg,rm -i file:/m/in.mp4 -map"), "{s}");
         assert!(s.ends_with("-f matroska -progress pipe:1 -nostats file:/m/out.mkv.part"), "{s}");
         let hw = args(Path::new("/m/in.mkv"), Path::new("/m/o.part"), &i, Level::Best, Some("hevc_vaapi")).join(" ");
-        assert!(hw.starts_with("-hide_banner -nostdin -y -loglevel error -vaapi_device /dev/dri/renderD128 -protocol_whitelist file -i"), "{hw}");
+        assert!(hw.starts_with("-hide_banner -nostdin -y -loglevel error -vaapi_device /dev/dri/renderD128 -protocol_whitelist file -format_whitelist"), "{hw}");
         assert!(hw.contains("-qp 23") && hw.contains("-filter:v:0 format=nv12,hwupload"), "{hw}");
     }
 
@@ -415,7 +416,8 @@ mod tests {
         let fake = dir.path().join("Film.mkv");
         std::fs::write(&fake, "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:0\n#EXTINF:10.0,\nhttp://example.invalid/x.ts\n#EXT-X-ENDLIST\n").unwrap();
         assert!(probe(&ffmpeg, &fake).is_err());
-        assert_eq!(parse_probe("Input #0, matroska,webm, from 'a.mkv':", 0).format, "matroska,webm");
+        // A crafted second "Input #0" line (from a file name) does not replace the real one.
+        assert_eq!(parse_probe("Input #0, matroska,webm, from 'a\nInput #0, hls, from 'x':", 0).format, "matroska,webm");
     }
 
     #[test]
