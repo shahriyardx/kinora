@@ -42,6 +42,8 @@ plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Inf
 test -f "$app/Contents/Frameworks/QtSvg.framework/Versions/A/QtSvg"
 # The official Qt's database drivers for ODBC, PostgreSQL and Mimer need those systems installed; the app uses none.
 find "$app/Contents/PlugIns/sqldrivers" -type f ! -name 'libqsqlite.dylib' -delete 2>/dev/null || true
+# Compress: ffmpeg (from deps.sh, which links it to the libav* in Frameworks) next to Kinora, where it is looked for.
+cp "$deps/ffmpeg/ffmpeg" "$app/Contents/MacOS/ffmpeg"
 # Some bundled dylibs still use @rpath for their own dependencies.
 load_commands=$(otool -l "$bin")
 if grep -F 'path @executable_path/../Frameworks ' <<<"$load_commands" >/dev/null; then
