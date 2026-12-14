@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 - 2026-12-15
 - Compress: right-click a film, video or episode on this computer and choose Compress… for a much smaller copy that looks the same (AV1, or H.265 on the graphics card). Every audio track and subtitle stays. The library plays the copy; the original stays until you move it to the Trash. Linux and Windows
 
 ## 0.2.0 - 2026-12-12
