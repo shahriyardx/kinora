@@ -48,6 +48,9 @@ pub struct Info {
     /// Which video stream is the picture (its number among the video streams; cover art is skipped).
     #[serde(skip)]
     pub video: usize,
+    /// The container as ffmpeg names it ("matroska,webm", "mov,mp4,m4a,3gp,3g2,mj2", …).
+    #[serde(skip)]
+    pub format: String,
     /// The subtitle codecs, in order (mov_text cannot go into an .mkv as it is).
     #[serde(skip)]
     pub subtitles: Vec<String>,
@@ -99,6 +102,10 @@ pub fn parse_probe(text: &str, size: u64) -> Info {
     let mut info = Info { size, ..Info::default() };
     let (mut videos, mut audio_known, mut audio_unknown) = (0, 0.0, 0);
     for line in text.lines().map(str::trim) {
+        if let Some(rest) = line.strip_prefix("Input #0, ") {
+            info.format = rest.split(", from ").next().unwrap_or("").to_string();
+            continue;
+        }
         if let Some(rest) = line.strip_prefix("Duration: ") {
             info.duration = parse_duration(rest.split(',').next().unwrap_or("")).unwrap_or(0.0);
             continue;
@@ -181,11 +188,23 @@ fn command(ffmpeg: &Path) -> Command {
     cmd
 }
 
+/// Formats that point at other files or addresses instead of holding the video: a file that is
+/// really one of these could make ffmpeg read other files on this computer, so it is refused.
+const PLAYLISTS: &[&str] = &["hls", "applehttp", "concat", "ffconcat", "dash", "mpegdash", "webm_dash_manifest", "image2", "tee", "subfile"];
+
+/// A local file for ffmpeg: only the file protocol, and the path can never be read as a URL.
+fn input(path: &Path) -> [String; 4] {
+    ["-protocol_whitelist".into(), "file".into(), "-i".into(), format!("file:{}", path.display())]
+}
+
 /// Describes `path` (runs `ffmpeg -i`, which reads only the file's header).
 pub fn probe(ffmpeg: &Path, path: &Path) -> Result<Info> {
     let size = std::fs::metadata(path)?.len();
-    let out = command(ffmpeg).args(["-hide_banner", "-i"]).arg(path).stdout(Stdio::null()).output()?;
+    let out = command(ffmpeg).arg("-hide_banner").args(input(path)).stdout(Stdio::null()).output()?;
     let info = parse_probe(&String::from_utf8_lossy(&out.stderr), size);
+    if info.format.split(',').any(|f| PLAYLISTS.contains(&f)) {
+        return Err(msg("This file is a playlist, not a video, so Kinora does not compress it."));
+    }
     if info.codec.is_empty() {
         return Err(msg("This file has no picture Kinora can compress."));
     }
@@ -244,8 +263,7 @@ pub fn args(input: &Path, part: &Path, info: &Info, level: Level, encoder: Optio
     if encoder == Some("hevc_vaapi") {
         a.extend(["-vaapi_device".into(), VAAPI_DEVICE.into()]);
     }
-    a.push("-i".into());
-    a.push(input.to_string_lossy().into_owned());
+    a.extend(self::input(input));
     let v = info.video;
     a.extend(
         ["-map", &format!("0:v:{v}"), "-map", "0:a?", "-map", "0:s?", "-map", "0:t?", "-c", "copy"].map(String::from),
@@ -286,7 +304,7 @@ pub fn args(input: &Path, part: &Path, info: &Info, level: Level, encoder: Optio
     }
     // Sparse subtitle tracks must not stall the copy; progress comes on stdout.
     a.extend(["-max_muxing_queue_size", "4096", "-f", "matroska", "-progress", "pipe:1", "-nostats"].map(String::from));
-    a.push(part.to_string_lossy().into_owned());
+    a.push(format!("file:{}", part.display()));
     a
 }
 
@@ -381,10 +399,23 @@ mod tests {
         let s = a.join(" ");
         assert!(s.contains("-map 0:v:0 -map 0:a? -map 0:s? -map 0:t? -c copy -c:s:1 srt"), "{s}");
         assert!(s.contains("-c:v:0 libsvtav1 -preset 8 -crf 33"), "{s}");
-        assert!(s.ends_with("-f matroska -progress pipe:1 -nostats /m/out.mkv.part"), "{s}");
+        assert!(s.contains("-protocol_whitelist file -i file:/m/in.mp4 -map"), "{s}");
+        assert!(s.ends_with("-f matroska -progress pipe:1 -nostats file:/m/out.mkv.part"), "{s}");
         let hw = args(Path::new("/m/in.mkv"), Path::new("/m/o.part"), &i, Level::Best, Some("hevc_vaapi")).join(" ");
-        assert!(hw.starts_with("-hide_banner -nostdin -y -loglevel error -vaapi_device /dev/dri/renderD128 -i"), "{hw}");
+        assert!(hw.starts_with("-hide_banner -nostdin -y -loglevel error -vaapi_device /dev/dri/renderD128 -protocol_whitelist file -i"), "{hw}");
         assert!(hw.contains("-qp 23") && hw.contains("-filter:v:0 format=nv12,hwupload"), "{hw}");
+    }
+
+    #[test]
+    fn playlists_posing_as_videos_are_refused() {
+        let Some(ffmpeg) = std::env::var_os("PATH").and_then(|p| std::env::split_paths(&p).map(|d| d.join("ffmpeg")).find(|p| p.is_file())) else {
+            return;
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let fake = dir.path().join("Film.mkv");
+        std::fs::write(&fake, "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:0\n#EXTINF:10.0,\nhttp://example.invalid/x.ts\n#EXT-X-ENDLIST\n").unwrap();
+        assert!(probe(&ffmpeg, &fake).is_err());
+        assert_eq!(parse_probe("Input #0, matroska,webm, from 'a.mkv':", 0).format, "matroska,webm");
     }
 
     #[test]

@@ -230,6 +230,8 @@ fn run(ffmpeg: &Path, path: &str, level: Level, encoder: Option<&str>, stop: &Ar
         let _ = std::fs::remove_file(&part);
         return Err(e);
     }
+    // A file of that name that appeared while it ran is never replaced: the copy takes a free name.
+    let output = if output.exists() { compress::output_path(input) } else { output };
     std::fs::rename(&part, &output)?;
     Ok(output)
 }
